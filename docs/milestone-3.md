@@ -164,7 +164,9 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 ## Progress
 
 - **Step 0 (toolchain):** Rust installed with `rustup` (minimal profile). The Tauri app is scaffolded in `app/` (React + TypeScript + Vite) and builds.
-  - Still to do: create the Apple Development signing certificate. Until then builds are ad-hoc signed, so macOS will ask for permissions again after each rebuild.
+  - Signing: an Apple Development certificate from Xcode (Settings → Accounts → Manage Certificates). `tauri.conf.json` names it as `"signingIdentity": "Apple Development"`, which `codesign` matches, so no personal name is in the repo.
+    - **Gotcha:** the new certificate wasn't a valid identity (`security find-identity -v -p codesigning` showed 0) until Apple's WWDR G3 intermediate was imported from https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer. Only the expired 2023 intermediate was installed.
+    - Checked: after a code change and rebuild, Start records with no new permission prompts.
 - **Step 1 (menu-bar skeleton):** done.
   - Tray menu: Start recording, Stop, Open notes, Settings…, Quit Minutely. Until step 2 wires the sidecar, Start and Stop only switch the menu items and the icon (a red dot while "recording"); nothing is recorded.
   - Checked by hand: Notes and Settings open, close and reopen.
@@ -199,5 +201,4 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - `npm run sidecar` (`app/scripts/build-sidecar.sh`) builds the CLI in release and copies it to `src-tauri/binaries/notes-<triple>`. The `tauri dev` and `tauri build` commands run it first. `binaries/` is gitignored.
   - Templates are bundled into `Minutely.app/Contents/Resources/templates`, and the CLI now looks there too.
   - `claude` is a native binary in `~/.local/bin` and `whisper-cli` is in `/opt/homebrew/bin`. Both are in the CLI's fallback locations, so the GUI app's short PATH doesn't matter.
-  - Builds are ad-hoc signed (`signingIdentity: "-"`) until the Apple Development certificate exists, so the permissions are asked again after each rebuild.
   - Build the app with `cd app && npm run tauri build`. It ends up at `app/src-tauri/target/release/bundle/macos/Minutely.app`.

@@ -34,7 +34,7 @@
       "../../templates/": "templates/"
     },
     "macOS": {
-      "signingIdentity": "-",
+      "signingIdentity": "Apple Development",
       "entitlements": "Entitlements.plist"
     }
   }

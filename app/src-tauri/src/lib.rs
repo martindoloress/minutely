@@ -117,6 +117,7 @@ pub fn run() {
             // Menu-bar only: no Dock icon and no app menu.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            eprintln!("minutely {} starting", app.package_info().version);
             build_tray(app.handle())?;
             Ok(())
         })
