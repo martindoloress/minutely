@@ -1,3 +1,6 @@
+mod recorder;
+
+use recorder::{Phase, Recorder};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -29,21 +32,31 @@ fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> t
     Ok(())
 }
 
-/// Placeholder until the sidecar is wired up (step 2): only flips the menu state.
-fn set_recording(app: &AppHandle, recording: bool) {
+/// Updates the menu, icon and tooltip from the recorder's state. Called from any thread.
+pub(crate) fn refresh_tray(app: &AppHandle) {
+    let state = app.state::<Recorder>();
+    let phase = state.phase();
+    let jobs = state.jobs();
     let items = app.state::<TrayItems>();
-    let _ = items.start.set_enabled(!recording);
-    let _ = items.stop.set_enabled(recording);
+    let _ = items.start.set_enabled(phase == Phase::Idle);
+    let _ = items.stop.set_enabled(matches!(phase, Phase::Starting | Phase::Recording));
     if let Some(tray) = app.tray_by_id("main") {
-        // Recording: a red dot in colour. Idle: the page icon, drawn as a template.
-        let _ = if recording {
+        // Recording: a red dot in colour. Otherwise the page icon, drawn as a template.
+        // Step 3 adds processing and warning icons.
+        let _ = if phase == Phase::Recording {
             tray.set_icon(Some(tauri::include_image!("icons/tray-recording.png")))
         } else {
             tray.set_icon_templated(Some(tauri::include_image!("icons/tray.png")))
         };
-        let _ = tray.set_tooltip(Some(if recording { "Minutely: recording" } else { "Minutely" }));
+        let tooltip = match (phase, jobs) {
+            (Phase::Starting, _) => "Minutely: starting…".to_string(),
+            (Phase::Recording, _) => "Minutely: recording".to_string(),
+            (Phase::Stopping, _) => "Minutely: stopping…".to_string(),
+            (Phase::Idle, 0) => "Minutely".to_string(),
+            (Phase::Idle, _) => "Minutely: writing notes…".to_string(),
+        };
+        let _ = tray.set_tooltip(Some(tooltip));
     }
-    eprintln!("minutely: recording = {recording} (sidecar not wired yet)");
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -72,11 +85,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| {
             let result = match event.id.as_ref() {
-                "start" => Ok(set_recording(app, true)),
-                "stop" => Ok(set_recording(app, false)),
+                "start" => {
+                    if let Err(message) = recorder::start(app) {
+                        recorder::show_error(app, "Couldn't record", &message);
+                    }
+                    Ok(())
+                }
+                "stop" => Ok(recorder::stop(app)),
                 "notes" => show_window(app, "notes", "Minutely Notes", (900.0, 600.0)),
                 "settings" => show_window(app, "settings", "Minutely Settings", (520.0, 420.0)),
-                "quit" => Ok(app.exit(0)),
+                "quit" => Ok(recorder::quit(app)),
                 _ => Ok(()),
             };
             if let Err(err) = result {
@@ -86,6 +104,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
 
     app.manage(TrayItems { start, stop });
+    app.manage(Recorder::default());
     Ok(())
 }
 
@@ -93,6 +112,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
             #[cfg(target_os = "macos")]

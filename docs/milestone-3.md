@@ -171,3 +171,33 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - No Dock icon: accessory activation policy, plus `LSUIElement` in `app/src-tauri/Info.plist`, which also holds the microphone and audio-capture usage strings.
   - Notes and Settings are placeholder windows, created on first use and hidden on close. The app keeps running with no windows open; only Quit exits.
   - Run it with `cd app && npm run tauri dev`.
+- **Step 2 (sidecar contract and recording from the app):** done.
+  - Checkpoint passed with mic-only recordings, without a Teams call:
+    - Start and Stop in the dev app produced the session folder, transcript and meeting file, and the file opened.
+    - The bundled `Minutely.app`, opened from Finder, did the same.
+  - Permission prompts in the bundled app: one for the microphone, then one for system audio ("“Minutely” would like access to record your system audio."). Both name Minutely and show our usage strings. From `tauri dev`, macOS asks on behalf of the terminal instead.
+  - **Gotcha:** Tauri signs the bundle with the hardened runtime. Without the `com.apple.security.device.audio-input` entitlement, the microphone is denied silently with no prompt at all. `app/src-tauri/Entitlements.plist` adds it, and Tauri applies it to both the app and the sidecar.
+  - `notes record --events [--session dir] [--all]`:
+    - Records in the foreground. Without `--session` it makes a new session folder, as `notes start` does.
+    - Prints one JSON object per line on stdout:
+      - `started` (session, pid, mode, tapped processes).
+      - `silence` and `audio-back` (others track only for now; step 4 adds the mic).
+      - `stopped` (session, `me_seconds`, `others_seconds`).
+      - `error` (message), which ends it with exit 1.
+    - Stops on a `stop` line on stdin or when stdin closes. SIGINT/SIGTERM still work.
+    - Its log also goes to `recorder.log` in the session folder.
+    - SIGPIPE is ignored and all output ignores write errors, so a recorder whose app has quit or crashed still finishes its WAV files. Checked: closing stdin with nobody reading stdout gives a valid WAV and `stoppedAt` in meta.json.
+    - It refuses to start while another recorder is running, and removes the session folder it made if it fails before recording.
+  - `transcribe --json` and `summarise --json` end with one result line instead of the usual output:
+    - `{"ok": true, "transcript": …, "seconds": …, "empty": …}`.
+    - `{"ok": true, "file": …, "seconds": …, "cost_usd": …}`.
+    - `{"ok": false, "error": …}`, plus `fallback_helps` from summarise, with exit 1.
+  - The app runs the sidecar with plain `std::process` rather than the shell plugin, which kills children with SIGKILL on exit (`app/src-tauri/src/recorder.rs`).
+    - Start runs `notes record --events`. Stop writes `stop` and closes stdin.
+    - After `stopped`, the app runs transcribe and then summarise, and opens the meeting file. A failure shows a dialog. Step 3 replaces this with the queue and notifications.
+    - Quit while recording stops the recorder and waits up to 15 seconds for it. That session is kept but not transcribed.
+  - `npm run sidecar` (`app/scripts/build-sidecar.sh`) builds the CLI in release and copies it to `src-tauri/binaries/notes-<triple>`. The `tauri dev` and `tauri build` commands run it first. `binaries/` is gitignored.
+  - Templates are bundled into `Minutely.app/Contents/Resources/templates`, and the CLI now looks there too.
+  - `claude` is a native binary in `~/.local/bin` and `whisper-cli` is in `/opt/homebrew/bin`. Both are in the CLI's fallback locations, so the GUI app's short PATH doesn't matter.
+  - Builds are ad-hoc signed (`signingIdentity: "-"`) until the Apple Development certificate exists, so the permissions are asked again after each rebuild.
+  - Build the app with `cd app && npm run tauri build`. It ends up at `app/src-tauri/target/release/bundle/macos/Minutely.app`.

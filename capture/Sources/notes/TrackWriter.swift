@@ -126,8 +126,28 @@ final class TrackWriter {
 
 func hostNanos(_ hostTime: UInt64) -> UInt64 { AudioConvertHostTimeToNanos(hostTime) }
 
+/// Also written to this file when set (the app's recorder logs into the session folder).
+var logFile: FileHandle?
+
 func log(_ message: String) {
     let f = DateFormatter()
     f.dateFormat = "HH:mm:ss"
-    FileHandle.standardError.write(Data("[\(f.string(from: Date()))] \(message)\n".utf8))
+    let line = "[\(f.string(from: Date()))] \(message)\n"
+    eprint(line)
+    logFile?.seekToEndOfFile()
+    logFile?.write(Data(line.utf8))
+}
+
+/// Writes to stderr without throwing. `FileHandle.write` raises (and so crashes) once the
+/// reader has gone, e.g. the app quit; the recorder must still finish its WAV files then.
+func eprint(_ s: String) {
+    fputs(s, stderr)
+}
+
+/// Prints one JSON object as a line on stdout and flushes it: the machine-readable
+/// output of `record --events` and of `--json`. Write errors are ignored, as above.
+func emit(_ object: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
+    fputs(String(decoding: data, as: UTF8.self) + "\n", stdout)
+    fflush(stdout)
 }

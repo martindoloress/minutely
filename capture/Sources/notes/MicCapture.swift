@@ -19,7 +19,7 @@ final class MicCapture {
             break
         }
         throw NSError(domain: "notes", code: 1, userInfo: [NSLocalizedDescriptionKey:
-            "microphone access denied. Allow your terminal app under System Settings → Privacy & Security → Microphone, then try again."])
+            "microphone access denied. Allow Minutely (or your terminal app, for the CLI) under System Settings → Privacy & Security → Microphone, then try again."])
     }
 
     func start(writer: TrackWriter) throws {

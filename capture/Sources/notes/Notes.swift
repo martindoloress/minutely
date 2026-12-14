@@ -84,9 +84,12 @@ enum Notes {
         if let env = ProcessInfo.processInfo.environment["MINUTELY_TEMPLATES"] {
             dirs.append(URL(fileURLWithPath: env, isDirectory: true))
         }
-        // Bundled templates: walk up from the binary (capture/.build/…/notes) to the repo's templates/.
+        // Bundled templates: in the app, Minutely.app/Contents/Resources/templates next to
+        // Contents/MacOS/notes; otherwise walk up from the binary (capture/.build/…/notes)
+        // to the repo's templates/.
         var dir = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
             .resolvingSymlinksInPath().deletingLastPathComponent()
+        dirs.append(dir.deletingLastPathComponent().appendingPathComponent("Resources/templates", isDirectory: true))
         while dir.path != "/" {
             dirs.append(dir.appendingPathComponent("templates", isDirectory: true))
             dir = dir.deletingLastPathComponent()
@@ -99,10 +102,15 @@ enum Notes {
 
     // MARK: summarise
 
+    struct Summary {
+        var file: URL          // the meeting file in the notes folder
+        var seconds: Double    // how long Claude Code took
+        var costUSD: Double?   // usage equivalent, as Claude Code reports it
+    }
+
     /// Runs Claude Code on the session and writes notes.md, claude.json and the meeting file.
-    /// Returns the meeting file's URL.
     @discardableResult
-    static func summarise(session: URL, options: Options) throws -> URL {
+    static func summarise(session: URL, options: Options) throws -> Summary {
         let userPrompt = try prompt(session: session, template: options.template)
         let promptURL = session.appendingPathComponent("prompt.txt")
         try userPrompt.write(to: promptURL, atomically: true, encoding: .utf8)
@@ -158,10 +166,11 @@ enum Notes {
         try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
         let file = try writeMeetingFile(session: session, notes: notes, options: options,
                                         model: (result["modelUsage"] as? [String: Any])?.keys.first ?? options.model)
+        let cost = result["total_cost_usd"] as? Double
         var summary = String(format: "Done in %.0fs", seconds)
-        if let cost = result["total_cost_usd"] as? Double { summary += String(format: " (usage equivalent to $%.3f)", cost) }
+        if let cost { summary += String(format: " (usage equivalent to $%.3f)", cost) }
         status(summary)
-        return file
+        return Summary(file: file, seconds: seconds, costUSD: cost)
     }
 
     static let fallbackHint = "The transcript is safe. To write the notes by hand instead: notes prompt <session> | pbcopy, then paste into claude.ai."
@@ -295,7 +304,7 @@ enum Notes {
                       stderr: String(decoding: errData, as: UTF8.self))
     }
 
-    static func status(_ s: String) { FileHandle.standardError.write(Data("\(s)\n".utf8)) }
+    static func status(_ s: String) { eprint("\(s)\n") }
 }
 
 struct NotesError: LocalizedError {

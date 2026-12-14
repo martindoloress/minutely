@@ -8,10 +8,17 @@ usage: notes <command>
                          --all taps every app's output instead of just Teams.
   stop [--no-notes]      stop the recording, transcribe it, print the transcript,
                          then write meeting notes with Claude Code
-  transcribe <session>   (re)transcribe a session folder
-  summarise <session> [--template name] [--model name]
+  transcribe <session> [--json]
+                         (re)transcribe a session folder
+  summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
+  record --events [--session dir] [--all]
+                         used by the app: record in the foreground, print JSON events
+                         on stdout, stop on a "stop" line on stdin or when stdin closes
+
+  --json ends the command with one JSON result line on stdout instead of the
+  usual output: {"ok": true, ...} or {"ok": false, "error": "..."} (exit 1).
   prompt <session> [--template name]
                          print the full notes prompt, e.g. to paste into claude.ai:
                          notes prompt <session> | pbcopy
@@ -19,7 +26,7 @@ usage: notes <command>
 """
 
 func fail(_ message: String) -> Never {
-    FileHandle.standardError.write(Data("notes: \(message)\n".utf8))
+    eprint("notes: \(message)\n")
     exit(1)
 }
 
@@ -37,29 +44,53 @@ func listAudioProcs() throws {
     }
 }
 
-func transcribeAndPrint(_ session: URL) {
+/// Seconds rounded to a tenth, for JSON output.
+func tenths(_ seconds: Double) -> Double { (seconds * 10).rounded() / 10 }
+
+func transcribeAndPrint(_ session: URL, json: Bool = false) {
+    let started = Date()
     do {
         let transcript = try Transcriber.run(session: session)
+        if json {
+            emit(["ok": true, "transcript": session.appendingPathComponent("transcript.txt").path,
+                  "seconds": tenths(Date().timeIntervalSince(started)),
+                  "empty": transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty])
+            return
+        }
         print(transcript, terminator: "")
         fflush(stdout) // stdout is buffered when piped; finish it before the stderr messages
-        FileHandle.standardError.write(Data("Saved \(session.appendingPathComponent("transcript.txt").path)\n".utf8))
+        eprint("Saved \(session.appendingPathComponent("transcript.txt").path)\n")
     } catch {
+        if json {
+            emit(["ok": false, "error": error.localizedDescription])
+            exit(1)
+        }
         fail("\(error.localizedDescription)")
     }
 }
 
 /// Writes the notes. With `soft`, a failure is reported but doesn't fail the
 /// command (used after `stop`, where the recording and transcript matter most).
-func summarise(_ session: URL, options: Notes.Options, soft: Bool) {
+func summarise(_ session: URL, options: Notes.Options, soft: Bool, json: Bool = false) {
     do {
-        let file = try Notes.summarise(session: session, options: options)
-        print("\nNotes: \(file.path)")
+        let summary = try Notes.summarise(session: session, options: options)
+        if json {
+            emit(["ok": true, "file": summary.file.path, "seconds": tenths(summary.seconds),
+                  "cost_usd": summary.costUSD.map { $0 as Any } ?? NSNull()])
+            return
+        }
+        print("\nNotes: \(summary.file.path)")
     } catch {
+        let fallbackHelps = (error as? NotesError)?.fallbackHelps ?? true
+        if json {
+            emit(["ok": false, "error": error.localizedDescription, "fallback_helps": fallbackHelps])
+            exit(1)
+        }
         var message = "notes: \(error.localizedDescription)\n"
-        if (error as? NotesError)?.fallbackHelps ?? true {
+        if fallbackHelps {
             message += Notes.fallbackHint.replacingOccurrences(of: "<session>", with: "\"\(session.path)\"") + "\n"
         }
-        FileHandle.standardError.write(Data(message.utf8))
+        eprint(message)
         if !soft { exit(1) }
     }
 }
@@ -100,6 +131,39 @@ func startDetached(all: Bool) throws {
     fail("recorder did not start within 2 minutes; see \(logURL.path)")
 }
 
+/// `notes record --events`: everything, errors included, is reported as JSON lines on stdout.
+func recordWithEvents(session path: String?, all: Bool) -> Never {
+    func failEvent(_ message: String) -> Never {
+        emit(["event": "error", "message": message])
+        eprint("notes: \(message)\n")
+        exit(1)
+    }
+    if let info = RecorderInfo.load(), isAlive(info.pid) {
+        failEvent("already recording (pid \(info.pid), \(info.session)). Stop that recording first.")
+    }
+    let session: URL
+    do {
+        if let path {
+            session = URL(fileURLWithPath: path, isDirectory: true)
+            try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        } else {
+            session = try Paths.newSession()
+        }
+    } catch {
+        failEvent("can't create the session folder: \(error.localizedDescription)")
+    }
+    let logURL = session.appendingPathComponent("recorder.log")
+    FileManager.default.createFile(atPath: logURL.path, contents: nil)
+    logFile = try? FileHandle(forWritingTo: logURL)
+    do {
+        try Recorder(session: session, all: all, events: true).run {}
+    } catch {
+        // Nothing was recorded, so don't leave an empty session behind.
+        if path == nil { try? FileManager.default.removeItem(at: session) }
+        failEvent(error.localizedDescription)
+    }
+}
+
 func stop(notes: Notes.Options?) {
     guard let info = RecorderInfo.load() else { fail("not recording") }
     let session = URL(fileURLWithPath: info.session)
@@ -109,12 +173,16 @@ func stop(notes: Notes.Options?) {
         while isAlive(info.pid), Date() < deadline { usleep(100_000) }
         if isAlive(info.pid) { fail("recorder (pid \(info.pid)) did not stop; see \(info.session)/recorder.log") }
     } else {
-        FileHandle.standardError.write(Data("notes: recorder was not running; transcribing what was saved\n".utf8))
+        eprint("notes: recorder was not running; transcribing what was saved\n")
         RecorderInfo.remove()
     }
     transcribeAndPrint(session)
     if let notes { summarise(session, options: notes, soft: true) }
 }
+
+// A closed stdout or stderr (the app quit) must not kill a recorder before it has
+// finished its WAV files: write errors are ignored instead.
+signal(SIGPIPE, SIG_IGN)
 
 let args = Array(CommandLine.arguments.dropFirst())
 let flags = Set(args.dropFirst().filter { $0.hasPrefix("--") })
@@ -155,6 +223,8 @@ do {
         } else {
             try startDetached(all: flags.contains("--all"))
         }
+    case "record" where flags.contains("--events"): // the app's sidecar
+        recordWithEvents(session: value("--session"), all: flags.contains("--all"))
     case "record": // internal: the detached recorder started by `notes start`
         if flags.contains("--detached") {
             setsid()
@@ -165,9 +235,9 @@ do {
     case "stop":
         stop(notes: flags.contains("--no-notes") ? nil : notesOptions)
     case "transcribe":
-        transcribeAndPrint(sessionArg("transcribe"))
+        transcribeAndPrint(sessionArg("transcribe"), json: flags.contains("--json"))
     case "summarise", "summarize":
-        summarise(sessionArg("summarise"), options: notesOptions, soft: false)
+        summarise(sessionArg("summarise"), options: notesOptions, soft: false, json: flags.contains("--json"))
     case "prompt":
         print(try Notes.pastePrompt(session: sessionArg("prompt"), template: notesOptions.template), terminator: "")
     case "list-audio-procs":

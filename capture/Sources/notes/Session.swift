@@ -69,9 +69,14 @@ func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
 
 /// The recorder process: runs both captures until SIGINT/SIGTERM, then
 /// finalises the WAV files and meta.json. `onStop` runs after that.
+///
+/// With `events` (the app's sidecar mode) it also prints JSON lines on stdout
+/// (`started`, `silence`, `audio-back`, `stopped`) and stops when it reads `stop`
+/// on stdin or stdin closes, so the app never has to kill it.
 final class Recorder {
     let session: URL
     let all: Bool
+    let events: Bool
     private let startHostTime = AudioGetCurrentHostTime()
     private var meta: SessionMeta
     private var tap: SystemTap!
@@ -81,10 +86,12 @@ final class Recorder {
     private var sources: [DispatchSourceSignal] = []
     private var silenceTimer: DispatchSourceTimer?
     private var warnedSilent = false
+    private var stopping = false
 
-    init(session: URL, all: Bool) {
+    init(session: URL, all: Bool, events: Bool = false) {
         self.session = session
         self.all = all
+        self.events = events
         meta = SessionMeta(startedAt: Date(), mode: all ? "all" : "teams", tappedProcesses: [])
     }
 
@@ -113,17 +120,33 @@ final class Recorder {
         try writeJSON(meta, to: session.appendingPathComponent("meta.json"))
         try RecorderInfo(pid: getpid(), session: session.path).save()
         log("recording → \(session.path)")
+        if events {
+            emit(["event": "started", "session": session.path, "pid": Int(getpid()),
+                  "mode": meta.mode, "tapped": meta.tappedProcesses])
+        }
 
+        let stop = { [self] in
+            guard !stopping else { return }
+            stopping = true
+            shutdown()
+            onStop()
+            exit(0)
+        }
         for sig in [SIGINT, SIGTERM] {
             signal(sig, SIG_IGN)
             let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-            src.setEventHandler { [self] in
-                shutdown()
-                onStop()
-                exit(0)
-            }
+            src.setEventHandler(handler: stop)
             src.resume()
             sources.append(src)
+        }
+        if events {
+            // Stop on a `stop` line or when stdin closes (the app quit or crashed).
+            Thread.detachNewThread {
+                while let line = readLine() {
+                    if line.trimmingCharacters(in: .whitespaces) == "stop" { break }
+                }
+                DispatchQueue.main.async(execute: stop)
+            }
         }
         startSilenceWatch()
         dispatchMain()
@@ -138,10 +161,12 @@ final class Recorder {
             let silent = Double(now - hostNanos(last)) / 1e9
             if silent >= 30, !warnedSilent {
                 warnedSilent = true
-                log("warning: no audio from others for \(Int(silent))s. Is the call playing through this Mac, and is System Audio Recording allowed for your terminal?")
+                log("warning: no audio from others for \(Int(silent))s. Is the call playing through this Mac, and is System Audio Recording allowed (for Minutely, or for your terminal when using the CLI)?")
+                if events { emit(["event": "silence", "track": "others", "seconds": Int(silent)]) }
             } else if silent < 30, warnedSilent {
                 warnedSilent = false
                 log("others: audio is back")
+                if events { emit(["event": "audio-back", "track": "others"]) }
             }
         }
         t.resume()
@@ -163,6 +188,10 @@ final class Recorder {
         for t in [meta.me, meta.others].compactMap({ $0 }) {
             log(String(format: "%@: %.1fs, offset %.3fs, drift %.3fs, %d errors", t.file, t.durationSeconds,
                        t.startOffsetSeconds ?? .nan, t.clockDriftSeconds ?? .nan, t.errors))
+        }
+        if events {
+            emit(["event": "stopped", "session": session.path,
+                  "me_seconds": tenths(meta.me?.durationSeconds ?? 0), "others_seconds": tenths(meta.others?.durationSeconds ?? 0)])
         }
     }
 }

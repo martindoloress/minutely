@@ -39,11 +39,11 @@ enum Transcriber {
 
         let vad = FileManager.default.fileExists(atPath: Paths.vadModel.path)
         if !vad {
-            FileHandle.standardError.write(Data("""
+            eprint("""
                 No VAD model at \(Paths.vadModel.path), so silent stretches may get made-up lines.
                 Get it: curl -L -o "\(Paths.vadModel.path)" https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
 
-                """.utf8))
+                """)
         }
 
         var segments: [Segment] = []
@@ -53,13 +53,13 @@ enum Transcriber {
             // A WAV with no samples (header only) crashes whisper-cli.
             let size = (try? FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? Int) ?? 0
             guard size > 8192 else {
-                FileHandle.standardError.write(Data("Skipping \(track).wav: no audio recorded\n".utf8))
+                eprint("Skipping \(track).wav: no audio recorded\n")
                 continue
             }
             let t0 = Date()
-            FileHandle.standardError.write(Data("Transcribing \(track).wav…".utf8))
+            eprint("Transcribing \(track).wav…")
             try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"), vad: vad)
-            FileHandle.standardError.write(Data(String(format: " %.1fs\n", Date().timeIntervalSince(t0)).utf8))
+            eprint(String(format: " %.1fs\n", Date().timeIntervalSince(t0)))
             let json = try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: session.appendingPathComponent("\(track).json")))
             for item in json.transcription {
                 let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
