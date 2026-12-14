@@ -1,5 +1,5 @@
 [workspace]
-members = ["app/src-tauri", "crates/store"]
+members = ["app/src-tauri", "crates/store", "crates/mcp"]
 resolver = "3"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

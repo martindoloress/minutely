@@ -156,6 +156,19 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
       - `get_meeting` (notes, bullets and transcript).
     - Register it in Claude Desktop's config, and in Claude Code with `claude mcp add`.
     - Meeting content only leaves the laptop when you ask Claude something, through the same approved account.
+    - Decided 2026-12-15:
+      - `get_meeting` gives the notes and bullets, and the transcript only when asked for (`include_transcript`), so reading several meetings doesn't fill Claude's context. A long transcript comes in parts of about 48k characters (`transcript_part`), under the clients' limits on tool output.
+      - The server brings the shared search index up to date before each search, so it's right when the app isn't running. That's its only write, and the index is a disposable copy of the files.
+      - A search needs every word, as in the app. When nothing has them all, it falls back to any word and says so, since Claude sometimes sends a whole question.
+      - Registration is by hand for now (below). A "Connect to Claude" button would edit another app's config; that waits for the milestone 4 installer.
+    - How it's built: `crates/mcp` (`minutely-mcp`), on `rmcp` 3. The tools are plain functions in `lib.rs`; `main.rs` wraps them. Results are markdown text, not JSON. `app/scripts/build-sidecar.sh` builds it and the app bundles it as a second `externalBin`, so it's signed with the app and sits at `Minutely.app/Contents/MacOS/minutely-mcp`.
+    - Registering it (with the app in `/Applications`; otherwise use the path to your copy):
+      - Claude Code: `claude mcp add --scope user minutely -- /Applications/Minutely.app/Contents/MacOS/minutely-mcp`
+      - Claude Desktop: add this to `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json`, then quit and reopen Claude:
+        ```json
+        "minutely": { "command": "/Applications/Minutely.app/Contents/MacOS/minutely-mcp" }
+        ```
+      - Note-writing isn't affected: the CLI runs `claude -p` with `--tools ""` and `--strict-mcp-config`, so it never sees this server.
     - Checkpoint: in Claude Desktop, "what did we decide about funderswaps?" is answered from your notes, with the meeting it came from.
 11. **A week of daily use (the done check).**
     - Use the app for every meeting you record, and keep the CLI only for debugging.
@@ -321,3 +334,6 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Checkpoint, on 2026-12-14 with the bundled app: two fake sessions (blank WAVs backdated to 1 November, no real meeting), one with a transcript and one without. At launch the first lost its WAVs and kept `meta.json` and the transcript; the second kept its audio; today's real sessions were untouched. The fake sessions were then removed.
   - Not checked yet: the "Delete old audio?" question when lowering the setting.
   - `store::retention` has tests: old audio goes and nothing else does; recent audio, a 0-day setting, a session with no transcript and a busy session are left alone; one track alone is enough.
+- **Step 10 (MCP server):** built; the Claude Desktop checkpoint is still to do.
+  - `crates/mcp` has tests: date ranges and bad dates; search snippets, the any-word fallback and meetings added while the app isn't running; notes without the transcript by default; a long transcript in parts with nothing lost or doubled; unknown and unsafe ids (`../..`) refused. `tests/stdio.rs` starts the binary against a made-up home folder and talks MCP to it: start-up, the tool list and a call to each tool.
+  - Checked: the bundled, signed `minutely-mcp` lists the real meetings.

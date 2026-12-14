@@ -28,7 +28,8 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/notes"
+      "binaries/notes",
+      "binaries/minutely-mcp"
     ],
     "resources": {
       "../../templates/": "templates/"

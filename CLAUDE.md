@@ -5,14 +5,15 @@ A bot-free meeting notes app. It records your own mic and the other side of the 
 ## Where things stand
 
 - Milestone 1 (capture CLI) and milestone 2 (notes via `claude -p`) are built. Both still need real-call testing: see the Progress sections in their docs.
-- Milestone 3 (Tauri tray app) is under way: steps 0–9 are built (the app records, with a `⌘⇧R` hotkey, a no-call-audio warning, auto-stop after 10 minutes of silence and a scratchpad for your own bullets, and a notes window that lists, searches, views, renames, regenerates and deletes meetings; it queues sessions for transcription and notes through the `notes` sidecar and notifies when they're ready; a Settings window and first-run setup checks; old audio is deleted after the "keep audio" days, unless a meeting has no transcript), see [docs/milestone-3.md](docs/milestone-3.md).
+- Milestone 3 (Tauri tray app) is under way: steps 0–10 are built (the app records, with a `⌘⇧R` hotkey, a no-call-audio warning, auto-stop after 10 minutes of silence and a scratchpad for your own bullets, and a notes window that lists, searches, views, renames, regenerates and deletes meetings; it queues sessions for transcription and notes through the `notes` sidecar and notifies when they're ready; a Settings window and first-run setup checks; old audio is deleted after the "keep audio" days, unless a meeting has no transcript). Step 10, the `minutely-mcp` server for Claude, is built but not yet tried in Claude Desktop. See [docs/milestone-3.md](docs/milestone-3.md).
 - Only read the doc for the milestone you're working on. [docs/scope.md](docs/scope.md) is the full MVP scope; open it only when a scope question comes up.
 
 ## Layout
 
 - `capture/`: the Swift `notes` CLI (`start`, `stop`, `transcribe`, `summarise`, `prompt`, `save`, `templates`, `check`; `record --events` and `--json` for the app). Build with `cd capture && swift build`.
-- `app/`: the Tauri 2 tray app (React + TypeScript). Run with `cd app && npm run tauri dev`; `npm run tauri build` makes `target/release/bundle/macos/Minutely.app` (the repo root is a Cargo workspace). Both build the CLI into the app as its sidecar first.
-- `crates/store`: settings, meeting files, audio retention and the SQLite FTS5 search index, shared by the app and (step 10) the MCP server. `cargo test --workspace` runs its tests.
+- `app/`: the Tauri 2 tray app (React + TypeScript). Run with `cd app && npm run tauri dev`; `npm run tauri build` makes `target/release/bundle/macos/Minutely.app` (the repo root is a Cargo workspace). Both build the CLI and `minutely-mcp` into the app as sidecars first.
+- `crates/store`: settings, meeting files, audio retention and the SQLite FTS5 search index, shared by the app and the MCP server. `cargo test --workspace` runs its tests.
+- `crates/mcp`: `minutely-mcp`, a read-only stdio MCP server (`list_meetings`, `search_meetings`, `get_meeting`) for Claude Desktop and Claude Code. The app bundles it; how to register it is in docs/milestone-3.md, step 10.
 - `templates/`: note templates (`default.md` is the topics layout, `brief.md` the older one).
 - `eval/`: synthetic transcripts and a checklist. `eval/run.sh [model] [template]` runs them all.
 

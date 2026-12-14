@@ -159,6 +159,13 @@ impl Index {
         self.search_inner(&query).map_err(|e| format!("search: {e}"))
     }
 
+    /// Meetings matching any of the words, most relevant first: the fallback
+    /// when no meeting has them all.
+    pub fn search_any(&self, text: &str) -> Result<Vec<Hit>, String> {
+        let Some(query) = fts_query_any(text) else { return Ok(Vec::new()) };
+        self.search_inner(&query).map_err(|e| format!("search: {e}"))
+    }
+
     fn search_inner(&self, query: &str) -> rusqlite::Result<Vec<Hit>> {
         let mut stmt = self.conn.prepare(
             "SELECT m.id,
@@ -218,6 +225,16 @@ pub fn fts_query(text: &str) -> Option<String> {
     let last = words.last_mut()?;
     last.push('*');
     Some(words.join(" "))
+}
+
+/// Like [`fts_query`], but any one of the words is enough.
+pub fn fts_query_any(text: &str) -> Option<String> {
+    let words: Vec<String> = text
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
+        .collect();
+    if words.is_empty() { None } else { Some(words.join(" OR ")) }
 }
 
 fn without_title(notes: &str) -> String {
@@ -301,6 +318,13 @@ mod tests {
         // The last word is a prefix; all words must match.
         assert_eq!(ids(&index.search("budg").unwrap()), ["2026-12-11_100000"]);
         assert!(index.search("budget march").unwrap().is_empty());
+
+        // Any one word is enough for the fallback.
+        let hits = index.search_any("budget march").unwrap();
+        let mut any = ids(&hits);
+        any.sort();
+        assert_eq!(any, ["2026-12-10_093000", "2026-12-11_100000"]);
+        assert!(index.search_any("zebra").unwrap().is_empty());
     }
 
     #[test]
@@ -367,6 +391,7 @@ mod tests {
         index.reconcile(&f.store).unwrap();
         for q in ["", "   ", "\"", "-", "c++", "AND", "OR NOT", "NEAR(x", "it's", "\"quoted", "*", "a:b", "ü", "^x", "(", "{title}:x"] {
             assert!(index.search(q).is_ok(), "query {q:?}");
+            assert!(index.search_any(q).is_ok(), "query {q:?}");
         }
         assert_eq!(ids(&index.search("c++").unwrap()), ["2026-12-10_093000"]);
         assert_eq!(ids(&index.search("AND").unwrap()), ["2026-12-10_093000"]);
@@ -378,5 +403,7 @@ mod tests {
         assert_eq!(fts_query("- !"), None);
         assert_eq!(fts_query("budget plan"), Some("\"budget\" \"plan\"*".into()));
         assert_eq!(fts_query("say \"hi"), Some("\"say\" \"\"\"hi\"*".into()));
+        assert_eq!(fts_query_any("- !"), None);
+        assert_eq!(fts_query_any("budget plan"), Some("\"budget\" OR \"plan\"".into()));
     }
 }
