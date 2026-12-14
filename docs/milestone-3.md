@@ -1,0 +1,162 @@
+# Milestone 3: Tray app (the MVP)
+
+Plan for milestone 3 of [scope.md](scope.md). Builds on the `notes` CLI from [milestone 1](milestone-1.md) and [milestone 2](milestone-2.md).
+
+**Goal:** a menu-bar app that records, transcribes and writes notes with one click, has a scratchpad for your own bullets, and lists and searches past meetings. Claude Desktop can search those meetings through a local MCP server.
+
+**Done when:** you use it every day for a week instead of the CLI.
+
+## Key decisions
+
+- **The Swift `notes` CLI becomes the sidecar, unchanged in what it does.**
+  - Capture, transcription (Whisper + VAD) and notes (`claude -p`) are already proven and tested in Swift, so the app calls them rather than rewriting them.
+  - Rust stays thin: tray, windows, job queue, settings, search index and the MCP server. That keeps the Rust learning curve small.
+  - Transcription and notes only move into Rust if a Windows port happens (see step 12), because the Swift sidecar is macOS-only.
+- **Markdown files stay the source of truth.** The SQLite index is only for search, and can be rebuilt from the files at any time.
+- **The sidecar is stopped through stdin, not a signal.**
+  - Tauri's sidecar `kill()` sends SIGKILL, which would leave the WAV headers unfinished.
+  - The recorder stops cleanly when it reads `stop` on stdin or when stdin closes.
+  - If the app crashes, the pipe closes and the recording is still saved properly.
+- **No main window and no Dock icon.** The app is the menu-bar icon. The scratchpad and notes windows open from it.
+- **Same files and env vars as the CLI.** The app passes its settings to the sidecar through the env vars that already exist: `MINUTELY_NOTES_DIR`, `MINUTELY_USER_NAME` and `MINUTELY_TEMPLATES`. The CLI keeps working side by side.
+
+## Shape of the code
+
+```
+app/                          # Tauri 2 + React + TypeScript (Vite)
+  src/
+    Scratchpad.tsx            # bullets during a meeting
+    Notes.tsx                 # list + search + viewer (Notes / Transcript / My bullets)
+    Settings.tsx, Setup.tsx   # settings and first-run checks
+  src-tauri/
+    tauri.conf.json           # tray, windows, externalBin: binaries/notes
+    Info.plist                # NSMicrophoneUsageDescription, NSAudioCaptureUsageDescription
+    binaries/                 # notes-aarch64-apple-darwin, copied from capture/ by a build script
+    src/
+      main.rs                 # app setup, tray menu, hotkey
+      recorder.rs             # sidecar lifecycle and its JSON events
+      jobs.rs                 # queue: transcribe, then summarise, one at a time
+      settings.rs             # settings.json in Application Support
+crates/
+  store/                      # shared by the app and the MCP server: meeting files + SQLite FTS5 index
+  mcp/                        # minutely-mcp: stdio MCP server, read-only
+capture/                      # unchanged location; gains --events / --json (step 2)
+```
+
+The app and `minutely-mcp` share `crates/store`, so search behaves the same in both.
+
+## Steps, each with a checkpoint
+
+0. **Toolchain.**
+   - Install Rust with `rustup`. Node 24 is already installed. The Xcode command-line tools are enough for Tauri on macOS.
+   - Create a free **Apple Development signing certificate** (Apple ID, through Xcode or the developer site).
+     - An ad-hoc signed app gets a new identity on every build, so macOS asks for microphone and audio permission again each time.
+     - With a stable certificate the permissions stick.
+   - Checkpoint: `npm create tauri-app` builds and opens an empty window.
+1. **Menu-bar skeleton.**
+   - Tray icon with a menu: Start recording, Stop, Open notes, Settings, Quit.
+   - Hide the Dock icon (accessory activation policy). Closing a window hides it rather than quitting.
+   - Checkpoint: the icon appears in the menu bar, the menu works, and Quit exits.
+2. **Sidecar contract and recording from the app.**
+   - In the Swift CLI, add `notes record --session <dir> --events`:
+     - It prints one JSON object per line: `started`, `silence` (track and seconds), `audio-back`, `stopped` (with durations).
+     - It stops on `stop` on stdin or on stdin closing. SIGTERM still works for the CLI.
+   - Add `--json` to `transcribe` and `summarise` so they end with one machine-readable result line (paths, seconds, cost, error and whether Copy for Claude helps).
+   - Bundle the CLI as Tauri's `externalBin`, and put the usage strings in the app's `Info.plist`.
+   - Write down exactly which permission prompts appear and whose name they show. They should say Minutely, not the terminal.
+   - Check that `claude -p` still uses your login when started from the app. A GUI app doesn't get your shell's PATH, so this relies on the CLI's fallback locations for `claude` and `whisper-cli`.
+   - Checkpoint: Start and Stop from the menu produce a session folder, a transcript and a notes file, just like the CLI.
+3. **Job queue, icon states and notifications.**
+   - After Stop, run transcribe, then summarise. Jobs queue, so a new recording can start while the last one is still processing.
+   - Icon states: idle, recording (red), processing, and a warning state.
+   - On success, show the notification "Notes ready: <title>". Clicking it opens the viewer on that meeting.
+   - On failure, show "Notes failed, transcript saved". The viewer then offers Copy for Claude.
+   - Checkpoint: record two short sessions back to back, and both get notes in order.
+4. **Hotkey and silence safety nets.**
+   - `Cmd+Shift+R` toggles recording (global shortcut plugin).
+   - When no system audio arrives for 30 seconds, the icon shows a warning and a notification says so. This catches "only my mic was recorded".
+   - The recording stops on its own after 10 minutes of silence on both tracks. The sidecar watches the mic for this too, not only the call audio.
+   - Checkpoint: pause the call audio for 30 seconds and see the warning; let both tracks go silent and see the auto-stop (use a shorter limit while testing).
+5. **Scratchpad.**
+   - A small window that stays on top opens on Start. Each line you enter becomes a bullet timestamped from the session start, saved to `bullets.md` as you type, so a crash loses nothing.
+   - Closing the scratchpad asks whether to stop the recording.
+   - **Template change:** neither template says yet what `<my_notes>` is for. Add a rule: the user's bullets show what they cared about, so each one should be covered in the notes and expanded from the transcript. The bullets are not evidence on their own.
+   - Checkpoint: `eval/04-bullets` passes, and a real recording with bullets gives notes that follow them.
+6. **Notes list and viewer.**
+   - Past meetings grouped by day, newest first.
+   - The viewer has three tabs: Notes, Transcript, My bullets.
+   - Actions:
+     - Copy as Markdown (notes only, ready to paste into Teams).
+     - Open in editor.
+     - Regenerate with another template.
+     - Rename, which updates the title and the file name.
+   - Fallback view: when a meeting has no notes, it shows the transcript, Copy for Claude (the `notes prompt` output) and a box to paste notes back and save them.
+   - Checkpoint: every meeting from the last few days opens, and Copy as Markdown pastes cleanly into Teams.
+7. **Search index.**
+   - SQLite with FTS5 (`rusqlite` bundled) in `crates/store`. It indexes the title, date, notes, bullets and transcript of each meeting file.
+   - The index updates after each job and when files change on disk (the `notify` crate), because notes can be edited outside the app. It rebuilds from the folder if the database is missing.
+   - A search box in the notes list.
+   - Checkpoint: delete the database, relaunch, and the same searches give the same results.
+8. **Settings and first-run setup.**
+   - Settings:
+     - Notes folder.
+     - Your name.
+     - Default template and model.
+     - Hotkey.
+     - Launch at login.
+     - Days to keep audio (default 7).
+   - Stored as `settings.json` in Application Support. There are no secrets to store.
+   - Setup checks, each with a fix-it hint:
+     - Microphone and system-audio permission.
+     - `whisper-cli` installed.
+     - The Whisper and VAD models present.
+     - Claude Code installed and logged in.
+   - In-app model downloads wait for milestone 4.
+   - Checkpoint: with a model renamed away, setup flags it with the right hint, and everything passes once it's back.
+9. **Audio retention.**
+   - On launch and once a day, delete `me.wav` and `others.wav` from sessions older than the setting. Transcripts, notes and JSON files stay.
+   - Checkpoint: a session backdated past the limit loses its audio and nothing else.
+10. **MCP server (`minutely-mcp`).**
+    - A stdio server in Rust using `rmcp`, the official Rust MCP SDK. It's read-only and reads `crates/store`.
+    - Tools:
+      - `list_meetings` (date range).
+      - `search_meetings` (query).
+      - `get_meeting` (notes, bullets and transcript).
+    - Register it in Claude Desktop's config, and in Claude Code with `claude mcp add`.
+    - Meeting content only leaves the laptop when you ask Claude something, through the same approved account.
+    - Checkpoint: in Claude Desktop, "what did we decide about funderswaps?" is answered from your notes, with the meeting it came from.
+11. **A week of daily use (the done check).**
+    - Use the app for every meeting you record, and keep the CLI only for debugging.
+    - Keep a short friction log. It becomes the input for milestone 4.
+12. **Second OS (Windows).**
+    - Capture through WASAPI loopback plus the mic, as scope.md describes.
+    - Transcription and notes would then move from Swift into Rust, so both OSes share them.
+    - **Recommendation:** split this out as milestone 3b, and do it only if one of your two testers is on Windows. It's as big as the rest of this milestone, and you can't use it yourself on the Mac.
+
+## Risks to watch
+
+- **Permissions in a bundled app.**
+  - macOS asks on behalf of the app, not the sidecar, so the usage strings must be in the app's `Info.plist`.
+  - Without a stable signing certificate, macOS asks again after every rebuild.
+  - Step 2 checks both early.
+- **PATH in GUI apps.** Apps launched from Finder don't see `/opt/homebrew/bin` or `~/.local/bin`. The CLI already looks in those places, and setup shows where it found each tool.
+- **WAV headers.** Never stop the recorder with SIGKILL. Stop it through stdin as described above.
+- **Rust learning curve.** Keep logic in the proven Swift CLI and in small, separate Rust modules. Reach for Tauri plugins before writing native code.
+- **Tray quirks on macOS.** No Dock icon means windows need care to come to the front, and closing must hide rather than quit.
+- **Claude Code changes.** Same as milestone 2: the invocation stays in one place in the CLI, and the version is logged.
+- **Disk space.** About 58 MB per track for 30 minutes. The retention setting handles it.
+
+## Out of scope for this milestone
+
+- Signing for other people, notarization, auto-update and installers. Those are milestone 4.
+- In-app model downloads (milestone 4).
+- Live transcription, calendar integration and speaker names beyond Me and Others.
+- Editing notes inside the app. "Open in editor" covers it.
+- MCP tools that write (`save_notes`).
+- Windows, unless it's pulled in as milestone 3b.
+
+## Open questions
+
+- [ ] Which OS do your two testers use? This decides whether step 12 happens.
+- [ ] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another?
+- [ ] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? The plan asks first.
