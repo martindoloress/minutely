@@ -172,8 +172,8 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - Checkpoint: in Claude Desktop, "what did we decide about funderswaps?" is answered from your notes, with the meeting it came from.
 11. **A week of daily use (the done check).**
     - Use the app for every meeting you record, and keep the CLI only for debugging.
-    - Keep a short friction log. It becomes the input for milestone 4.
-12. **Second OS (Windows).**
+    - Keep a short friction log in [friction-log.md](friction-log.md). It becomes the input for milestone 4.
+12. **Second OS (Windows).** Not doing it for now: both testers are on macOS (decided 2026-12-15).
     - Capture through WASAPI loopback plus the mic, as scope.md describes.
     - Transcription and notes would then move from Swift into Rust, so both OSes share them.
     - **Recommendation:** split this out as milestone 3b, and do it only if one of your two testers is on Windows. It's as big as the rest of this milestone, and you can't use it yourself on the Mac.
@@ -202,7 +202,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 
 ## Open questions
 
-- [ ] Which OS do your two testers use? This decides whether step 12 happens.
+- [x] Which OS do your two testers use? macOS only for now, so step 12 is skipped and milestone 4 follows step 11 (decided 2026-12-15).
 - [x] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another? Keep it as the default; step 8 makes it a setting (decided 2026-12-14).
 - [x] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? Only hide it (decided 2026-12-14).
 
