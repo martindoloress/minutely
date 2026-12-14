@@ -1,0 +1,536 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask } from "@tauri-apps/plugin-dialog";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+/// One meeting in the list (meetings.rs).
+type Status = "recording" | "queued" | "transcribing" | "writing" | "ready" | "no-notes" | "empty" | "no-transcript";
+type Meeting = { id: string; startedAt: string; stoppedAt: string | null; title: string | null; status: Status };
+type Problem = { title: string; message: string; copyForClaude: boolean };
+type Detail = Meeting & {
+  notes: string | null;
+  fileName: string | null;
+  template: string | null;
+  model: string | null;
+  transcript: string | null;
+  bullets: string | null;
+  problem: Problem | null;
+};
+type Tab = "notes" | "transcript" | "bullets";
+
+const STATUS: Record<Status, string> = {
+  recording: "Recording…",
+  queued: "Waiting to be transcribed…",
+  transcribing: "Transcribing…",
+  writing: "Writing notes…",
+  ready: "",
+  "no-notes": "No notes",
+  empty: "Nothing heard",
+  "no-transcript": "No transcript",
+};
+const BUSY: Status[] = ["recording", "queued", "transcribing", "writing"];
+
+function minutes(m: Meeting) {
+  if (!m.stoppedAt) return null;
+  const n = Math.round((new Date(m.stoppedAt).getTime() - new Date(m.startedAt).getTime()) / 60000);
+  return `${n} min`;
+}
+
+function time(m: Meeting) {
+  return new Date(m.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+/// "Today", "Yesterday", or "Mon 8 Dec".
+function dayLabel(date: Date) {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(date)) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
+}
+
+function groupByDay(meetings: Meeting[]) {
+  const groups: { label: string; meetings: Meeting[] }[] = [];
+  for (const m of meetings) {
+    const label = dayLabel(new Date(m.startedAt));
+    if (groups[groups.length - 1]?.label !== label) groups.push({ label, meetings: [] });
+    groups[groups.length - 1].meetings.push(m);
+  }
+  return groups;
+}
+
+function titleOf(m: Meeting) {
+  return m.title ?? (m.status === "ready" ? "Meeting" : STATUS[m.status]);
+}
+
+/// `[00:01:02] Speaker: text` lines; anything else is shown as it is.
+function Transcript({ text }: { text: string }) {
+  const lines = text.split("\n").filter((l) => l.trim());
+  if (!lines.length) return <p className="muted">The transcript is empty: nothing was heard.</p>;
+  return (
+    <div className="transcript">
+      {lines.map((line, i) => {
+        const m = line.match(/^\[(\d\d:\d\d:\d\d)\]\s*([^:]+):\s?(.*)$/);
+        if (!m) return <p key={i}>{line}</p>;
+        return (
+          <p key={i}>
+            <span className="at">{m[1]}</span>
+            <span className={m[2] === "Me" ? "speaker me" : "speaker"}>{m[2]}</span>
+            {m[3]}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+/// `- [00:01:02] text` lines from the scratchpad.
+function Bullets({ text }: { text: string }) {
+  return (
+    <ul className="bullets">
+      {text
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((line, i) => {
+          const m = line.match(/^-\s*\[(\d\d:\d\d:\d\d)\]\s?(.*)$/);
+          return m ? (
+            <li key={i}>
+              <span className="at">{m[1]}</span>
+              {m[2]}
+            </li>
+          ) : (
+            <li key={i}>{line.replace(/^-\s*/, "")}</li>
+          );
+        })}
+    </ul>
+  );
+}
+
+/// No notes: the transcript is there, so Claude on claude.ai can write them, and they can be pasted back.
+function Fallback({ detail, onSaved, flash }: { detail: Detail; onSaved: () => void; flash: (s: string) => void }) {
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setText(""), [detail.id]);
+
+  async function copy() {
+    try {
+      await invoke("copy_prompt", { id: detail.id });
+      flash("Prompt copied. Paste it into claude.ai.");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      await invoke("save_pasted_notes", { id: detail.id, text });
+      flash("Notes saved.");
+      onSaved();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fallback">
+      {detail.problem && (
+        <div className="problem">
+          <strong>{detail.problem.title}</strong>
+          <p>{detail.problem.message}</p>
+        </div>
+      )}
+      <p>
+        This meeting has no notes yet. <strong>Copy for Claude</strong> copies the whole prompt with the transcript;
+        paste it into claude.ai, then paste the notes it writes below.
+      </p>
+      <div className="row">
+        <button onClick={copy}>Copy for Claude</button>
+      </div>
+      <textarea
+        placeholder="Paste the notes here (Markdown, starting with a # title)"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="row">
+        <button className="primary" disabled={!text.trim() || saving} onClick={save}>
+          {saving ? "Saving…" : "Save notes"}
+        </button>
+        {error && <span className="error">{error}</span>}
+      </div>
+    </div>
+  );
+}
+
+export default function Notes() {
+  const [meetings, setMeetings] = useState<Meeting[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  /// Meetings picked with ⌘-click or ⇧-click. More than one shows the selection instead of a meeting.
+  const [marked, setMarked] = useState<string[]>([]);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [tab, setTab] = useState<Tab>("notes");
+  const [templates, setTemplates] = useState<string[]>([]);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selected;
+
+  const flash = useCallback((text: string, error = false) => {
+    setMessage({ text, error });
+    if (!error) setTimeout(() => setMessage((m) => (m?.text === text ? null : m)), 3000);
+  }, []);
+
+  const loadList = useCallback(async () => {
+    const list = await invoke<Meeting[]>("list_meetings");
+    setMeetings(list);
+    setMarked((ids) => ids.filter((id) => list.some((m) => m.id === id)));
+    // Keep the selection if it's still there; otherwise the newest meeting.
+    if (!selectedRef.current || !list.some((m) => m.id === selectedRef.current)) {
+      setSelected(list[0]?.id ?? null);
+    }
+  }, []);
+
+  const loadDetail = useCallback(async (id: string | null) => {
+    if (!id) return setDetail(null);
+    try {
+      const d = await invoke<Detail>("get_meeting", { id });
+      if (selectedRef.current === id) setDetail(d);
+    } catch (e) {
+      if (selectedRef.current === id) setDetail(null);
+    }
+  }, []);
+
+  const reload = useCallback(() => {
+    loadList();
+    loadDetail(selectedRef.current);
+  }, [loadList, loadDetail]);
+
+  // First load, a meeting asked for by a notification, and reloads on changes and focus.
+  useEffect(() => {
+    invoke<string | null>("requested_meeting").then((id) => {
+      if (id) setSelected(id);
+      loadList();
+    });
+    invoke<string[]>("list_templates").then(setTemplates, () => {});
+    const unlisten = [
+      listen<string>("select-meeting", (e) => {
+        invoke("requested_meeting"); // already handled here
+        setSelected(e.payload);
+        setMarked([]);
+        loadList();
+      }),
+      listen("meetings-changed", reload),
+      getCurrentWindow().onFocusChanged(({ payload: focused }) => focused && reload()),
+    ];
+    return () => unlisten.forEach((u) => u.then((f) => f()));
+  }, [loadList, reload]);
+
+  // A newly selected meeting opens on its notes (or what to do without them).
+  useEffect(() => {
+    setRenaming(null);
+    setShowTemplates(false);
+    setTab("notes");
+    setDetail(null);
+    loadDetail(selected);
+  }, [selected, loadDetail]);
+
+  async function act(command: string, args: Record<string, unknown>, done?: string) {
+    try {
+      await invoke(command, args);
+      if (done) flash(done);
+      reload();
+      return true;
+    } catch (e) {
+      flash(String(e), true);
+      return false;
+    }
+  }
+
+  async function copyMarkdown() {
+    if (!detail?.notes || !notesRef.current) return;
+    // HTML for Teams and Outlook, which don't format pasted Markdown; Markdown for everything else.
+    const html = `<meta charset="utf-8">${notesRef.current.innerHTML}`;
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([detail.notes], { type: "text/plain" }),
+        }),
+      ]);
+      flash("Notes copied.");
+    } catch (e) {
+      flash(`Couldn't copy: ${e}`, true);
+    }
+  }
+
+  async function regenerate(template: string) {
+    setShowTemplates(false);
+    if (!detail) return;
+    const sure =
+      !detail.notes ||
+      (await ask(
+        `The notes are written again from the transcript with the "${template}" template. This replaces the current notes, including any edits you made to them.`,
+        { title: "Write the notes again?", kind: "warning", okLabel: "Write again", cancelLabel: "Cancel" },
+      ));
+    if (sure) act("regenerate_meeting", { id: detail.id, template }, "Writing the notes again…");
+  }
+
+  /// Click selects one meeting; ⌘-click adds or removes one; ⇧-click selects a range, as in Finder.
+  function pick(id: string, e: React.MouseEvent) {
+    if (!meetings) return;
+    if (e.metaKey) {
+      const current = marked.length ? marked : selected ? [selected] : [];
+      const next = current.includes(id) ? current.filter((m) => m !== id) : [...current, id];
+      setMarked(next);
+      if (next.length === 1) setSelected(next[0]);
+      else if (!next.includes(selected ?? "")) setSelected(next[next.length - 1] ?? null);
+      return;
+    }
+    if (e.shiftKey && selected) {
+      const a = meetings.findIndex((m) => m.id === selected);
+      const b = meetings.findIndex((m) => m.id === id);
+      setMarked(meetings.slice(Math.min(a, b), Math.max(a, b) + 1).map((m) => m.id));
+      return;
+    }
+    setMarked([]);
+    setSelected(id);
+  }
+
+  const many = marked.length > 1;
+  const chosen = many ? marked : selected ? [selected] : [];
+
+  async function remove() {
+    if (!meetings || !chosen.length) return;
+    const one = chosen.length === 1 ? meetings.find((m) => m.id === chosen[0]) : null;
+    if (one && BUSY.includes(one.status)) return;
+    const sure = await ask(
+      one
+        ? `"${titleOf(one)}" moves to the Trash: its recording, transcript, bullets and notes. Put Back in the Trash restores it.`
+        : `${chosen.length} meetings move to the Trash: their recordings, transcripts, bullets and notes. Put Back in the Trash restores them.`,
+      {
+        title: one ? "Delete this meeting?" : `Delete ${chosen.length} meetings?`,
+        kind: "warning",
+        okLabel: "Move to Trash",
+        cancelLabel: "Cancel",
+      },
+    );
+    if (!sure) return;
+    // Afterwards, select the meeting below the last one deleted (or above the first).
+    const indexes = chosen.map((id) => meetings.findIndex((m) => m.id === id)).sort((a, b) => a - b);
+    const next =
+      meetings.slice(indexes[indexes.length - 1] + 1).find((m) => !chosen.includes(m.id)) ??
+      meetings.slice(0, indexes[0]).reverse().find((m) => !chosen.includes(m.id));
+    try {
+      await invoke("delete_meetings", { ids: chosen });
+      flash(one ? "Moved to the Trash." : `${chosen.length} meetings moved to the Trash.`);
+    } catch (e) {
+      flash(String(e), true);
+    }
+    setMarked([]);
+    setSelected(next?.id ?? null);
+    reload();
+  }
+
+  // ⌘⌫ deletes the selection, as in Finder.
+  const removeRef = useRef(remove);
+  removeRef.current = remove;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.metaKey && e.key === "Backspace" && !typing) {
+        e.preventDefault();
+        removeRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  async function rename() {
+    if (!detail || renaming === null) return;
+    const title = renaming.trim();
+    if (title && title !== detail.title && !(await act("rename_meeting", { id: detail.id, title }))) return;
+    setRenaming(null);
+  }
+
+  const busy = detail ? BUSY.includes(detail.status) : false;
+  const hasTranscript = !!detail?.transcript?.trim();
+
+  return (
+    <div className="notes-window">
+      <nav className="list">
+        {meetings === null ? null : meetings.length === 0 ? (
+          <p className="muted empty">No meetings yet. Start a recording from the menu bar.</p>
+        ) : (
+          groupByDay(meetings).map((g) => (
+            <section key={g.label}>
+              <h2>{g.label}</h2>
+              {g.meetings.map((m) => (
+                <button
+                  key={m.id}
+                  className={(many ? marked.includes(m.id) : m.id === selected) ? "item selected" : "item"}
+                  onClick={(e) => pick(m.id, e)}
+                >
+                  <span className={m.title ? "title" : "title untitled"}>{titleOf(m)}</span>
+                  <span className="sub">
+                    {time(m)}
+                    {minutes(m) && ` · ${minutes(m)}`}
+                    {m.title && STATUS[m.status] && ` · ${STATUS[m.status]}`}
+                  </span>
+                </button>
+              ))}
+            </section>
+          ))
+        )}
+      </nav>
+
+      <main className="viewer">
+        {many && meetings ? (
+          <div className="many">
+            <h1>{marked.length} meetings selected</h1>
+            <ul>
+              {meetings
+                .filter((m) => marked.includes(m.id))
+                .map((m) => (
+                  <li key={m.id}>
+                    <span className={m.title ? "" : "muted"}>{titleOf(m)}</span>
+                    <span className="muted">
+                      {" "}
+                      · {dayLabel(new Date(m.startedAt))} {time(m)}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+            <div className="row">
+              <button className="danger-solid" onClick={remove}>
+                Move {marked.length} to Trash
+              </button>
+              <button onClick={() => setMarked([])}>Cancel</button>
+            </div>
+            <p className="muted hint">⌘-click adds or removes a meeting, ⇧-click selects a range, ⌘⌫ deletes.</p>
+            {message && <p className={message.error ? "message error" : "message"}>{message.text}</p>}
+          </div>
+        ) : !detail ? (
+          message && <p className={message.error ? "message error pad" : "message pad"}>{message.text}</p>
+        ) : (
+          <>
+            <header>
+              {renaming !== null ? (
+                <input
+                  className="rename"
+                  autoFocus
+                  value={renaming}
+                  onChange={(e) => setRenaming(e.target.value)}
+                  onBlur={rename}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) rename();
+                    if (e.key === "Escape") setRenaming(null);
+                  }}
+                />
+              ) : (
+                <h1>{titleOf(detail)}</h1>
+              )}
+              <p className="muted meta">
+                {new Date(detail.startedAt).toLocaleString(undefined, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                {minutes(detail) && ` · ${minutes(detail)}`}
+                {detail.template && ` · ${detail.template} template`}
+                {detail.model && detail.model !== "pasted" && ` · ${detail.model}`}
+                {detail.model === "pasted" && " · pasted from Claude"}
+              </p>
+              <div className="toolbar">
+                <button disabled={!detail.notes || busy} onClick={copyMarkdown}>
+                  Copy as Markdown
+                </button>
+                <button disabled={!detail.fileName || busy} onClick={() => act("open_in_editor", { id: detail.id })}>
+                  Open in editor
+                </button>
+                <span className="menu-anchor">
+                  <button disabled={!hasTranscript || busy} onClick={() => setShowTemplates((s) => !s)}>
+                    {detail.notes ? "Regenerate ▾" : "Write notes ▾"}
+                  </button>
+                  {showTemplates && (
+                    <div className="menu">
+                      {templates.map((t) => (
+                        <button key={t} onClick={() => regenerate(t)}>
+                          {t}
+                          {t === detail.template && " (current)"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </span>
+                <button disabled={!detail.fileName || busy} onClick={() => setRenaming(detail.title ?? "")}>
+                  Rename
+                </button>
+                <button className="danger" disabled={busy} onClick={remove}>
+                  Delete
+                </button>
+              </div>
+              {message && <p className={message.error ? "message error" : "message"}>{message.text}</p>}
+              <div className="tabs">
+                {(
+                  [
+                    ["notes", "Notes", true],
+                    ["transcript", "Transcript", detail.transcript !== null],
+                    ["bullets", "My bullets", !!detail.bullets],
+                  ] as const
+                ).map(([key, label, enabled]) => (
+                  <button key={key} className={tab === key ? "tab active" : "tab"} disabled={!enabled} onClick={() => setTab(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </header>
+
+            <div className="content">
+              {busy && <p className="muted">{STATUS[detail.status]}</p>}
+              {tab === "notes" && detail.notes && (
+                <div className="markdown" ref={notesRef}>
+                  <Markdown remarkPlugins={[remarkGfm]}>{detail.notes}</Markdown>
+                </div>
+              )}
+              {tab === "notes" && !detail.notes && detail.status === "no-notes" && (
+                <Fallback detail={detail} onSaved={reload} flash={flash} />
+              )}
+              {tab === "notes" && !detail.notes && detail.status === "empty" && (
+                <p className="muted">Nothing was heard in this recording, so there are no notes.</p>
+              )}
+              {tab === "notes" && !detail.notes && detail.status === "no-transcript" && (
+                <>
+                  {detail.problem && (
+                    <div className="problem">
+                      <strong>{detail.problem.title}</strong>
+                      <p>{detail.problem.message}</p>
+                    </div>
+                  )}
+                  <p className="muted">This recording has no transcript, so there are no notes.</p>
+                </>
+              )}
+              {tab === "transcript" && detail.transcript !== null && <Transcript text={detail.transcript} />}
+              {tab === "bullets" && detail.bullets && <Bullets text={detail.bullets} />}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

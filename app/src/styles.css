@@ -1,0 +1,447 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1d1d1f;
+  background: #ffffff;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #f5f5f7;
+    background: #1e1e1e;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 16px 20px;
+}
+
+h1 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+.muted {
+  opacity: 0.6;
+}
+
+/* The scratchpad: a list of timestamped bullets above a box to type the next one. */
+.scratchpad {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.scratchpad header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.scratchpad .rec {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff3b30;
+}
+
+.scratchpad .clock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.scratchpad ol {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.scratchpad li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.scratchpad .at {
+  font-size: 11px;
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.scratchpad input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.scratchpad input.draft {
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.scratchpad input.draft:focus {
+  border-color: #0a84ff;
+}
+
+.scratchpad .hint,
+.scratchpad .error {
+  font-size: 11px;
+  margin: 0;
+}
+
+.scratchpad .error {
+  color: #ff3b30;
+}
+
+/* The notes window: meetings by day on the left, the selected one on the right. */
+.notes-window {
+  display: flex;
+  height: 100vh;
+}
+
+.notes-window button {
+  font: inherit;
+  color: inherit;
+}
+
+.notes-window .list {
+  width: 270px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-right: 1px solid rgba(128, 128, 128, 0.25);
+  background: rgba(128, 128, 128, 0.06);
+  padding: 8px 0 16px;
+}
+
+.notes-window .list .empty {
+  padding: 8px 16px;
+}
+
+.notes-window .list h2 {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.5;
+  margin: 12px 16px 4px;
+}
+
+.notes-window .item {
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 6px 8px;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: default;
+}
+
+.notes-window .item.selected {
+  background: rgba(10, 132, 255, 0.18);
+}
+
+.notes-window .item .title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-window .item .untitled {
+  opacity: 0.6;
+  font-style: italic;
+}
+
+.notes-window .item .sub {
+  font-size: 12px;
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.notes-window .viewer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.notes-window .viewer header {
+  padding: 16px 24px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+.notes-window .viewer h1,
+.notes-window .rename {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.notes-window .rename {
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px;
+  margin-left: -5px;
+  border: 1px solid #0a84ff;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+
+.notes-window .meta {
+  font-size: 12px;
+  margin: 2px 0 10px;
+}
+
+.notes-window .toolbar,
+.notes-window .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.notes-window .toolbar button,
+.notes-window .row button,
+.notes-window .menu button {
+  font-size: 13px;
+  padding: 3px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.notes-window button:disabled {
+  opacity: 0.4;
+}
+
+.notes-window button.primary {
+  background: #0a84ff;
+  border-color: #0a84ff;
+  color: white;
+}
+
+.notes-window button.danger {
+  margin-left: auto;
+  color: #ff3b30;
+}
+
+.notes-window .menu-anchor {
+  position: relative;
+}
+
+.notes-window .menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: Canvas;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+
+.notes-window .menu button {
+  text-align: left;
+  border: none;
+  background: transparent;
+}
+
+.notes-window .menu button:hover {
+  background: rgba(10, 132, 255, 0.18);
+}
+
+.notes-window .message {
+  font-size: 12px;
+  margin: 8px 0 0;
+  opacity: 0.8;
+}
+
+.notes-window .error {
+  color: #ff3b30;
+  opacity: 1;
+}
+
+.notes-window .tabs {
+  display: flex;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.notes-window .tab {
+  border: none;
+  background: transparent;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  opacity: 0.6;
+}
+
+.notes-window .tab.active {
+  border-bottom-color: #0a84ff;
+  opacity: 1;
+}
+
+.notes-window .content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px 32px;
+  user-select: text;
+}
+
+.notes-window .markdown {
+  max-width: 760px;
+}
+
+.notes-window .markdown h1 {
+  font-size: 20px;
+}
+
+.notes-window .markdown h2 {
+  font-size: 16px;
+  margin: 20px 0 6px;
+}
+
+.notes-window .markdown h3 {
+  font-size: 14px;
+  margin: 16px 0 4px;
+}
+
+.notes-window .markdown ul,
+.notes-window .markdown ol {
+  padding-left: 22px;
+}
+
+.notes-window .markdown table {
+  border-collapse: collapse;
+}
+
+.notes-window .markdown th,
+.notes-window .markdown td {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.notes-window .transcript p {
+  margin: 0 0 6px;
+}
+
+.notes-window .at {
+  font-size: 11px;
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+  margin-right: 8px;
+}
+
+.notes-window .speaker {
+  font-weight: 600;
+  margin-right: 6px;
+  color: #bf5af2;
+}
+
+.notes-window .speaker.me {
+  color: #0a84ff;
+}
+
+.notes-window .bullets {
+  list-style: none;
+  padding: 0;
+}
+
+.notes-window .bullets li {
+  margin-bottom: 6px;
+}
+
+.notes-window .problem {
+  border: 1px solid rgba(255, 59, 48, 0.4);
+  background: rgba(255, 59, 48, 0.08);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.notes-window .problem p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.notes-window .fallback {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notes-window .fallback p {
+  margin: 0;
+}
+
+.notes-window textarea {
+  font: 13px ui-monospace, Menlo, monospace;
+  min-height: 220px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  background: transparent;
+  color: inherit;
+  resize: vertical;
+}
+
+/* Several meetings selected. */
+.notes-window .many {
+  padding: 16px 24px;
+  overflow-y: auto;
+}
+
+.notes-window .many ul {
+  padding-left: 18px;
+  margin: 12px 0 16px;
+}
+
+.notes-window .many .hint {
+  font-size: 12px;
+  margin-top: 12px;
+}
+
+.notes-window button.danger-solid {
+  background: #ff3b30;
+  border-color: #ff3b30;
+  color: white;
+}
+
+.notes-window .pad {
+  padding: 16px 24px;
+}

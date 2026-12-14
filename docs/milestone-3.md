@@ -78,20 +78,30 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - The recording stops on its own after 10 minutes of silence on both tracks. The sidecar watches the mic for this too, not only the call audio.
    - Checkpoint: pause the call audio for 30 seconds and see the warning; let both tracks go silent and see the auto-stop (use a shorter limit while testing).
 5. **Scratchpad.**
-   - A small window that stays on top opens on Start. Each line you enter becomes a bullet timestamped from the session start, saved to `bullets.md` as you type, so a crash loses nothing.
-   - Closing the scratchpad asks whether to stop the recording.
+   - A small window that stays on top, opened from the menu (*Open scratchpad*) while recording; it doesn't open by itself (decided 2026-12-14). Each line you enter becomes a bullet timestamped from the session start, saved to `bullets.md` as you type, so a crash loses nothing.
+   - Closing the scratchpad only hides it; the recording keeps going. *Open scratchpad* brings it back. (Decided 2026-12-14.)
    - **Template change:** neither template says yet what `<my_notes>` is for. Add a rule: the user's bullets show what they cared about, so each one should be covered in the notes and expanded from the transcript. The bullets are not evidence on their own.
    - Checkpoint: `eval/04-bullets` passes, and a real recording with bullets gives notes that follow them.
 6. **Notes list and viewer.**
-   - Past meetings grouped by day, newest first.
+   - A notes window, opened from *Open notes* in the menu. It replaces the *Recent notes* submenu (decided 2026-12-14).
+   - The list comes from the sessions folder, not the notes folder, so meetings without notes (failed, nothing heard) are there too.
+     - Each session is matched to its meeting file through `meeting-file.txt`, or the `session:` line in a file's header (so a file renamed in Finder is still found).
+     - The meeting file stays the source of truth for the notes: edits made in an editor show in the viewer.
+     - Grouped by day, newest first. Each meeting shows its status: recording, queued, transcribing, writing notes, ready, no notes, nothing heard.
+     - The list reloads when a job finishes and when the window gets focus. Watching the folder is step 7.
    - The viewer has three tabs: Notes, Transcript, My bullets.
+     - Notes are rendered with `react-markdown` + `remark-gfm`, which don't run HTML in the text.
    - Actions:
-     - Copy as Markdown (notes only, ready to paste into Teams).
-     - Open in editor.
-     - Regenerate with another template.
-     - Rename, which updates the title and the file name.
+     - Copy as Markdown (notes only, ready to paste into Teams). It copies HTML for Teams, which doesn't format pasted Markdown, with the Markdown as plain text for editors.
+     - Open in editor (the default app for `.md`).
+     - Regenerate with another template. It asks first, because it replaces the notes and any edits to them. It goes through the job queue.
+     - Rename, which updates the `# ` title and the file name, and refuses a name that's taken.
+     - Delete meeting: moves the session folder and the meeting file to the Trash, so it can be undone. Not while the meeting is recording or queued. (Decided 2026-12-14.) Several at once too: ⌘-click and ⇧-click select meetings as in Finder, and ⌘⌫ deletes the selection.
    - Fallback view: when a meeting has no notes, it shows the transcript, Copy for Claude (the `notes prompt` output) and a box to paste notes back and save them.
-   - Checkpoint: every meeting from the last few days opens, and Copy as Markdown pastes cleanly into Teams.
+   - Sidecar additions: `notes save <session>` writes notes from stdin as the meeting file (`model: pasted`), and `notes templates` lists the templates.
+   - The "Notes ready" notification opens the viewer on that meeting; "Notes failed" opens its fallback view.
+   - The list and file code lives in the app (`meetings.rs`) for now; step 7 moves it into `crates/store` with the index.
+   - Checkpoint: every meeting from the last few days opens, Copy as Markdown pastes cleanly into Teams, pasted notes save as a meeting file, and Rename, Regenerate and Delete update the list and the files.
 7. **Search index.**
    - SQLite with FTS5 (`rusqlite` bundled) in `crates/store`. It indexes the title, date, notes, bullets and transcript of each meeting file.
    - The index updates after each job and when files change on disk (the `notify` crate), because notes can be edited outside the app. It rebuilds from the folder if the database is missing.
@@ -159,4 +169,107 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 
 - [ ] Which OS do your two testers use? This decides whether step 12 happens.
 - [ ] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another?
-- [ ] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? The plan asks first.
+- [x] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? Only hide it (decided 2026-12-14).
+
+## Progress
+
+- **Step 0 (toolchain):** Rust installed with `rustup` (minimal profile). The Tauri app is scaffolded in `app/` (React + TypeScript + Vite) and builds.
+  - Signing: an Apple Development certificate from Xcode (Settings → Accounts → Manage Certificates). `tauri.conf.json` names it as `"signingIdentity": "Apple Development"`, which `codesign` matches, so no personal name is in the repo.
+    - **Gotcha:** the new certificate wasn't a valid identity (`security find-identity -v -p codesigning` showed 0) until Apple's WWDR G3 intermediate was imported from https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer. Only the expired 2023 intermediate was installed.
+    - Checked: after a code change and rebuild, Start records with no new permission prompts.
+- **Step 1 (menu-bar skeleton):** done.
+  - Tray menu: Start recording, Stop, Open notes, Settings…, Quit Minutely. Until step 2 wires the sidecar, Start and Stop only switch the menu items and the icon (a red dot while "recording"); nothing is recorded.
+  - Checked by hand: Notes and Settings open, close and reopen.
+  - No Dock icon: accessory activation policy, plus `LSUIElement` in `app/src-tauri/Info.plist`, which also holds the microphone and audio-capture usage strings.
+  - Notes and Settings are placeholder windows, created on first use and hidden on close. The app keeps running with no windows open; only Quit exits.
+  - Run it with `cd app && npm run tauri dev`.
+- **Step 2 (sidecar contract and recording from the app):** done.
+  - Checkpoint passed with mic-only recordings, without a Teams call:
+    - Start and Stop in the dev app produced the session folder, transcript and meeting file, and the file opened.
+    - The bundled `Minutely.app`, opened from Finder, did the same.
+  - Permission prompts in the bundled app: one for the microphone, then one for system audio ("“Minutely” would like access to record your system audio."). Both name Minutely and show our usage strings. From `tauri dev`, macOS asks on behalf of the terminal instead.
+  - **Gotcha:** Tauri signs the bundle with the hardened runtime. Without the `com.apple.security.device.audio-input` entitlement, the microphone is denied silently with no prompt at all. `app/src-tauri/Entitlements.plist` adds it, and Tauri applies it to both the app and the sidecar.
+  - `notes record --events [--session dir] [--all]`:
+    - Records in the foreground. Without `--session` it makes a new session folder, as `notes start` does.
+    - Prints one JSON object per line on stdout:
+      - `started` (session, pid, mode, tapped processes).
+      - `silence` and `audio-back` (others track), and `auto-stop` (step 4).
+      - `stopped` (session, `me_seconds`, `others_seconds`).
+      - `error` (message), which ends it with exit 1.
+    - Stops on a `stop` line on stdin or when stdin closes. SIGINT/SIGTERM still work.
+    - Its log also goes to `recorder.log` in the session folder.
+    - SIGPIPE is ignored and all output ignores write errors, so a recorder whose app has quit or crashed still finishes its WAV files. Checked: closing stdin with nobody reading stdout gives a valid WAV and `stoppedAt` in meta.json.
+    - It refuses to start while another recorder is running, and removes the session folder it made if it fails before recording.
+  - `transcribe --json` and `summarise --json` end with one result line instead of the usual output:
+    - `{"ok": true, "transcript": …, "seconds": …, "empty": …}`.
+    - `{"ok": true, "file": …, "title": …, "seconds": …, "cost_usd": …}` (`title` added in step 3).
+    - `{"ok": false, "error": …}`, plus `fallback_helps` from summarise, with exit 1.
+  - The app runs the sidecar with plain `std::process` rather than the shell plugin, which kills children with SIGKILL on exit (`app/src-tauri/src/recorder.rs`).
+    - Start runs `notes record --events`. Stop writes `stop` and closes stdin.
+    - After `stopped`, the session goes to the job queue (step 3).
+    - Quit while recording stops the recorder and waits up to 15 seconds for it. That session is kept but not transcribed.
+  - `npm run sidecar` (`app/scripts/build-sidecar.sh`) builds the CLI in release and copies it to `src-tauri/binaries/notes-<triple>`. The `tauri dev` and `tauri build` commands run it first. `binaries/` is gitignored.
+  - Templates are bundled into `Minutely.app/Contents/Resources/templates`, and the CLI now looks there too.
+  - `claude` is a native binary in `~/.local/bin` and `whisper-cli` is in `/opt/homebrew/bin`. Both are in the CLI's fallback locations, so the GUI app's short PATH doesn't matter.
+  - Build the app with `cd app && npm run tauri build`. It ends up at `app/src-tauri/target/release/bundle/macos/Minutely.app`.
+- **Step 3 (job queue, icon states and notifications):** done.
+  - Checkpoint passed in the bundled app:
+    - Two short recordings back to back were queued at the same time ("2 pending") and processed in the order they were recorded.
+    - A recording can start while an earlier one is still being transcribed or summarised.
+  - The failure path was checked by launching with a stand-in for `claude` that waits and then fails: `open --env MINUTELY_CLAUDE=<script> Minutely.app`.
+  - `app/src-tauri/src/jobs.rs`: one worker thread takes sessions from a channel and runs `transcribe --json` and then `summarise --json` on each.
+  - Icon states, in priority order:
+    - Recording: red dot.
+    - A failure not looked at yet: amber triangle (`tray-warning.png`).
+    - Notes being written: the page with three dots (`tray-processing.png`, a template icon).
+    - Otherwise idle.
+    - The tooltip shows how many meetings are queued.
+  - Notifications (`app/src-tauri/src/notify.rs`) use UNUserNotificationCenter through `objc2-user-notifications`, rather than the notification plugin, which can't handle clicks on macOS.
+    - Each notification's identifier says what a click does.
+    - They're silent, because they often arrive during the next meeting.
+    - "Notes ready: <title>": a click opens the meeting file. Step 6 opens the notes window on the meeting instead.
+    - "Notes failed, transcript saved" or "Transcription failed": a click shows the full error. When the transcript is there, it also offers **Copy for Claude** (`notes prompt` piped to `pbcopy`).
+    - A failure also adds "⚠️ Notes failed…" at the top of the tray menu. The warning stays until every failure has been looked at.
+    - They need a bundle identifier, so in `tauri dev` the app falls back to opening the file or showing a dialog.
+    - **Gotcha:** macOS asks for notification permission with a banner. Missing or closing it counts as "no". Turn notifications on in System Settings → Notifications → Minutely, and choose Persistent if you don't want to miss them. Missed ones stay in Notification Center.
+  - "Recent notes" submenu (`recent.rs`, removed in step 6):
+    - The 5 newest meeting files in the notes folder, plus "Show all in Finder", so a missed notification doesn't lose the meeting.
+    - It takes the place of "Open notes" until step 6's notes window exists.
+  - Quit while notes are still being written asks first. Queued sessions keep their recordings but get no notes.
+- **Step 4 (hotkey and silence safety nets):** done.
+  - Checked in the bundled app, launched with `open --env MINUTELY_AUTO_STOP_SECONDS=60`:
+    - `⌘⇧R` starts and stops recording from another app.
+    - With nothing from the call, the warning icon and the "No call audio" notification came after about 30 seconds.
+    - The recording stopped itself after a minute of quiet and went to the job queue.
+    - Not checked yet: the warning clearing when call audio comes back. Check it in a real call.
+  - Hotkey: `CmdOrCtrl+Shift+R` through `tauri-plugin-global-shortcut`, registered from Rust. The menu shows it next to Start and Stop. If another app already holds it, the app logs that and the menu still works. It takes hard-reload away from browsers and VS Code while Minutely runs (see the open question); step 8 makes it a setting.
+  - The sidecar measures each buffer's RMS level:
+    - Call audio counts as sound at any level, because it is digital silence when nothing plays.
+    - The mic counts as sound above -40 dBFS. A quiet room measured about -58 dBFS per second and typing up to about -36, while speech into a laptop mic is around -30 to -20. Loud typing can therefore keep a recording going.
+    - Once a minute, `recorder.log` records the loudest level on each track, for tuning the threshold after real calls.
+  - No call audio for 30 seconds: the sidecar sends `silence`.
+    - The tray shows a red dot with an amber triangle (`tray-recording-warning.png`), and the tooltip says "recording, but no call audio".
+    - The notification "No call audio" appears. A click explains what to check: the others may just be quiet, the call must play through this Mac, and the System Audio Recording permission.
+    - On `audio-back`, or when recording stops, the icon goes back to normal and the notification is removed.
+    - In `tauri dev` there is no fallback dialog, because a dialog in the middle of a call would be worse than the icon alone.
+  - Both tracks quiet for 10 minutes: the sidecar sends `auto-stop` and stops itself as if Stop had been chosen, then the notification "Recording stopped" appears.
+    - `MINUTELY_AUTO_STOP_SECONDS` shortens the limit for testing, and `0` turns it off.
+    - The CLI auto-stops too, and keeps its recorder info so that `notes stop` still transcribes the session.
+- **Step 5 (scratchpad):** done.
+  - Checked in the bundled app: opened from the menu while recording, notes typed, edited, the window closed and reopened with them still there, and the notes followed the bullets.
+  - The window opens only from *Open scratchpad* in the menu (enabled while recording), never by itself. It stays on top, sits top right of the main screen, and is on every Space. Closing it hides it; it hides itself when the recording stops.
+  - Each note is stamped `[hh:mm:ss]` from the recording start, like the transcript, at the moment you start typing it. Entered notes can be edited, and an emptied one goes away.
+  - The page sends the whole list (including a note not yet entered) on every change. `save_bullets` writes `bullets.md` through a temporary file and rename, and only for the session still recording; the page knows it by folder name, never a path.
+  - Prompt: the shared rules (not each template) now say what the notes are: shorthand showing what mattered, each to be covered and expanded from the talk around its time, not built on where the transcript doesn't back them, and their times never copied into the notes.
+  - `eval/04-bullets` now has timestamped bullets and passes: every bullet covered, timestamps taken from transcript lines.
+  - Not checked yet: the window over a full-screen Teams call.
+- **Step 6 (notes list and viewer):** done.
+  - Looked over in the bundled app on 2026-12-14. Not confirmed yet: Copy as Markdown pasted into Teams.
+  - `app/src-tauri/src/meetings.rs` lists the session folders and matches each to its meeting file (`meeting-file.txt`, else the `session:` line of the file headers). Nothing is cached; every load reads the files.
+  - A meeting's status comes from the recorder, the job queue (which now records each session's stage: queued, transcribing, writing) and the files.
+  - Jobs are now `Recorded` (transcribe, then summarise) or `Regenerate` (summarise with a template). A newer outcome replaces an older failure of the same meeting.
+  - Failures stay listed until the notes are written; the tray warning only lasts until the meeting is opened in the notes window. The failure dialog is gone: the fallback view shows the error.
+  - Rename rewrites the first `# ` line after the header and renames the file with the CLI's file-name rules, keeping the date and time. A case-only rename works.
+  - Delete uses NSFileManager's `trashItemAtURL` (no Finder sound, Put Back works), for one meeting or a ⌘/⇧-click selection.
+  - Copy as Markdown writes `text/html` (the rendered notes) and `text/plain` (the Markdown) through the browser clipboard API.
+  - Confirmations use the dialog plugin's `ask` (`dialog:allow-ask`).

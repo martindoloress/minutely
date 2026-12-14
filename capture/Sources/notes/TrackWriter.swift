@@ -22,13 +22,19 @@ final class TrackWriter {
     private(set) var sourceFrames: Int64 = 0
     private(set) var sourceRate: Double = 0
     private(set) var sourceFormat = ""
-    /// Host time of the last buffer with any signal in it (for the silence warning).
+    /// Host time of the last buffer louder than `soundLevel` (for the silence warning and auto-stop).
     private(set) var lastSoundHostTime: UInt64 = 0
+    /// RMS level a buffer must reach to count as sound. System audio is digital silence
+    /// when nothing plays, so any signal counts; a mic always hears some room noise.
+    let soundLevel: Float
+    /// Loudest buffer RMS since `takeLoudest()` was last called, for the level log.
+    private var loudest: Float = 0
     private(set) var errors = 0
 
-    init(name: String, url: URL) throws {
+    init(name: String, url: URL, soundLevel: Float = 1e-5) throws {
         self.name = name
         self.url = url
+        self.soundLevel = soundLevel
         file = try AVAudioFile(forWriting: url, settings: Self.outFormat.settings,
                                commonFormat: .pcmFormatInt16, interleaved: true)
     }
@@ -47,7 +53,9 @@ final class TrackWriter {
         lastHostTime = hostTime
         lastBufferFrames = Int64(buffer.frameLength)
         sourceFrames += Int64(buffer.frameLength)
-        if Self.peak(buffer) > 1e-4 { lastSoundHostTime = hostTime }
+        let level = Self.rms(buffer)
+        loudest = max(loudest, level)
+        if level > soundLevel { lastSoundHostTime = hostTime }
 
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 64
         var given = false
@@ -90,16 +98,24 @@ final class TrackWriter {
         }
     }
 
-    private static func peak(_ buffer: AVAudioPCMBuffer) -> Float {
+    /// The loudest buffer level since the last call, and resets it.
+    func takeLoudest() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        defer { loudest = 0 }
+        return loudest
+    }
+
+    private static func rms(_ buffer: AVAudioPCMBuffer) -> Float {
         guard let ch = buffer.floatChannelData else { return 1 } // non-float: assume sound
         let perChannel = Int(buffer.frameLength) * (buffer.format.isInterleaved ? Int(buffer.format.channelCount) : 1)
         let channels = buffer.format.isInterleaved ? 1 : Int(buffer.format.channelCount)
-        var peak: Float = 0
+        guard perChannel > 0 else { return 0 }
+        var sum: Float = 0
         for c in 0..<channels {
             let p = ch[c]
-            for i in 0..<perChannel { peak = max(peak, abs(p[i])) }
+            for i in 0..<perChannel { sum += p[i] * p[i] }
         }
-        return peak
+        return (sum / Float(perChannel * channels)).squareRoot()
     }
 
     func meta(sessionStartHostTime start: UInt64) -> TrackMeta {
@@ -126,8 +142,28 @@ final class TrackWriter {
 
 func hostNanos(_ hostTime: UInt64) -> UInt64 { AudioConvertHostTimeToNanos(hostTime) }
 
+/// Also written to this file when set (the app's recorder logs into the session folder).
+var logFile: FileHandle?
+
 func log(_ message: String) {
     let f = DateFormatter()
     f.dateFormat = "HH:mm:ss"
-    FileHandle.standardError.write(Data("[\(f.string(from: Date()))] \(message)\n".utf8))
+    let line = "[\(f.string(from: Date()))] \(message)\n"
+    eprint(line)
+    logFile?.seekToEndOfFile()
+    logFile?.write(Data(line.utf8))
+}
+
+/// Writes to stderr without throwing. `FileHandle.write` raises (and so crashes) once the
+/// reader has gone, e.g. the app quit; the recorder must still finish its WAV files then.
+func eprint(_ s: String) {
+    fputs(s, stderr)
+}
+
+/// Prints one JSON object as a line on stdout and flushes it: the machine-readable
+/// output of `record --events` and of `--json`. Write errors are ignored, as above.
+func emit(_ object: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
+    fputs(String(decoding: data, as: UTF8.self) + "\n", stdout)
+    fflush(stdout)
 }

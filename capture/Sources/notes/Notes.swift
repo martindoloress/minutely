@@ -26,6 +26,12 @@ enum Notes {
         - Calls taken without headphones can echo, so the same sentence may appear under both Me and Others a moment apart. Treat that as one thing said once.
         - Short phrases repeated in long silences ("Thank you.", "Bye.") are recognition noise; ignore them.
 
+        About my notes, when there are any:
+        - They are lines I typed during the meeting, as `[HH:MM:SS] text`, timed from the start of the recording like the transcript. The time is when I started typing, so what they refer to was usually said just before it.
+        - They show what I thought mattered. Cover each one in the notes, expanded from what was said around its time.
+        - They are shorthand. Read them together with the transcript, and don't build anything on a note the transcript doesn't back up: keep it as I wrote it.
+        - Their times are not transcript times: never copy one into the notes.
+
         Rules for the notes:
         - The notes are shared with the other people on the call. Refer to me as \(me), never as "Me", "I" or "the user".
         - Never invent anything: no decisions, tasks, owners, names, dates or numbers that aren't in the transcript or my own notes.
@@ -60,8 +66,7 @@ enum Notes {
         if let bullets = try? String(contentsOf: session.appendingPathComponent("bullets.md"), encoding: .utf8),
            !bullets.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             parts.append("""
-            Here are my own notes, typed during the meeting. They show what I thought mattered: \
-            make sure each point is covered and expand it from the transcript.
+            Here are my own notes, typed during the meeting.
 
             <my_notes>
             \(bullets.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -80,29 +85,54 @@ enum Notes {
     /// Looks in the user's templates folder first, then the bundled `templates/` folder.
     static func loadTemplate(_ name: String) throws -> String {
         let file = name.hasSuffix(".md") ? name : name + ".md"
-        var dirs = [Paths.root.appendingPathComponent("templates", isDirectory: true)]
-        if let env = ProcessInfo.processInfo.environment["MINUTELY_TEMPLATES"] {
-            dirs.append(URL(fileURLWithPath: env, isDirectory: true))
-        }
-        // Bundled templates: walk up from the binary (capture/.build/…/notes) to the repo's templates/.
-        var dir = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
-            .resolvingSymlinksInPath().deletingLastPathComponent()
-        while dir.path != "/" {
-            dirs.append(dir.appendingPathComponent("templates", isDirectory: true))
-            dir = dir.deletingLastPathComponent()
-        }
+        let dirs = templateDirs()
         for d in dirs {
             if let s = try? String(contentsOf: d.appendingPathComponent(file), encoding: .utf8) { return s }
         }
         throw NotesError("template '\(name)' not found in \(dirs[0].path) or the bundled templates folder", fallbackHelps: false)
     }
 
+    /// Template names (without `.md`) from every templates folder, sorted, without duplicates.
+    static func templateNames() -> [String] {
+        let names = templateDirs().flatMap { d in
+            ((try? FileManager.default.contentsOfDirectory(atPath: d.path)) ?? [])
+                .filter { $0.hasSuffix(".md") && !$0.hasPrefix(".") }
+                .map { String($0.dropLast(3)) }
+        }
+        return Array(Set(names)).sorted()
+    }
+
+    /// The user's templates folder, MINUTELY_TEMPLATES, then the bundled ones.
+    static func templateDirs() -> [URL] {
+        var dirs = [Paths.root.appendingPathComponent("templates", isDirectory: true)]
+        if let env = ProcessInfo.processInfo.environment["MINUTELY_TEMPLATES"] {
+            dirs.append(URL(fileURLWithPath: env, isDirectory: true))
+        }
+        // Bundled templates: in the app, Minutely.app/Contents/Resources/templates next to
+        // Contents/MacOS/notes; otherwise walk up from the binary (capture/.build/…/notes)
+        // to the repo's templates/.
+        var dir = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
+            .resolvingSymlinksInPath().deletingLastPathComponent()
+        dirs.append(dir.deletingLastPathComponent().appendingPathComponent("Resources/templates", isDirectory: true))
+        while dir.path != "/" {
+            dirs.append(dir.appendingPathComponent("templates", isDirectory: true))
+            dir = dir.deletingLastPathComponent()
+        }
+        return dirs
+    }
+
     // MARK: summarise
 
+    struct Summary {
+        var file: URL          // the meeting file in the notes folder
+        var title: String?     // the notes' `# ` heading
+        var seconds: Double    // how long Claude Code took
+        var costUSD: Double?   // usage equivalent, as Claude Code reports it
+    }
+
     /// Runs Claude Code on the session and writes notes.md, claude.json and the meeting file.
-    /// Returns the meeting file's URL.
     @discardableResult
-    static func summarise(session: URL, options: Options) throws -> URL {
+    static func summarise(session: URL, options: Options) throws -> Summary {
         let userPrompt = try prompt(session: session, template: options.template)
         let promptURL = session.appendingPathComponent("prompt.txt")
         try userPrompt.write(to: promptURL, atomically: true, encoding: .utf8)
@@ -158,10 +188,21 @@ enum Notes {
         try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
         let file = try writeMeetingFile(session: session, notes: notes, options: options,
                                         model: (result["modelUsage"] as? [String: Any])?.keys.first ?? options.model)
+        let cost = result["total_cost_usd"] as? Double
         var summary = String(format: "Done in %.0fs", seconds)
-        if let cost = result["total_cost_usd"] as? Double { summary += String(format: " (usage equivalent to $%.3f)", cost) }
+        if let cost { summary += String(format: " (usage equivalent to $%.3f)", cost) }
         status(summary)
-        return file
+        return Summary(file: file, title: title(of: notes), seconds: seconds, costUSD: cost)
+    }
+
+    /// Saves notes written elsewhere (pasted from claude.ai) as the session's meeting file.
+    @discardableResult
+    static func save(session: URL, notes raw: String) throws -> Summary {
+        let notes = stripFences(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !notes.isEmpty else { throw NotesError("no notes to save", fallbackHelps: false) }
+        try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
+        let file = try writeMeetingFile(session: session, notes: notes, options: Options(template: "pasted"), model: "pasted")
+        return Summary(file: file, title: title(of: notes), seconds: 0, costUSD: nil)
     }
 
     static let fallbackHint = "The transcript is safe. To write the notes by hand instead: notes prompt <session> | pbcopy, then paste into claude.ai."
@@ -172,6 +213,13 @@ enum Notes {
         if let p = ProcessInfo.processInfo.environment["MINUTELY_NOTES_DIR"] { return URL(fileURLWithPath: p, isDirectory: true) }
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/Meeting Notes", isDirectory: true)
+    }
+
+    /// The first `# ` heading of the notes.
+    static func title(of notes: String) -> String? {
+        notes.split(separator: "\n").first { $0.hasPrefix("# ") }
+            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
+            .flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// `<notes dir>/2026-12-15 1000 Standup.md`: YAML header, the notes, then the transcript.
@@ -186,9 +234,7 @@ enum Notes {
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd HHmm"
         let stamp = fmt.string(from: start)
-        let title = notes.split(separator: "\n").first { $0.hasPrefix("# ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-        let safeTitle = title.map(safeFileName).flatMap { $0.isEmpty ? nil : $0 } ?? "Meeting"
+        let safeTitle = title(of: notes).map(safeFileName).flatMap { $0.isEmpty ? nil : $0 } ?? "Meeting"
 
         let dir = notesDir
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -295,7 +341,7 @@ enum Notes {
                       stderr: String(decoding: errData, as: UTF8.self))
     }
 
-    static func status(_ s: String) { FileHandle.standardError.write(Data("\(s)\n".utf8)) }
+    static func status(_ s: String) { eprint("\(s)\n") }
 }
 
 struct NotesError: LocalizedError {
