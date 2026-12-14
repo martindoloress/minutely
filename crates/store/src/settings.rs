@@ -1,0 +1,162 @@
+//! `settings.json` in Application Support: the settings the app's Settings
+//! window edits. The `notes` CLI reads the same file, so the terminal and the
+//! app agree. An environment variable (`MINUTELY_NOTES_DIR`,
+//! `MINUTELY_USER_NAME`) still wins over the file, and a missing or partial file
+//! falls back to the defaults. There are no secrets in it.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::data_dir;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// Where meeting files go. None: `~/Documents/Meeting Notes`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes_folder: Option<PathBuf>,
+    /// Your name in the notes, in place of "Me". None: the macOS account's first name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
+    /// The template new notes are written with.
+    pub template: String,
+    /// The Claude model new notes are written with (`claude -p --model`).
+    pub model: String,
+    /// Starts or stops recording from any app, in the global-shortcut plugin's format.
+    pub hotkey: String,
+    /// Days to keep a session's audio; 0 keeps it for ever. Step 9 uses it.
+    pub keep_audio_days: u32,
+}
+
+pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            notes_folder: None,
+            user_name: None,
+            template: "default".into(),
+            model: "sonnet".into(),
+            hotkey: "CmdOrCtrl+Shift+R".into(),
+            keep_audio_days: 7,
+        }
+    }
+}
+
+/// `~/Library/Application Support/Minutely/settings.json`.
+pub fn settings_path() -> PathBuf {
+    data_dir().join("settings.json")
+}
+
+/// `~/Documents/Meeting Notes`.
+pub fn default_notes_folder() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Documents").join("Meeting Notes")
+}
+
+impl Settings {
+    /// The saved settings, or the defaults if there's no file or it can't be read.
+    pub fn load() -> Settings {
+        Self::load_from(&settings_path()).unwrap_or_default()
+    }
+
+    /// None when the file is missing or unreadable (a bad file is reported, not fatal).
+    pub fn load_from(path: &Path) -> Option<Settings> {
+        let text = std::fs::read_to_string(path).ok()?;
+        match serde_json::from_str::<Settings>(&text) {
+            Ok(settings) => Some(settings.tidied()),
+            Err(e) => {
+                eprintln!("minutely: ignoring {}: {e}", path.display());
+                None
+            }
+        }
+    }
+
+    pub fn exists() -> bool {
+        settings_path().is_file()
+    }
+
+    /// Writes the file whole, through a temporary file so a crash never leaves half of it.
+    pub fn save(&self) -> Result<(), String> {
+        self.save_to(&settings_path())
+    }
+
+    pub fn save_to(&self, path: &Path) -> Result<(), String> {
+        let tidied = self.clone().tidied();
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+        }
+        let json = serde_json::to_string_pretty(&tidied).map_err(|e| e.to_string())? + "\n";
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, json).map_err(|e| format!("can't write {}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("can't write {}: {e}", path.display()))
+    }
+
+    /// Blank values mean "the default", so they're stored as absent.
+    fn tidied(mut self) -> Settings {
+        let defaults = Settings::default();
+        self.user_name = self.user_name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        self.notes_folder = self.notes_folder.filter(|p| !p.as_os_str().is_empty());
+        for (value, default) in [(&mut self.template, defaults.template), (&mut self.model, defaults.model), (&mut self.hotkey, defaults.hotkey)] {
+            if value.trim().is_empty() {
+                *value = default;
+            } else {
+                *value = value.trim().to_string();
+            }
+        }
+        self
+    }
+
+    /// The notes folder in use: MINUTELY_NOTES_DIR, else this setting, else the default.
+    pub fn notes_folder_in_use(&self) -> PathBuf {
+        match std::env::var_os("MINUTELY_NOTES_DIR") {
+            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+            _ => self.notes_folder.clone().unwrap_or_else(default_notes_folder),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_and_partial_files_use_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert_eq!(Settings::load_from(&path), None);
+
+        std::fs::write(&path, r#"{"model": "opus", "somethingNew": 1}"#).unwrap();
+        let settings = Settings::load_from(&path).unwrap();
+        assert_eq!(settings.model, "opus");
+        assert_eq!(settings.template, "default");
+        assert_eq!(settings.keep_audio_days, 7);
+        assert_eq!(settings.notes_folder, None);
+
+        std::fs::write(&path, "not json").unwrap();
+        assert_eq!(Settings::load_from(&path), None);
+    }
+
+    #[test]
+    fn saving_round_trips_and_drops_blanks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub").join("settings.json");
+        let settings = Settings {
+            notes_folder: Some("/tmp/Notes".into()),
+            user_name: Some("  ".into()),
+            template: " brief ".into(),
+            model: "".into(),
+            hotkey: "CmdOrCtrl+Alt+M".into(),
+            keep_audio_days: 0,
+        };
+        settings.save_to(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("userName"), "{text}");
+        let loaded = Settings::load_from(&path).unwrap();
+        assert_eq!(loaded.user_name, None);
+        assert_eq!(loaded.template, "brief");
+        assert_eq!(loaded.model, "sonnet");
+        assert_eq!(loaded.keep_audio_days, 0);
+        assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
+    }
+}

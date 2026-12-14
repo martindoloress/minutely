@@ -4,11 +4,10 @@ import Foundation
 /// user's installed Claude Code (`claude -p`), and save them.
 enum Notes {
     /// The note taker's name, used in place of "Me": MINUTELY_USER_NAME, else the
-    /// first name of the macOS account's full name.
+    /// app's setting, else the first name of the macOS account's full name.
     static var userName: String {
-        if let n = ProcessInfo.processInfo.environment["MINUTELY_USER_NAME"]?.trimmingCharacters(in: .whitespaces), !n.isEmpty {
-            return n
-        }
+        if let n = Settings.value(ProcessInfo.processInfo.environment["MINUTELY_USER_NAME"]) { return n }
+        if let n = Settings.value(Settings.current.userName) { return n }
         return NSFullUserName().split(separator: " ").first.map(String.init) ?? "Me"
     }
 
@@ -46,9 +45,10 @@ enum Notes {
         ProcessInfo.processInfo.environment["MINUTELY_CLAUDE_TIMEOUT"].flatMap(TimeInterval.init) ?? 300
     }
 
+    /// Defaults from the app's settings, else "default" and "sonnet".
     struct Options {
-        var template = "default"
-        var model = "sonnet"
+        var template = Settings.value(Settings.current.template) ?? "default"
+        var model = Settings.value(Settings.current.model) ?? "sonnet"
     }
 
     // MARK: prompt
@@ -210,7 +210,8 @@ enum Notes {
     // MARK: meeting file
 
     static var notesDir: URL {
-        if let p = ProcessInfo.processInfo.environment["MINUTELY_NOTES_DIR"] { return URL(fileURLWithPath: p, isDirectory: true) }
+        if let p = Settings.value(ProcessInfo.processInfo.environment["MINUTELY_NOTES_DIR"]) { return URL(fileURLWithPath: p, isDirectory: true) }
+        if let p = Settings.value(Settings.current.notesFolder) { return URL(fileURLWithPath: p, isDirectory: true) }
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/Meeting Notes", isDirectory: true)
     }

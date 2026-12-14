@@ -25,6 +25,9 @@ usage: notes <command>
   save <session> [--json] write notes read from stdin (e.g. pasted from claude.ai)
                          as the session's meeting file
   templates              list the note templates, one name per line
+  check [--json] [--ask-microphone]
+                         check permissions, whisper-cli, the models, Claude Code's
+                         login and the notes folder, each with a hint to fix it
   list-audio-procs       list processes known to Core Audio (Teams rows marked with *)
 """
 
@@ -262,6 +265,8 @@ do {
         }
     case "templates":
         print(Notes.templateNames().joined(separator: "\n"))
+    case "check":
+        Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"))
     case "list-audio-procs":
         try listAudioProcs()
     default:

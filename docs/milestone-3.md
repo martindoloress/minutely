@@ -27,7 +27,7 @@ app/                          # Tauri 2 + React + TypeScript (Vite)
   src/
     Scratchpad.tsx            # bullets during a meeting
     Notes.tsx                 # list + search + viewer (Notes / Transcript / My bullets)
-    Settings.tsx, Setup.tsx   # settings and first-run checks
+    Settings.tsx              # settings, and the first-run Setup window and checks
   src-tauri/
     tauri.conf.json           # tray, windows, externalBin: binaries/notes
     Info.plist                # NSMicrophoneUsageDescription, NSAudioCaptureUsageDescription
@@ -103,28 +103,50 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - The list and file code lives in the app (`meetings.rs`) for now; step 7 moves it into `crates/store` with the index.
    - Checkpoint: every meeting from the last few days opens, Copy as Markdown pastes cleanly into Teams, pasted notes save as a meeting file, and Rename, Regenerate and Delete update the list and the files.
 7. **Search index.**
-   - SQLite with FTS5 (`rusqlite` bundled) in `crates/store`. It indexes the title, date, notes, bullets and transcript of each meeting file.
-   - The index updates after each job and when files change on disk (the `notify` crate), because notes can be edited outside the app. It rebuilds from the folder if the database is missing.
-   - A search box in the notes list.
-   - Checkpoint: delete the database, relaunch, and the same searches give the same results.
+   - `crates/store`, plain Rust without Tauri, so the MCP server (step 10) shares it:
+     - The file side moves there from `meetings.rs`: headers, matching sessions to meeting files, titles, rename, and each meeting's status as its files show it. The app adds the live states (recording, queued, transcribing, writing).
+     - A Cargo workspace at the repo root holds `app/src-tauri` and `crates/store` (and `crates/mcp` later), with one `Cargo.lock` and one `target/`.
+   - The index: SQLite with FTS5 (`rusqlite` bundled), in WAL mode so the MCP server can read while the app writes.
+     - It lives in `~/Library/Application Support/Minutely/index.sqlite`, not the notes folder, which may be synced.
+     - One row per session, not per meeting file, so meetings without notes are found by their transcript. Columns: title, notes, bullets, transcript, with the `porter unicode61` tokenizer ("decided" finds "decide").
+     - The transcript comes from `transcript.txt`, else from the meeting file.
+   - Keeping it current is one function, `reconcile()`: it compares each session's meeting file, transcript and bullets (path, modified time, size) with what was indexed, re-indexes what changed and drops what's gone. A missing database is simply "everything changed", so rebuilding is the same code.
+     - It runs at launch, from `meetings::changed()` (after jobs, rename, delete, save), and when files change on disk: the `notify` crate watches the notes folder and the sessions folder, debounced about a second, ignoring `.wav` writes. A change it finds reloads the list, so edits made in an editor show without refocusing the window.
+   - Search:
+     - What you type becomes a safe FTS5 query: each word quoted, all must match, the last one as a prefix so results come as you type. Punctuation never errors.
+     - Ranked by relevance (`bm25`, title > notes > bullets > transcript), each result with its date and a snippet with the matches marked. (Decided 2026-12-14: relevance, not newest first.)
+     - No date search: the list is already grouped by day, and step 10's `list_meetings` takes a date range. (Decided 2026-12-14.)
+   - In the notes window: a search box above the list (`⌘F` focuses it, Esc clears it). A result opens on the tab where it matched, with the matches highlighted and scrolled to (the CSS Custom Highlight API, which doesn't change the page). Multi-select and delete work on results too.
+   - Checkpoint: delete the database, relaunch, and the same searches give the same results. A word added to a note in an editor is found within a couple of seconds.
 8. **Settings and first-run setup.**
    - Settings:
-     - Notes folder.
+     - Notes folder. Notes already written stay where they are and still open (through `meeting-file.txt`, or the `session:` header line if you move them yourself).
      - Your name.
-     - Default template and model.
-     - Hotkey.
-     - Launch at login.
-     - Days to keep audio (default 7).
-   - Stored as `settings.json` in Application Support. There are no secrets to store.
-   - Setup checks, each with a fix-it hint:
-     - Microphone and system-audio permission.
+     - Default template and model (sonnet, opus or haiku).
+     - Hotkey. The new one is registered before the old one is let go, so a combination another app holds is refused and the old one keeps working. This answers the hotkey question: `⌘⇧R` stays the default.
+     - Launch at login, through `SMAppService.mainApp`. macOS keeps it, not `settings.json`, so the toggle shows what System Settings → Login Items shows.
+     - Days to keep audio (default 7, 0 keeps it for ever).
+   - Stored as `settings.json` in Application Support (`store::Settings`). There are no secrets to store.
+     - **The CLI reads it too** (decided 2026-12-14), so the terminal and the app agree on the notes folder, name, template and model. The app passes nothing to the sidecar; env vars still win over the file.
+     - `Store::locate()` reads the notes folder from it, so the MCP server (step 10) finds the same folder.
+   - Setup checks are `notes check [--json] [--ask-microphone]` in the CLI, which finds everything the way the jobs do. Each check is ok, a problem, not asked yet, or unknown, with a fix-it hint:
+     - Microphone permission, with Allow or Open System Settings.
+     - System-audio permission. There's no public API, so it uses the private `TCCAccessPreflight`, looked up at run time; without it the check says "checked on your first recording" and the no-call-audio warning covers it (decided 2026-12-14).
      - `whisper-cli` installed.
-     - The Whisper and VAD models present.
-     - Claude Code installed and logged in.
+     - The Whisper and VAD models present, and not a failed download (under 100 KB). The hint is the `curl` command.
+     - Claude Code installed and logged in (`claude auth status --json`, no tokens spent). It shows the organisation, never the email.
+     - The notes folder can be created and written.
+   - First run (no `settings.json`): a Setup window with your name, the notes folder and the checks. Its button writes `settings.json`, so it doesn't come back.
+   - Later launches run the checks quietly. A failing one adds "⚠️ Finish setup…" to the tray menu and shows the warning icon; no window pops up (decided 2026-12-14). The Settings window has the checks too, and runs them again whenever it comes forward.
    - In-app model downloads wait for milestone 4.
    - Checkpoint: with a model renamed away, setup flags it with the right hint, and everything passes once it's back.
 9. **Audio retention.**
    - On launch and once a day, delete `me.wav` and `others.wav` from sessions older than the setting. Transcripts, notes and JSON files stay.
+   - Decided 2026-12-14:
+     - A session with no `transcript.txt` keeps its audio whatever its age: the audio is the only copy of that meeting. An empty transcript (nothing heard) doesn't count as missing.
+     - Audio is deleted for good, not moved to the Trash, since the point is disk space. (Deleting a meeting still uses the Trash.)
+     - Lowering the setting asks first when it would delete anything now ("This deletes the audio of 4 meetings now…"), then deletes straight away.
+   - How it's built: `store::retention` (`old_audio`, `prune_audio`). The age is the WAVs' modified time, which is when the recording stopped, so there's no time-zone arithmetic on folder names. The app runs a pass at launch and every hour (a 24-hour sleep stretches while the laptop sleeps), skipping a session that's recording or has a job.
    - Checkpoint: a session backdated past the limit loses its audio and nothing else.
 10. **MCP server (`minutely-mcp`).**
     - A stdio server in Rust using `rmcp`, the official Rust MCP SDK. It's read-only and reads `crates/store`.
@@ -134,11 +156,24 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
       - `get_meeting` (notes, bullets and transcript).
     - Register it in Claude Desktop's config, and in Claude Code with `claude mcp add`.
     - Meeting content only leaves the laptop when you ask Claude something, through the same approved account.
+    - Decided 2026-12-15:
+      - `get_meeting` gives the notes and bullets, and the transcript only when asked for (`include_transcript`), so reading several meetings doesn't fill Claude's context. A long transcript comes in parts of about 48k characters (`transcript_part`), under the clients' limits on tool output.
+      - The server brings the shared search index up to date before each search, so it's right when the app isn't running. That's its only write, and the index is a disposable copy of the files.
+      - A search needs every word, as in the app. When nothing has them all, it falls back to any word and says so, since Claude sometimes sends a whole question.
+      - Registration is by hand for now (below). A "Connect to Claude" button would edit another app's config; that waits for the milestone 4 installer.
+    - How it's built: `crates/mcp` (`minutely-mcp`), on `rmcp` 3. The tools are plain functions in `lib.rs`; `main.rs` wraps them. Results are markdown text, not JSON. `app/scripts/build-sidecar.sh` builds it and the app bundles it as a second `externalBin`, so it's signed with the app and sits at `Minutely.app/Contents/MacOS/minutely-mcp`.
+    - Registering it (with the app in `/Applications`; otherwise use the path to your copy):
+      - Claude Code: `claude mcp add --scope user minutely -- /Applications/Minutely.app/Contents/MacOS/minutely-mcp`
+      - Claude Desktop: add this to `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json`, then quit and reopen Claude:
+        ```json
+        "minutely": { "command": "/Applications/Minutely.app/Contents/MacOS/minutely-mcp" }
+        ```
+      - Note-writing isn't affected: the CLI runs `claude -p` with `--tools ""` and `--strict-mcp-config`, so it never sees this server.
     - Checkpoint: in Claude Desktop, "what did we decide about funderswaps?" is answered from your notes, with the meeting it came from.
 11. **A week of daily use (the done check).**
     - Use the app for every meeting you record, and keep the CLI only for debugging.
-    - Keep a short friction log. It becomes the input for milestone 4.
-12. **Second OS (Windows).**
+    - Keep a short friction log in [friction-log.md](friction-log.md). It becomes the input for milestone 4.
+12. **Second OS (Windows).** Not doing it for now: both testers are on macOS (decided 2026-12-15).
     - Capture through WASAPI loopback plus the mic, as scope.md describes.
     - Transcription and notes would then move from Swift into Rust, so both OSes share them.
     - **Recommendation:** split this out as milestone 3b, and do it only if one of your two testers is on Windows. It's as big as the rest of this milestone, and you can't use it yourself on the Mac.
@@ -167,8 +202,8 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 
 ## Open questions
 
-- [ ] Which OS do your two testers use? This decides whether step 12 happens.
-- [ ] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another?
+- [x] Which OS do your two testers use? macOS only for now, so step 12 is skipped and milestone 4 follows step 11 (decided 2026-12-15).
+- [x] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another? Keep it as the default; step 8 makes it a setting (decided 2026-12-14).
 - [x] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? Only hide it (decided 2026-12-14).
 
 ## Progress
@@ -193,7 +228,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - Records in the foreground. Without `--session` it makes a new session folder, as `notes start` does.
     - Prints one JSON object per line on stdout:
       - `started` (session, pid, mode, tapped processes).
-      - `silence` and `audio-back` (others track), and `auto-stop` (step 4).
+      - `silence` and `audio-back` with `track`: `others` (step 4) or `me` (the mic stopped delivering audio, added 2026-12-15), and `auto-stop` (step 4).
       - `stopped` (session, `me_seconds`, `others_seconds`).
       - `error` (message), which ends it with exit 1.
     - Stops on a `stop` line on stdin or when stdin closes. SIGINT/SIGTERM still work.
@@ -211,7 +246,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - `npm run sidecar` (`app/scripts/build-sidecar.sh`) builds the CLI in release and copies it to `src-tauri/binaries/notes-<triple>`. The `tauri dev` and `tauri build` commands run it first. `binaries/` is gitignored.
   - Templates are bundled into `Minutely.app/Contents/Resources/templates`, and the CLI now looks there too.
   - `claude` is a native binary in `~/.local/bin` and `whisper-cli` is in `/opt/homebrew/bin`. Both are in the CLI's fallback locations, so the GUI app's short PATH doesn't matter.
-  - Build the app with `cd app && npm run tauri build`. It ends up at `app/src-tauri/target/release/bundle/macos/Minutely.app`.
+  - Build the app with `cd app && npm run tauri build`. It ends up at `target/release/bundle/macos/Minutely.app` (at the repo root since step 7 made it a Cargo workspace).
 - **Step 3 (job queue, icon states and notifications):** done.
   - Checkpoint passed in the bundled app:
     - Two short recordings back to back were queued at the same time ("2 pending") and processed in the order they were recorded.
@@ -273,3 +308,44 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Delete uses NSFileManager's `trashItemAtURL` (no Finder sound, Put Back works), for one meeting or a ⌘/⇧-click selection.
   - Copy as Markdown writes `text/html` (the rendered notes) and `text/plain` (the Markdown) through the browser clipboard API.
   - Confirmations use the dialog plugin's `ask` (`dialog:allow-ask`).
+- **Step 7 (search index):** done; looked over in the notes window on 2026-12-14.
+  - Checked in the bundled app on 2026-12-14:
+    - At launch, every session folder got a row in the index.
+    - A session folder added and then removed on disk was indexed and dropped within about 2 seconds, with the app untouched.
+    - Checkpoint: the database was deleted and the app relaunched, and a search gave the same meetings in the same order.
+  - `crates/store` (no Tauri):
+    - `Store` holds the file side moved from `meetings.rs`, and the transcript now falls back to the one in the meeting file.
+    - `Index` is the FTS5 index, with `reconcile()` and `search()`. Its unit tests cover the search parts, edits, renames, deletes, a rebuild, a damaged database and awkward queries.
+  - The notes' `# ` title is left out of the notes column, so a title match shows as a title match, not a notes snippet.
+  - A database it can't use is deleted and made again. So is one with an older schema (`user_version`).
+  - The repo root is now a Cargo workspace, so the app builds to `target/release/bundle/macos/Minutely.app` at the root. The old `app/src-tauri/target/` can be deleted.
+  - The watcher (`notify-debouncer-mini`) ignores `.wav` and `.log` changes. A missed-events rescan reconciles everything.
+  - Highlighting in the viewer stems roughly ("decided" → "decid"), so most matches the index finds by stem are marked too.
+- **Step 8 (settings and first-run setup):** built; not yet looked over in the Settings and Setup windows.
+  - Checked on 2026-12-14:
+    - Checkpoint, with the bundled sidecar: with `ggml-large-v3-turbo.bin` renamed away, `notes check` flagged the Whisper model as missing with the download command and exited 1. With it back, every check passed.
+    - The bundled app, launched with no `settings.json`, opened the Setup window.
+    - With a `settings.json` in a throwaway home folder, the CLI wrote to its notes folder, used its name and its template.
+  - `store::Settings` (camelCase JSON, every field optional) has tests for missing, partial and broken files, and for blanks being saved as the default.
+  - `save_settings` checks the model and template, swaps the hotkey (and the menu's shortcut text), writes the file through a temporary file and rename, and, if the notes folder changed, watches the new one and re-indexes.
+  - Launch at login is only offered in the built app: a development build isn't an app bundle.
+  - Not checked yet: launch at login, a hotkey change, a notes-folder change, and Allow for the microphone on a Mac that hasn't been asked.
+- **Step 9 (audio retention):** built; not yet looked over in the Settings window.
+  - Checkpoint, on 2026-12-14 with the bundled app: two fake sessions (blank WAVs backdated to 1 November, no real meeting), one with a transcript and one without. At launch the first lost its WAVs and kept `meta.json` and the transcript; the second kept its audio; today's real sessions were untouched. The fake sessions were then removed.
+  - Not checked yet: the "Delete old audio?" question when lowering the setting.
+  - `store::retention` has tests: old audio goes and nothing else does; recent audio, a 0-day setting, a session with no transcript and a busy session are left alone; one track alone is enough.
+- **Step 10 (MCP server):** done.
+  - `crates/mcp` has tests: date ranges and bad dates; search snippets, the any-word fallback and meetings added while the app isn't running; notes without the transcript by default; a long transcript in parts with nothing lost or doubled; unknown and unsafe ids (`../..`) refused. `tests/stdio.rs` starts the binary against a made-up home folder and talks MCP to it: start-up, the tool list and a call to each tool.
+  - Checked: the bundled, signed `minutely-mcp` lists the real meetings.
+  - Checkpoint passed on 2026-12-15, with the app copied to `/Applications` and the server added to Claude Desktop's config by hand. Claude Desktop loaded the three tools. It answered from the notes, naming the meeting, for a question by date, a search question (the funderswap one), and a follow-up that needed the transcript.
+  - Not done: registering it in Claude Code.
+- **Mic dropout found in the first real meeting (2026-12-15):** fixed; not yet checked in a real call.
+  - What happened: the Me track stopped 13 seconds into a 3-minute Teams call, so the transcript had no Me lines at all. AVAudioEngine stops when the input device's setup changes, which Teams does when it turns on voice processing to join a call, and `MicCapture` never restarted it. Separately, some of the user's own voice was on the Others track; not yet explained (far-end echo is the likeliest guess).
+  - Reproduced without sound: while `notes record` ran, a second process turned on voice processing on the input. The old recorder's `me.wav` stopped at 6 of 25 seconds; the fixed one restarted the mic and kept the full 25.
+  - Fixes:
+    - `MicCapture` restarts on `AVAudioEngineConfigurationChange`, with a fresh engine.
+    - A watchdog in the recorder restarts the mic if no buffers come for 5 seconds (at most every 15), in case the notification never comes.
+    - `TrackWriter` writes silence over any break of 0.25 s or more, so the tracks stay lined up after a restart. `meta.json` records `gaps` and `gapSeconds` for each track.
+    - The mic keeps only its first channel: under voice processing the input briefly had 3 channels, and the extra ones can carry what the speakers play.
+    - After 15 seconds with no mic audio, the recorder sends `silence` for `me`; the app shows "Your mic isn't being recorded" and the warning tray icon.
+  - Still to check: a real Teams call where recording starts before joining, and switching to a headset mid-call.
