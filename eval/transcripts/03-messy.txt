@@ -1,0 +1,22 @@
+[00:00:00] Others: Thank you.
+[00:00:03] Me: Hi, can you hear me?
+[00:00:05] Others: Yeah, hi. Sorry, my camera's not working.
+[00:00:08] Me: No worries. So I wanted to chat about the, um, the cube er netties migration.
+[00:00:14] Others: Right, yeah. So the cube er netties migration.
+[00:00:15] Me: So the cube er netties migration.
+[00:00:19] Others: I mean, there's a few ways we could do it. We could move everything at once or do it service by service.
+[00:00:26] Me: Yeah. I don't know. Both have problems.
+[00:00:30] Others: The big bang one is risky but it's quicker. Service by service is safer but it might take till like, March? Or longer, I don't really know.
+[00:00:40] Me: Hmm. What does the infra team think?
+[00:00:43] Others: I haven't asked them. I think Chris might have opinions.
+[00:00:47] Me: Yeah. Maybe.
+[00:00:49] Others: Also the cost thing. I think it's cheaper but I'm not sure by how much.
+[00:00:54] Me: We'd need numbers before anyone signs off.
+[00:00:54] Others: We'd need numbers before anyone signs off.
+[00:00:58] Others: Yeah. Should we, I don't know, write something up?
+[00:01:02] Me: Maybe. Let's think about it. I'm kind of swamped this week.
+[00:01:07] Others: Same. Okay, let's just pick it up again sometime.
+[00:01:11] Me: Yeah, cool. Thanks.
+[00:01:13] Others: Thank you.
+[00:01:40] Others: Thank you.
+[00:02:10] Me: Thank you.

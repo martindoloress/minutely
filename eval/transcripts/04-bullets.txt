@@ -1,0 +1,15 @@
+[00:00:01] Me: Hi, thanks for making time. I wanted to go over the support handover before I'm off.
+[00:00:07] Others: Sure. When are you out again?
+[00:00:09] Me: From the 22nd, back on January 5th.
+[00:00:13] Others: Okay.
+[00:00:14] Me: So the main thing is the escalation queue. There are two open ones that might come back. The Northwind billing one and the duplicate emails one.
+[00:00:24] Others: What do I need to do on the billing one?
+[00:00:27] Me: If they reply, just check the invoice IDs against the ledger report and loop in finance. Don't issue any refunds yourself, finance has to approve them.
+[00:00:37] Others: Got it. And the emails?
+[00:00:40] Me: That one's waiting on a fix from the notifications team. It should ship next Tuesday. Once it's out, reply to the customer and close it.
+[00:00:49] Others: Okay. Who's my backup if something big comes in?
+[00:00:53] Me: Hannah is on call that week. You can page her for anything sev two or above.
+[00:00:59] Others: Great. Should I do the weekly support report too?
+[00:01:02] Me: Yes please, same template as usual, it goes out Monday mornings.
+[00:01:07] Others: No problem.
+[00:01:08] Me: Cool. I think that's everything. I'll send you the links after this.

@@ -1,0 +1,28 @@
+[00:00:02] Me: Okay, so the aim today is to lock the scope for the January release and figure out who's doing what.
+[00:00:09] Others: Sounds good. I've put the list in the doc. There are seven items but realistically we can do four.
+[00:00:16] Me: Let's go through them. First one is the bulk invoice import.
+[00:00:20] Others: That's the big customer ask. I think it has to go in.
+[00:00:24] Me: Agreed. Bulk import is in. Priya, are you okay to own that?
+[00:00:29] Others: Yeah, I'll take it. I'd want the CSV format nailed down by the end of next week though.
+[00:00:35] Me: Okay. I'll write up the CSV format spec and get it to you by Friday the 19th.
+[00:00:41] Others: Perfect.
+[00:00:43] Me: Second, the new approval workflow.
+[00:00:46] Others: I'd push that to February. It touches permissions and we haven't done the design yet.
+[00:00:52] Me: Yeah, I think that's right. Approval workflow moves to February.
+[00:00:57] Others: Third is the audit log export. That's small. Tom said he could do it.
+[00:01:03] Others: Yeah, I can do the audit log export. Probably two or three days.
+[00:01:08] Me: Great, Tom has audit log export. Fourth is the dark mode thing.
+[00:01:13] Others: Honestly I don't think anyone's asked for it apart from us.
+[00:01:17] Me: Let's drop dark mode for this release then.
+[00:01:20] Others: Fine by me.
+[00:01:22] Others: The last ones are the reporting performance work and the Slack integration.
+[00:01:28] Me: Performance has to go in, we've had three complaints this month. Who can take it?
+[00:01:33] Others: I can, but only if someone else does the on-call rota that week.
+[00:01:38] Me: Let's sort the on-call question offline. I don't want to decide that here.
+[00:01:43] Others: Okay.
+[00:01:45] Me: And Slack, I'm not sure. Do we know how many customers want it?
+[00:01:50] Others: No idea. Sales would know.
+[00:01:53] Me: Okay, let's leave Slack open until we hear from sales. Can someone ask them?
+[00:01:58] Others: I'll ask Marcus in sales.
+[00:02:01] Me: Thanks. So the January release is bulk import, audit log export and performance. Approval workflow is February, dark mode is dropped, and Slack is pending. Release date stays January 28th.
+[00:02:14] Others: Sounds right.

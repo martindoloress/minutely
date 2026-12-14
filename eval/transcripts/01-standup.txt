@@ -1,0 +1,18 @@
+[00:00:01] Me: Okay, morning all. Let's keep it quick, I've got another call at ten.
+[00:00:05] Others: Morning.
+[00:00:07] Others: Morning.
+[00:00:09] Me: Sam, do you want to go first?
+[00:00:11] Others: Yeah. So yesterday I finished the retry logic for the webhook sender. It's in review now. Today I'm going to start on the rate limit dashboard.
+[00:00:22] Me: Nice. Who's reviewing the retry change?
+[00:00:25] Others: Nobody yet. I put it in the channel.
+[00:00:28] Me: I'll pick it up after this call.
+[00:00:31] Others: Thanks.
+[00:00:33] Me: Okay, Dana?
+[00:00:35] Others: Hi. Still on the login bug for the mobile app. I can reproduce it now, it's only on Android 14 when the app was in the background for more than an hour. The token refresh fires twice.
+[00:00:49] Me: Any idea when you'll have a fix?
+[00:00:52] Others: Hopefully tomorrow. I need someone from the platform team to confirm how the refresh endpoint handles two calls at once.
+[00:00:59] Me: I can ask Leo, he wrote that endpoint. I'll message him today.
+[00:01:04] Others: That'd be great.
+[00:01:06] Me: And me, I'm mostly in planning prep today, and I'll do Sam's review. No blockers. Anything else?
+[00:01:14] Others: Just a reminder the office is closed Friday.
+[00:01:17] Me: Right, good shout. Okay, thanks everyone.

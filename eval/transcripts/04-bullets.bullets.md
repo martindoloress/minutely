@@ -1,0 +1,6 @@
+- handover: out 22nd -> Jan 5
+- northwind billing: no refunds w/o finance
+- dup emails: wait for notif fix (Tue), then close
+- Hannah on call, sev2+
+- weekly report Mondays
+- send links

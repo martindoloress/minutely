@@ -38,15 +38,16 @@ New commands:
 
 ```
 cd <session dir> && claude -p \
-  --tools "" --strict-mcp-config --no-session-persistence \
-  --output-format json --model <model> \
+  --tools "" --strict-mcp-config --setting-sources "" \
+  --no-session-persistence --output-format json --model <model> \
   --append-system-prompt "<fixed rules>"   < prompt.txt
 ```
 
 - **No tools and no MCP servers.** Claude only reads the prompt and writes text, so it can't touch files or the network.
 - **Running from the session folder** keeps any repo `CLAUDE.md` out of the prompt.
 - **The prompt is sent on stdin,** so long transcripts don't hit argument-length limits.
-- **Not `--bare`.** `--bare` never reads OAuth or the keychain, so it can't use your claude.ai seat. Step 1 checks whether user-level hooks and `~/.claude/CLAUDE.md` still leak in, and whether `--setting-sources` can turn them off without losing the login.
+- **Not `--bare`.** `--bare` never reads OAuth or the keychain, so it can't use your claude.ai seat.
+- **`--setting-sources ""`** loads no user or project settings, so user-level hooks (such as Orca's) don't fire, and the login still works (checked in step 1).
 - **Time limit.** Kill the process after 5 minutes.
 - **Reading the result.** Parse the JSON output and use its `result` and `is_error` fields.
 - **No API key** anywhere in the app or the repo. Auth stays inside Claude Code.
@@ -119,3 +120,28 @@ Templates are looked up first in `~/Library/Application Support/Minutely/templat
 ## Out of scope for this milestone
 
 UI, the scratchpad window, notifications, the search index, a choice of templates beyond the default (the mechanism is there; more templates come later), the MCP server and Windows.
+
+## Progress (2026-12-14)
+
+Steps 1 to 6 are done on synthetic data. Step 7 waits for real recordings.
+
+- **Step 1 findings** (Claude Code 2.1.346):
+  - The seat login works headless, with no tools, no MCP servers and no permission prompts.
+  - Without `--setting-sources ""`, every run fired the user's hooks: SessionStart, UserPromptSubmit and Stop.
+  - A short transcript takes 3 to 6 seconds.
+  - The JSON output has `result`, `is_error`, `subtype`, `duration_ms`, `total_cost_usd`, `usage` and `modelUsage` (the resolved model, e.g. `claude-sonnet-5-5`).
+  - Not logged in gives `is_error: true` with "Not logged in · Please run /login".
+- **The fixed rules** are sent with `--append-system-prompt`. `notes prompt` prints them at the top, so the pasted fallback gets the same rules.
+- **Extra env vars**, all for testing:
+  - `MINUTELY_CLAUDE`: path to `claude`.
+  - `MINUTELY_CLAUDE_TIMEOUT`: time limit in seconds.
+  - `MINUTELY_TEMPLATES`: an extra templates folder.
+- **`notes stop --no-notes`** skips Claude.
+- **Re-runs replace the meeting file.** `meeting-file.txt` in the session remembers the last file, so a re-run whose title changes still replaces the old file rather than adding one.
+- **Eval:**
+  - `eval/run.sh [model] [template]` runs the four synthetic transcripts. Results go to the git-ignored `eval/results/`.
+  - With the default template, sonnet and opus both pass `eval/checklist.md`.
+  - Opus is a bit more thorough. For example, it lists other people's own tasks as action items.
+  - Opus costs about twice as much (about $0.03 vs $0.015 per call, as usage) and is slower (5 to 10s vs 4 to 6s).
+  - **Default stays sonnet.** Revisit on real meetings.
+- **Template change:** both models first listed handover instructions as decisions. Defining what a decision is fixed it.
