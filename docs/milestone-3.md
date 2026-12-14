@@ -103,10 +103,21 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - The list and file code lives in the app (`meetings.rs`) for now; step 7 moves it into `crates/store` with the index.
    - Checkpoint: every meeting from the last few days opens, Copy as Markdown pastes cleanly into Teams, pasted notes save as a meeting file, and Rename, Regenerate and Delete update the list and the files.
 7. **Search index.**
-   - SQLite with FTS5 (`rusqlite` bundled) in `crates/store`. It indexes the title, date, notes, bullets and transcript of each meeting file.
-   - The index updates after each job and when files change on disk (the `notify` crate), because notes can be edited outside the app. It rebuilds from the folder if the database is missing.
-   - A search box in the notes list.
-   - Checkpoint: delete the database, relaunch, and the same searches give the same results.
+   - `crates/store`, plain Rust without Tauri, so the MCP server (step 10) shares it:
+     - The file side moves there from `meetings.rs`: headers, matching sessions to meeting files, titles, rename, and each meeting's status as its files show it. The app adds the live states (recording, queued, transcribing, writing).
+     - A Cargo workspace at the repo root holds `app/src-tauri` and `crates/store` (and `crates/mcp` later), with one `Cargo.lock` and one `target/`.
+   - The index: SQLite with FTS5 (`rusqlite` bundled), in WAL mode so the MCP server can read while the app writes.
+     - It lives in `~/Library/Application Support/Minutely/index.sqlite`, not the notes folder, which may be synced.
+     - One row per session, not per meeting file, so meetings without notes are found by their transcript. Columns: title, notes, bullets, transcript, with the `porter unicode61` tokenizer ("decided" finds "decide").
+     - The transcript comes from `transcript.txt`, else from the meeting file.
+   - Keeping it current is one function, `reconcile()`: it compares each session's meeting file, transcript and bullets (path, modified time, size) with what was indexed, re-indexes what changed and drops what's gone. A missing database is simply "everything changed", so rebuilding is the same code.
+     - It runs at launch, from `meetings::changed()` (after jobs, rename, delete, save), and when files change on disk: the `notify` crate watches the notes folder and the sessions folder, debounced about a second, ignoring `.wav` writes. A change it finds reloads the list, so edits made in an editor show without refocusing the window.
+   - Search:
+     - What you type becomes a safe FTS5 query: each word quoted, all must match, the last one as a prefix so results come as you type. Punctuation never errors.
+     - Ranked by relevance (`bm25`, title > notes > bullets > transcript), each result with its date and a snippet with the matches marked. (Decided 2026-12-14: relevance, not newest first.)
+     - No date search: the list is already grouped by day, and step 10's `list_meetings` takes a date range. (Decided 2026-12-14.)
+   - In the notes window: a search box above the list (`⌘F` focuses it, Esc clears it). A result opens on the tab where it matched, with the matches highlighted and scrolled to (the CSS Custom Highlight API, which doesn't change the page). Multi-select and delete work on results too.
+   - Checkpoint: delete the database, relaunch, and the same searches give the same results. A word added to a note in an editor is found within a couple of seconds.
 8. **Settings and first-run setup.**
    - Settings:
      - Notes folder.
@@ -211,7 +222,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - `npm run sidecar` (`app/scripts/build-sidecar.sh`) builds the CLI in release and copies it to `src-tauri/binaries/notes-<triple>`. The `tauri dev` and `tauri build` commands run it first. `binaries/` is gitignored.
   - Templates are bundled into `Minutely.app/Contents/Resources/templates`, and the CLI now looks there too.
   - `claude` is a native binary in `~/.local/bin` and `whisper-cli` is in `/opt/homebrew/bin`. Both are in the CLI's fallback locations, so the GUI app's short PATH doesn't matter.
-  - Build the app with `cd app && npm run tauri build`. It ends up at `app/src-tauri/target/release/bundle/macos/Minutely.app`.
+  - Build the app with `cd app && npm run tauri build`. It ends up at `target/release/bundle/macos/Minutely.app` (at the repo root since step 7 made it a Cargo workspace).
 - **Step 3 (job queue, icon states and notifications):** done.
   - Checkpoint passed in the bundled app:
     - Two short recordings back to back were queued at the same time ("2 pending") and processed in the order they were recorded.
@@ -273,3 +284,16 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Delete uses NSFileManager's `trashItemAtURL` (no Finder sound, Put Back works), for one meeting or a ⌘/⇧-click selection.
   - Copy as Markdown writes `text/html` (the rendered notes) and `text/plain` (the Markdown) through the browser clipboard API.
   - Confirmations use the dialog plugin's `ask` (`dialog:allow-ask`).
+- **Step 7 (search index):** built; not yet looked over in the notes window.
+  - Checked in the bundled app on 2026-12-14:
+    - At launch, every session folder got a row in the index.
+    - A session folder added and then removed on disk was indexed and dropped within about 2 seconds, with the app untouched.
+    - Checkpoint: the database was deleted and the app relaunched, and a search gave the same meetings in the same order.
+  - `crates/store` (no Tauri):
+    - `Store` holds the file side moved from `meetings.rs`, and the transcript now falls back to the one in the meeting file.
+    - `Index` is the FTS5 index, with `reconcile()` and `search()`. Its unit tests cover the search parts, edits, renames, deletes, a rebuild, a damaged database and awkward queries.
+  - The notes' `# ` title is left out of the notes column, so a title match shows as a title match, not a notes snippet.
+  - A database it can't use is deleted and made again. So is one with an older schema (`user_version`).
+  - The repo root is now a Cargo workspace, so the app builds to `target/release/bundle/macos/Minutely.app` at the root. The old `app/src-tauri/target/` can be deleted.
+  - The watcher (`notify-debouncer-mini`) ignores `.wav` and `.log` changes. A missed-events rescan reconciles everything.
+  - Highlighting in the viewer stems roughly ("decided" → "decid"), so most matches the index finds by stem are marked too.

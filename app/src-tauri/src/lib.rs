@@ -191,6 +191,7 @@ pub fn run() {
             meetings::copy_prompt,
             meetings::save_pasted_notes,
             meetings::delete_meetings,
+            meetings::search_meetings,
         ])
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
@@ -198,6 +199,7 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             eprintln!("minutely {} starting", app.package_info().version);
             build_tray(app.handle())?;
+            meetings::init(app.handle());
             notify::init(app.handle());
             register_hotkey(app.handle());
             Ok(())

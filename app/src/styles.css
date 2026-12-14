@@ -126,10 +126,57 @@ h1 {
 .notes-window .list {
   width: 270px;
   flex-shrink: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   border-right: 1px solid rgba(128, 128, 128, 0.25);
   background: rgba(128, 128, 128, 0.06);
-  padding: 8px 0 16px;
+}
+
+.notes-window .list .scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 0 16px;
+}
+
+.notes-window .search {
+  padding: 10px 10px 4px;
+}
+
+.notes-window .search input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.08);
+  color: inherit;
+  outline: none;
+}
+
+.notes-window .search input:focus {
+  border-color: rgba(10, 132, 255, 0.8);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);
+}
+
+.notes-window .item .snippet {
+  font-size: 12px;
+  opacity: 0.75;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.notes-window mark {
+  background: rgba(255, 204, 0, 0.45);
+  color: inherit;
+  border-radius: 2px;
+}
+
+::highlight(search) {
+  background-color: rgba(255, 204, 0, 0.45);
 }
 
 .notes-window .list .empty {

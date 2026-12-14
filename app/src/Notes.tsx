@@ -20,6 +20,8 @@ type Detail = Meeting & {
   problem: Problem | null;
 };
 type Tab = "notes" | "transcript" | "bullets";
+/// A search result (crates/store). The snippet marks matches with \u0002 … \u0003.
+type Hit = { id: string; field: "title" | "notes" | "bullets" | "transcript"; snippet: string | null };
 
 const STATUS: Record<Status, string> = {
   recording: "Recording…",
@@ -66,6 +68,68 @@ function groupByDay(meetings: Meeting[]) {
   }
   return groups;
 }
+
+/// A snippet with its matches marked.
+function Snippet({ text }: { text: string }) {
+  return (
+    <span className="snippet">
+      {text.split("\u0002").map((part, i) => {
+        if (i === 0) return part;
+        const [match, rest] = part.split("\u0003");
+        return (
+          <span key={i}>
+            <mark>{match}</mark>
+            {rest}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/// The words searched for, for highlighting: lower case, roughly stemmed as the
+/// index does ("decided" also highlights "decide"), matched at the start of a word.
+function searchTerms(query: string) {
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter((w) => w)
+    .map((w) => {
+      const root = w.replace(/(ing|ed|es|s)$/, "");
+      return root.length >= 3 ? root : w;
+    });
+}
+
+/// Highlights the terms in an element with the CSS Custom Highlight API, which
+/// doesn't change the page. Returns the first match.
+function highlight(root: HTMLElement | null, terms: string[]): Range | null {
+  const registry = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+  if (!registry) return null;
+  registry.delete("search");
+  if (!root || !terms.length) return null;
+  const ranges: Range[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = (node.textContent ?? "").toLowerCase();
+    for (const term of terms) {
+      for (let at = text.indexOf(term); at >= 0; at = text.indexOf(term, at + term.length)) {
+        if (at > 0 && /[\p{L}\p{N}]/u.test(text[at - 1])) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + term.length);
+        ranges.push(range);
+      }
+    }
+  }
+  if (!ranges.length) return null;
+  const Highlight = (window as unknown as { Highlight: new (...r: Range[]) => unknown }).Highlight;
+  registry.set("search", new Highlight(...ranges));
+  ranges.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+  return ranges[0];
+}
+
+const TAB_OF: Record<Hit["field"], Tab> = { title: "notes", notes: "notes", bullets: "bullets", transcript: "transcript" };
 
 function titleOf(m: Meeting) {
   return m.title ?? (m.status === "ready" ? "Meeting" : STATUS[m.status]);
@@ -184,9 +248,20 @@ export default function Notes() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  /// What's typed in the search box, and its results (null when there's no search).
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
   const notesRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  /// The tab a picked search result opens on.
+  const openOn = useRef<Tab | null>(null);
+  /// The meeting, tab and search last scrolled to, so a reload doesn't scroll again.
+  const scrolledTo = useRef("");
 
   const flash = useCallback((text: string, error = false) => {
     setMessage({ text, error });
@@ -213,10 +288,28 @@ export default function Notes() {
     }
   }, []);
 
+  const runSearch = useCallback(async (q: string) => {
+    if (!q.trim()) return setHits(null);
+    try {
+      const found = await invoke<Hit[]>("search_meetings", { query: q });
+      if (queryRef.current === q) setHits(found);
+    } catch (e) {
+      if (queryRef.current === q) setHits([]);
+    }
+  }, []);
+
   const reload = useCallback(() => {
     loadList();
     loadDetail(selectedRef.current);
-  }, [loadList, loadDetail]);
+    runSearch(queryRef.current);
+  }, [loadList, loadDetail, runSearch]);
+
+  // Search as you type, once typing pauses.
+  useEffect(() => {
+    if (!query.trim()) return setHits(null);
+    const timer = setTimeout(() => runSearch(query), 120);
+    return () => clearTimeout(timer);
+  }, [query, runSearch]);
 
   // First load, a meeting asked for by a notification, and reloads on changes and focus.
   useEffect(() => {
@@ -238,11 +331,13 @@ export default function Notes() {
     return () => unlisten.forEach((u) => u.then((f) => f()));
   }, [loadList, reload]);
 
-  // A newly selected meeting opens on its notes (or what to do without them).
+  // A newly selected meeting opens on its notes (or what to do without them),
+  // or a search result on the tab where it matched.
   useEffect(() => {
     setRenaming(null);
     setShowTemplates(false);
-    setTab("notes");
+    setTab(openOn.current ?? "notes");
+    openOn.current = null;
     setDetail(null);
     loadDetail(selected);
   }, [selected, loadDetail]);
@@ -291,6 +386,7 @@ export default function Notes() {
   /// Click selects one meeting; ⌘-click adds or removes one; ⇧-click selects a range, as in Finder.
   function pick(id: string, e: React.MouseEvent) {
     if (!meetings) return;
+    const hit = hits?.find((h) => h.id === id);
     if (e.metaKey) {
       const current = marked.length ? marked : selected ? [selected] : [];
       const next = current.includes(id) ? current.filter((m) => m !== id) : [...current, id];
@@ -299,15 +395,24 @@ export default function Notes() {
       else if (!next.includes(selected ?? "")) setSelected(next[next.length - 1] ?? null);
       return;
     }
-    if (e.shiftKey && selected) {
-      const a = meetings.findIndex((m) => m.id === selected);
-      const b = meetings.findIndex((m) => m.id === id);
-      setMarked(meetings.slice(Math.min(a, b), Math.max(a, b) + 1).map((m) => m.id));
+    if (e.shiftKey && selected && shown.some((m) => m.id === selected)) {
+      const a = shown.findIndex((m) => m.id === selected);
+      const b = shown.findIndex((m) => m.id === id);
+      setMarked(shown.slice(Math.min(a, b), Math.max(a, b) + 1).map((m) => m.id));
       return;
     }
     setMarked([]);
-    setSelected(id);
+    if (id === selected) {
+      if (hit) setTab(TAB_OF[hit.field]);
+    } else {
+      openOn.current = hit ? TAB_OF[hit.field] : null;
+      setSelected(id);
+    }
   }
+
+  /// The list as shown: every meeting, or the search results, most relevant first.
+  const byId = new Map((meetings ?? []).map((m) => [m.id, m]));
+  const shown: Meeting[] = hits ? hits.map((h) => byId.get(h.id)).filter((m): m is Meeting => !!m) : (meetings ?? []);
 
   const many = marked.length > 1;
   const chosen = many ? marked : selected ? [selected] : [];
@@ -329,10 +434,14 @@ export default function Notes() {
     );
     if (!sure) return;
     // Afterwards, select the meeting below the last one deleted (or above the first).
-    const indexes = chosen.map((id) => meetings.findIndex((m) => m.id === id)).sort((a, b) => a - b);
-    const next =
-      meetings.slice(indexes[indexes.length - 1] + 1).find((m) => !chosen.includes(m.id)) ??
-      meetings.slice(0, indexes[0]).reverse().find((m) => !chosen.includes(m.id));
+    const indexes = chosen
+      .map((id) => shown.findIndex((m) => m.id === id))
+      .filter((i) => i >= 0)
+      .sort((a, b) => a - b);
+    const next = indexes.length
+      ? (shown.slice(indexes[indexes.length - 1] + 1).find((m) => !chosen.includes(m.id)) ??
+        shown.slice(0, indexes[0]).reverse().find((m) => !chosen.includes(m.id)))
+      : undefined;
     try {
       await invoke("delete_meetings", { ids: chosen });
       flash(one ? "Moved to the Trash." : `${chosen.length} meetings moved to the Trash.`);
@@ -340,7 +449,7 @@ export default function Notes() {
       flash(String(e), true);
     }
     setMarked([]);
-    setSelected(next?.id ?? null);
+    setSelected(next?.id ?? (hits ? null : (meetings.find((m) => !chosen.includes(m.id))?.id ?? null)));
     reload();
   }
 
@@ -353,6 +462,11 @@ export default function Notes() {
       if (e.metaKey && e.key === "Backspace" && !typing) {
         e.preventDefault();
         removeRef.current();
+      }
+      if (e.metaKey && e.key === "f") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -369,32 +483,81 @@ export default function Notes() {
   const busy = detail ? BUSY.includes(detail.status) : false;
   const hasTranscript = !!detail?.transcript?.trim();
 
+  // Highlight what was searched for in the meeting shown, and scroll to it once.
+  const terms = hits ? searchTerms(query).join(" ") : "";
+  useEffect(() => {
+    const first = highlight(contentRef.current, terms ? terms.split(" ") : []);
+    const key = `${detail?.id}|${tab}|${terms}`;
+    if (first && detail && scrolledTo.current !== key) {
+      scrolledTo.current = key;
+      first.startContainer.parentElement?.scrollIntoView({ block: "center" });
+    }
+  }, [detail, tab, terms]);
+
+  function item(m: Meeting, hit?: Hit) {
+    return (
+      <button
+        key={m.id}
+        className={(many ? marked.includes(m.id) : m.id === selected) ? "item selected" : "item"}
+        onClick={(e) => pick(m.id, e)}
+      >
+        <span className={m.title ? "title" : "title untitled"}>{titleOf(m)}</span>
+        <span className="sub">
+          {hit && `${dayLabel(new Date(m.startedAt))} · `}
+          {time(m)}
+          {minutes(m) && ` · ${minutes(m)}`}
+          {m.title && STATUS[m.status] && ` · ${STATUS[m.status]}`}
+        </span>
+        {hit?.snippet && <Snippet text={hit.snippet} />}
+      </button>
+    );
+  }
+
   return (
     <div className="notes-window">
       <nav className="list">
-        {meetings === null ? null : meetings.length === 0 ? (
-          <p className="muted empty">No meetings yet. Start a recording from the menu bar.</p>
-        ) : (
-          groupByDay(meetings).map((g) => (
-            <section key={g.label}>
-              <h2>{g.label}</h2>
-              {g.meetings.map((m) => (
-                <button
-                  key={m.id}
-                  className={(many ? marked.includes(m.id) : m.id === selected) ? "item selected" : "item"}
-                  onClick={(e) => pick(m.id, e)}
-                >
-                  <span className={m.title ? "title" : "title untitled"}>{titleOf(m)}</span>
-                  <span className="sub">
-                    {time(m)}
-                    {minutes(m) && ` · ${minutes(m)}`}
-                    {m.title && STATUS[m.status] && ` · ${STATUS[m.status]}`}
-                  </span>
-                </button>
-              ))}
-            </section>
-          ))
-        )}
+        <div className="search">
+          <input
+            ref={searchRef}
+            type="search"
+            placeholder="Search"
+            value={query}
+            spellCheck={false}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setMarked([]);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQuery("");
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
+        <div className="scroll">
+          {meetings === null ? null : hits ? (
+            shown.length === 0 ? (
+              <p className="muted empty">No meetings match.</p>
+            ) : (
+              <section>
+                <h2>
+                  {shown.length} {shown.length === 1 ? "meeting" : "meetings"}
+                </h2>
+                {hits.map((h) => byId.get(h.id) && item(byId.get(h.id)!, h))}
+              </section>
+            )
+          ) : meetings.length === 0 ? (
+            <p className="muted empty">No meetings yet. Start a recording from the menu bar.</p>
+          ) : (
+            groupByDay(meetings).map((g) => (
+              <section key={g.label}>
+                <h2>{g.label}</h2>
+                {g.meetings.map((m) => item(m))}
+              </section>
+            ))
+          )}
+        </div>
       </nav>
 
       <main className="viewer">
@@ -501,7 +664,7 @@ export default function Notes() {
               </div>
             </header>
 
-            <div className="content">
+            <div className="content" ref={contentRef}>
               {busy && <p className="muted">{STATUS[detail.status]}</p>}
               {tab === "notes" && detail.notes && (
                 <div className="markdown" ref={notesRef}>
