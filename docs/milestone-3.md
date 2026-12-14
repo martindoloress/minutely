@@ -160,3 +160,14 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 - [ ] Which OS do your two testers use? This decides whether step 12 happens.
 - [ ] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another?
 - [ ] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? The plan asks first.
+
+## Progress
+
+- **Step 0 (toolchain):** Rust installed with `rustup` (minimal profile). The Tauri app is scaffolded in `app/` (React + TypeScript + Vite) and builds.
+  - Still to do: create the Apple Development signing certificate. Until then builds are ad-hoc signed, so macOS will ask for permissions again after each rebuild.
+- **Step 1 (menu-bar skeleton):** done.
+  - Tray menu: Start recording, Stop, Open notes, Settings…, Quit Minutely. Until step 2 wires the sidecar, Start and Stop only switch the menu items and the icon (a red dot while "recording"); nothing is recorded.
+  - Checked by hand: Notes and Settings open, close and reopen.
+  - No Dock icon: accessory activation policy, plus `LSUIElement` in `app/src-tauri/Info.plist`, which also holds the microphone and audio-capture usage strings.
+  - Notes and Settings are placeholder windows, created on first use and hidden on close. The app keeps running with no windows open; only Quit exits.
+  - Run it with `cd app && npm run tauri dev`.

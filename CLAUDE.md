@@ -5,12 +5,13 @@ A bot-free meeting notes app. It records your own mic and the other side of the 
 ## Where things stand
 
 - Milestone 1 (capture CLI) and milestone 2 (notes via `claude -p`) are built. Both still need real-call testing: see the Progress sections in their docs.
-- Milestone 3 (Tauri tray app) is planned but not started: [docs/milestone-3.md](docs/milestone-3.md).
+- Milestone 3 (Tauri tray app) is under way: steps 0 and 1 are built, see [docs/milestone-3.md](docs/milestone-3.md).
 - Only read the doc for the milestone you're working on. [docs/scope.md](docs/scope.md) is the full MVP scope; open it only when a scope question comes up.
 
 ## Layout
 
 - `capture/`: the Swift `notes` CLI (`start`, `stop`, `transcribe`, `summarise`, `prompt`). Build with `cd capture && swift build`.
+- `app/`: the Tauri 2 tray app (React + TypeScript). Run with `cd app && npm run tauri dev`.
 - `templates/`: note templates (`default.md` is the topics layout, `brief.md` the older one).
 - `eval/`: synthetic transcripts and a checklist. `eval/run.sh [model] [template]` runs them all.
 
