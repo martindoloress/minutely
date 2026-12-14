@@ -155,3 +155,7 @@ Steps 1 to 6 are done on synthetic data. Step 7 waits for real recordings.
     - Owners on the Others side are a guess at best.
     - A timestamp can point at a nearby line rather than the exact one.
     - Small logistics, such as who's away when, can be missed.
+- **Default template is now topic-based** (after comparing with Granola's summaries):
+  - Layout: a one or two sentence gist, then 2 to 5 topic sections, then decisions, actions and open questions.
+  - The old layout, with fixed Summary, Decisions, Actions and Questions sections, is `--template brief`.
+  - On the real transcript, the topic layout is about twice as long and captures more context. It needed a rule against guessing which of the Others said something.

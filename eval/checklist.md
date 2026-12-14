@@ -4,7 +4,8 @@ What a good set of notes must get right for each synthetic transcript in `transc
 
 ## Every transcript
 
-- [ ] Has a `# ` title, then Summary, Decisions, Action items, and Open questions (left out only when there are none).
+- [ ] Has a `# ` title and a one or two sentence gist, then topic sections, Decisions, Action items, and Open questions (left out only when there are none). With `--template brief`: a Summary section instead of the gist and topics.
+- [ ] Doesn't credit a point to a named person unless the transcript makes it certain who said it.
 - [ ] Every decision and action item ends with a timestamp that really is in the transcript, at the line it came from.
 - [ ] No decisions, tasks, owners, names, dates or numbers that aren't in the transcript or the bullets.
 - [ ] The note taker is called by their name (MINUTELY_USER_NAME, else the Mac account's first name), never "Me".
