@@ -85,6 +85,25 @@ enum Notes {
     /// Looks in the user's templates folder first, then the bundled `templates/` folder.
     static func loadTemplate(_ name: String) throws -> String {
         let file = name.hasSuffix(".md") ? name : name + ".md"
+        let dirs = templateDirs()
+        for d in dirs {
+            if let s = try? String(contentsOf: d.appendingPathComponent(file), encoding: .utf8) { return s }
+        }
+        throw NotesError("template '\(name)' not found in \(dirs[0].path) or the bundled templates folder", fallbackHelps: false)
+    }
+
+    /// Template names (without `.md`) from every templates folder, sorted, without duplicates.
+    static func templateNames() -> [String] {
+        let names = templateDirs().flatMap { d in
+            ((try? FileManager.default.contentsOfDirectory(atPath: d.path)) ?? [])
+                .filter { $0.hasSuffix(".md") && !$0.hasPrefix(".") }
+                .map { String($0.dropLast(3)) }
+        }
+        return Array(Set(names)).sorted()
+    }
+
+    /// The user's templates folder, MINUTELY_TEMPLATES, then the bundled ones.
+    static func templateDirs() -> [URL] {
         var dirs = [Paths.root.appendingPathComponent("templates", isDirectory: true)]
         if let env = ProcessInfo.processInfo.environment["MINUTELY_TEMPLATES"] {
             dirs.append(URL(fileURLWithPath: env, isDirectory: true))
@@ -99,10 +118,7 @@ enum Notes {
             dirs.append(dir.appendingPathComponent("templates", isDirectory: true))
             dir = dir.deletingLastPathComponent()
         }
-        for d in dirs {
-            if let s = try? String(contentsOf: d.appendingPathComponent(file), encoding: .utf8) { return s }
-        }
-        throw NotesError("template '\(name)' not found in \(dirs[0].path) or the bundled templates folder", fallbackHelps: false)
+        return dirs
     }
 
     // MARK: summarise
@@ -177,6 +193,16 @@ enum Notes {
         if let cost { summary += String(format: " (usage equivalent to $%.3f)", cost) }
         status(summary)
         return Summary(file: file, title: title(of: notes), seconds: seconds, costUSD: cost)
+    }
+
+    /// Saves notes written elsewhere (pasted from claude.ai) as the session's meeting file.
+    @discardableResult
+    static func save(session: URL, notes raw: String) throws -> Summary {
+        let notes = stripFences(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !notes.isEmpty else { throw NotesError("no notes to save", fallbackHelps: false) }
+        try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
+        let file = try writeMeetingFile(session: session, notes: notes, options: Options(template: "pasted"), model: "pasted")
+        return Summary(file: file, title: title(of: notes), seconds: 0, costUSD: nil)
     }
 
     static let fallbackHint = "The transcript is safe. To write the notes by hand instead: notes prompt <session> | pbcopy, then paste into claude.ai."

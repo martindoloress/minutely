@@ -147,6 +147,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                     });
                     crate::refresh_tray(&app);
                     crate::scratchpad::begin(&app);
+                    crate::meetings::changed(&app);
                 }
                 Ok(Event::Silence { track, seconds }) => {
                     eprintln!("minutely: no audio from {track} for {seconds}s");
@@ -191,13 +192,14 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         let auto_stopped = ended.as_ref().is_some_and(|r| r.auto_stopped);
         crate::refresh_tray(&app);
         crate::scratchpad::close(&app);
+        crate::meetings::changed(&app);
         notify::remove(SILENCE_ID);
 
         match (stopped, error) {
             (_, Some(message)) => show_error(&app, "Couldn't record", &message),
             (Some(session), None) => {
                 if !quitting {
-                    jobs::enqueue(&app, session);
+                    jobs::enqueue(&app, jobs::Job::Recorded(session));
                 }
                 if auto_stopped {
                     let minutes = auto_stop_minutes();

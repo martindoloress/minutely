@@ -28,7 +28,7 @@ tauri-plugin-dialog = "2"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSBundle", "NSArray"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError", "NSBundle", "NSArray", "NSFileManager", "NSURL"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationTrigger", "block2"] }
 
 # The Cmd+Shift+R hotkey.

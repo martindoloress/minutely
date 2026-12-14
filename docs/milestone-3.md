@@ -83,15 +83,25 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - **Template change:** neither template says yet what `<my_notes>` is for. Add a rule: the user's bullets show what they cared about, so each one should be covered in the notes and expanded from the transcript. The bullets are not evidence on their own.
    - Checkpoint: `eval/04-bullets` passes, and a real recording with bullets gives notes that follow them.
 6. **Notes list and viewer.**
-   - Past meetings grouped by day, newest first.
+   - A notes window, opened from *Open notes* in the menu. It replaces the *Recent notes* submenu (decided 2026-12-14).
+   - The list comes from the sessions folder, not the notes folder, so meetings without notes (failed, nothing heard) are there too.
+     - Each session is matched to its meeting file through `meeting-file.txt`, or the `session:` line in a file's header (so a file renamed in Finder is still found).
+     - The meeting file stays the source of truth for the notes: edits made in an editor show in the viewer.
+     - Grouped by day, newest first. Each meeting shows its status: recording, queued, transcribing, writing notes, ready, no notes, nothing heard.
+     - The list reloads when a job finishes and when the window gets focus. Watching the folder is step 7.
    - The viewer has three tabs: Notes, Transcript, My bullets.
+     - Notes are rendered with `react-markdown` + `remark-gfm`, which don't run HTML in the text.
    - Actions:
-     - Copy as Markdown (notes only, ready to paste into Teams).
-     - Open in editor.
-     - Regenerate with another template.
-     - Rename, which updates the title and the file name.
+     - Copy as Markdown (notes only, ready to paste into Teams). It copies HTML for Teams, which doesn't format pasted Markdown, with the Markdown as plain text for editors.
+     - Open in editor (the default app for `.md`).
+     - Regenerate with another template. It asks first, because it replaces the notes and any edits to them. It goes through the job queue.
+     - Rename, which updates the `# ` title and the file name, and refuses a name that's taken.
+     - Delete meeting: moves the session folder and the meeting file to the Trash, so it can be undone. Not while the meeting is recording or queued. (Decided 2026-12-14.) Several at once too: ⌘-click and ⇧-click select meetings as in Finder, and ⌘⌫ deletes the selection.
    - Fallback view: when a meeting has no notes, it shows the transcript, Copy for Claude (the `notes prompt` output) and a box to paste notes back and save them.
-   - Checkpoint: every meeting from the last few days opens, and Copy as Markdown pastes cleanly into Teams.
+   - Sidecar additions: `notes save <session>` writes notes from stdin as the meeting file (`model: pasted`), and `notes templates` lists the templates.
+   - The "Notes ready" notification opens the viewer on that meeting; "Notes failed" opens its fallback view.
+   - The list and file code lives in the app (`meetings.rs`) for now; step 7 moves it into `crates/store` with the index.
+   - Checkpoint: every meeting from the last few days opens, Copy as Markdown pastes cleanly into Teams, pasted notes save as a meeting file, and Rename, Regenerate and Delete update the list and the files.
 7. **Search index.**
    - SQLite with FTS5 (`rusqlite` bundled) in `crates/store`. It indexes the title, date, notes, bullets and transcript of each meeting file.
    - The index updates after each job and when files change on disk (the `notify` crate), because notes can be edited outside the app. It rebuilds from the folder if the database is missing.
@@ -217,12 +227,12 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Notifications (`app/src-tauri/src/notify.rs`) use UNUserNotificationCenter through `objc2-user-notifications`, rather than the notification plugin, which can't handle clicks on macOS.
     - Each notification's identifier says what a click does.
     - They're silent, because they often arrive during the next meeting.
-    - "Notes ready: <title>": a click opens the meeting file. Step 6 points it at the viewer instead.
+    - "Notes ready: <title>": a click opens the meeting file. Step 6 opens the notes window on the meeting instead.
     - "Notes failed, transcript saved" or "Transcription failed": a click shows the full error. When the transcript is there, it also offers **Copy for Claude** (`notes prompt` piped to `pbcopy`).
     - A failure also adds "⚠️ Notes failed…" at the top of the tray menu. The warning stays until every failure has been looked at.
     - They need a bundle identifier, so in `tauri dev` the app falls back to opening the file or showing a dialog.
     - **Gotcha:** macOS asks for notification permission with a banner. Missing or closing it counts as "no". Turn notifications on in System Settings → Notifications → Minutely, and choose Persistent if you don't want to miss them. Missed ones stay in Notification Center.
-  - "Recent notes" submenu (`app/src-tauri/src/recent.rs`):
+  - "Recent notes" submenu (`recent.rs`, removed in step 6):
     - The 5 newest meeting files in the notes folder, plus "Show all in Finder", so a missed notification doesn't lose the meeting.
     - It takes the place of "Open notes" until step 6's notes window exists.
   - Quit while notes are still being written asks first. Queued sessions keep their recordings but get no notes.
@@ -253,3 +263,13 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Prompt: the shared rules (not each template) now say what the notes are: shorthand showing what mattered, each to be covered and expanded from the talk around its time, not built on where the transcript doesn't back them, and their times never copied into the notes.
   - `eval/04-bullets` now has timestamped bullets and passes: every bullet covered, timestamps taken from transcript lines.
   - Not checked yet: the window over a full-screen Teams call.
+- **Step 6 (notes list and viewer):** done.
+  - Looked over in the bundled app on 2026-12-14. Not confirmed yet: Copy as Markdown pasted into Teams.
+  - `app/src-tauri/src/meetings.rs` lists the session folders and matches each to its meeting file (`meeting-file.txt`, else the `session:` line of the file headers). Nothing is cached; every load reads the files.
+  - A meeting's status comes from the recorder, the job queue (which now records each session's stage: queued, transcribing, writing) and the files.
+  - Jobs are now `Recorded` (transcribe, then summarise) or `Regenerate` (summarise with a template). A newer outcome replaces an older failure of the same meeting.
+  - Failures stay listed until the notes are written; the tray warning only lasts until the meeting is opened in the notes window. The failure dialog is gone: the fallback view shows the error.
+  - Rename rewrites the first `# ` line after the header and renames the file with the CLI's file-name rules, keeping the date and time. A case-only rename works.
+  - Delete uses NSFileManager's `trashItemAtURL` (no Finder sound, Put Back works), for one meeting or a ⌘/⇧-click selection.
+  - Copy as Markdown writes `text/html` (the rendered notes) and `text/plain` (the Markdown) through the browser clipboard API.
+  - Confirmations use the dialog plugin's `ask` (`dialog:allow-ask`).

@@ -22,6 +22,9 @@ usage: notes <command>
   prompt <session> [--template name]
                          print the full notes prompt, e.g. to paste into claude.ai:
                          notes prompt <session> | pbcopy
+  save <session> [--json] write notes read from stdin (e.g. pasted from claude.ai)
+                         as the session's meeting file
+  templates              list the note templates, one name per line
   list-audio-procs       list processes known to Core Audio (Teams rows marked with *)
 """
 
@@ -240,6 +243,25 @@ do {
         summarise(sessionArg("summarise"), options: notesOptions, soft: false, json: flags.contains("--json"))
     case "prompt":
         print(try Notes.pastePrompt(session: sessionArg("prompt"), template: notesOptions.template), terminator: "")
+    case "save":
+        let session = sessionArg("save")
+        let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+        do {
+            let summary = try Notes.save(session: session, notes: input)
+            if flags.contains("--json") {
+                emit(["ok": true, "file": summary.file.path, "title": summary.title.map { $0 as Any } ?? NSNull()])
+            } else {
+                print("Notes: \(summary.file.path)")
+            }
+        } catch {
+            if flags.contains("--json") {
+                emit(["ok": false, "error": error.localizedDescription])
+                exit(1)
+            }
+            fail(error.localizedDescription)
+        }
+    case "templates":
+        print(Notes.templateNames().joined(separator: "\n"))
     case "list-audio-procs":
         try listAudioProcs()
     default:

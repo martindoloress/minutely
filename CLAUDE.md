@@ -5,12 +5,12 @@ A bot-free meeting notes app. It records your own mic and the other side of the 
 ## Where things stand
 
 - Milestone 1 (capture CLI) and milestone 2 (notes via `claude -p`) are built. Both still need real-call testing: see the Progress sections in their docs.
-- Milestone 3 (Tauri tray app) is under way: steps 0–5 are built (the app records, with a `⌘⇧R` hotkey, a no-call-audio warning, auto-stop after 10 minutes of silence and a scratchpad for your own bullets; it queues sessions for transcription and notes through the `notes` sidecar and notifies when they're ready), see [docs/milestone-3.md](docs/milestone-3.md).
+- Milestone 3 (Tauri tray app) is under way: steps 0–6 are built (the app records, with a `⌘⇧R` hotkey, a no-call-audio warning, auto-stop after 10 minutes of silence and a scratchpad for your own bullets, and a notes window that lists, views, renames, regenerates and deletes meetings; it queues sessions for transcription and notes through the `notes` sidecar and notifies when they're ready), see [docs/milestone-3.md](docs/milestone-3.md).
 - Only read the doc for the milestone you're working on. [docs/scope.md](docs/scope.md) is the full MVP scope; open it only when a scope question comes up.
 
 ## Layout
 
-- `capture/`: the Swift `notes` CLI (`start`, `stop`, `transcribe`, `summarise`, `prompt`; `record --events` and `--json` for the app). Build with `cd capture && swift build`.
+- `capture/`: the Swift `notes` CLI (`start`, `stop`, `transcribe`, `summarise`, `prompt`, `save`, `templates`; `record --events` and `--json` for the app). Build with `cd capture && swift build`.
 - `app/`: the Tauri 2 tray app (React + TypeScript). Run with `cd app && npm run tauri dev`; `npm run tauri build` makes `Minutely.app`. Both build the CLI into the app as its sidecar first.
 - `templates/`: note templates (`default.md` is the topics layout, `brief.md` the older one).
 - `eval/`: synthetic transcripts and a checklist. `eval/run.sh [model] [template]` runs them all.

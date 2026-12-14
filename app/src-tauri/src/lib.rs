@@ -1,6 +1,6 @@
 mod jobs;
+mod meetings;
 mod notify;
-mod recent;
 mod recorder;
 mod scratchpad;
 
@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use jobs::Jobs;
 use recorder::{Phase, Recorder};
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
 };
@@ -33,8 +33,6 @@ fn register_hotkey(app: &AppHandle) {
 /// Menu items whose enabled state changes with the recording state.
 pub(crate) struct TrayItems {
     menu: Menu<Wry>,
-    /// The newest meeting files (recent.rs).
-    recent: Submenu<Wry>,
     start: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     scratchpad: MenuItem<Wry>,
@@ -45,7 +43,7 @@ pub(crate) struct TrayItems {
 
 /// Show a window, creating it on first use. Windows are never destroyed,
 /// only hidden, so their state survives closing them.
-fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> tauri::Result<()> {
+pub(crate) fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> tauri::Result<()> {
     let window = match app.get_webview_window(label) {
         Some(window) => window,
         None => WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{label}").into()))
@@ -117,21 +115,12 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
     }
 }
 
-fn open_path(app: &AppHandle, path: &std::path::Path) -> tauri::Result<()> {
-    use tauri_plugin_opener::OpenerExt;
-    if let Err(e) = app.opener().open_path(path.to_string_lossy(), None::<&str>) {
-        eprintln!("minutely: can't open {}: {e}", path.display());
-    }
-    Ok(())
-}
-
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     // The accelerator is only shown here; the global shortcut does the work.
     let start = MenuItem::with_id(app, "start", "Start recording", true, Some(HOTKEY))?;
     let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(HOTKEY))?;
     let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
-    // Step 6 adds "Open notes" for the notes window; until then, the newest files.
-    let recent = recent::submenu(app)?;
+    let notes = MenuItem::with_id(app, "notes", "Open notes", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Minutely", true, None::<&str>)?;
     let problem = MenuItem::with_id(app, "problem", "⚠️ Notes failed…", true, None::<&str>)?;
@@ -142,7 +131,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &stop,
             &scratchpad,
             &PredefinedMenuItem::separator(app)?,
-            &recent,
+            &notes,
             &settings,
             &PredefinedMenuItem::separator(app)?,
             &quit,
@@ -164,9 +153,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
                 "stop" => Ok(recorder::stop(app)),
                 "scratchpad" => scratchpad::show(app),
-                "problem" => Ok(jobs::show_problem(app, None)),
-                "notes-folder" => open_path(app, &recent::notes_dir(app)),
-                id if id.starts_with("recent:") => open_path(app, std::path::Path::new(&id["recent:".len()..])),
+                "problem" => Ok(jobs::show_problem(app)),
+                "notes" => Ok(meetings::open(app, None)),
                 "settings" => show_window(app, "settings", "Minutely Settings", (520.0, 420.0)),
                 "quit" => Ok(recorder::quit(app)),
                 _ => Ok(()),
@@ -177,8 +165,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
 
-    app.manage(TrayItems { menu, recent, start, stop, scratchpad, problem, problem_shown: Mutex::new(false) });
-    recent::refresh(app);
+    app.manage(TrayItems { menu, start, stop, scratchpad, problem, problem_shown: Mutex::new(false) });
+    app.manage(meetings::Requested::default());
     app.manage(Recorder::default());
     app.manage(Jobs::new(app));
     Ok(())
@@ -190,7 +178,20 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![scratchpad::scratchpad_session, scratchpad::save_bullets])
+        .invoke_handler(tauri::generate_handler![
+            scratchpad::scratchpad_session,
+            scratchpad::save_bullets,
+            meetings::list_meetings,
+            meetings::get_meeting,
+            meetings::requested_meeting,
+            meetings::open_in_editor,
+            meetings::rename_meeting,
+            meetings::list_templates,
+            meetings::regenerate_meeting,
+            meetings::copy_prompt,
+            meetings::save_pasted_notes,
+            meetings::delete_meetings,
+        ])
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
             #[cfg(target_os = "macos")]
