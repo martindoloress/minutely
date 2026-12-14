@@ -1,5 +1,30 @@
 # Minutely
 
-A bot-free meeting notes app. The full MVP scope, stack decisions and milestones are in [docs/scope.md](docs/scope.md). Read it before starting work.
+A bot-free meeting notes app. It records your own mic and the other side of the call locally, transcribes them with whisper.cpp, and gets notes written by Claude through Claude Code.
 
-Start with milestone 1: the capture spike (CLI). `notes start` / `notes stop` writes `me.wav` and `others.wav`, then runs whisper.cpp and prints a merged Me/Others transcript.
+## Where things stand
+
+- Milestone 1 (capture CLI) and milestone 2 (notes via `claude -p`) are built. Both still need real-call testing: see the Progress sections in their docs.
+- Milestone 3 (Tauri tray app) is planned but not started: [docs/milestone-3.md](docs/milestone-3.md).
+- Only read the doc for the milestone you're working on. [docs/scope.md](docs/scope.md) is the full MVP scope; open it only when a scope question comes up.
+
+## Layout
+
+- `capture/`: the Swift `notes` CLI (`start`, `stop`, `transcribe`, `summarise`, `prompt`). Build with `cd capture && swift build`.
+- `templates/`: note templates (`default.md` is the topics layout, `brief.md` the older one).
+- `eval/`: synthetic transcripts and a checklist. `eval/run.sh [model] [template]` runs them all.
+
+## Runtime facts
+
+- Sessions: `~/Library/Application Support/Minutely/sessions/<yyyy-MM-dd_HHmmss>/` (`me.wav`, `others.wav`, `transcript.txt`, `bullets.md`).
+- Models (not in the repo, on purpose): `~/Library/Application Support/Minutely/models/` holds `ggml-large-v3-turbo.bin` and the Silero VAD model `ggml-silero-v5.1.2.bin`.
+- Notes are written to `~/Documents/Meeting Notes/`.
+- Env overrides: `MINUTELY_MODEL`, `MINUTELY_VAD_MODEL`, `MINUTELY_NOTES_DIR`, `MINUTELY_USER_NAME`, `MINUTELY_TEMPLATES`, `MINUTELY_CLAUDE`, `MINUTELY_CLAUDE_TIMEOUT`.
+
+## Rules
+
+- No API keys anywhere. Claude is only reached through Claude Code (`claude -p`) on the company-approved account. The app never handles a claude.ai login.
+- Data stays on the laptop. Audio never leaves it; only transcripts go to Claude.
+- Never commit real meeting transcripts or notes. Docs may describe findings but must not quote real meetings.
+- Ask before playing any sound through the speakers (`afplay`, `say`, etc.).
+- Ask before pushing.
