@@ -98,9 +98,11 @@ enum Check {
     static func whisper() -> Result {
         guard let url = Transcriber.findWhisperCLI() else {
             return Result(id: "whisper-cli", name: "whisper-cli", state: "problem", detail: "Not installed",
-                          hint: "Install it with Homebrew: brew install whisper-cpp")
+                          hint: "Reinstall Minutely, which includes it. From a terminal build: brew install whisper-cpp")
         }
-        return Result(id: "whisper-cli", name: "whisper-cli", state: "ok", detail: tilde(url.path))
+        let bundled = url.path == Transcriber.bundledWhisperCLI.path
+        return Result(id: "whisper-cli", name: "whisper-cli", state: "ok",
+                      detail: bundled ? "Bundled with Minutely" : tilde(url.path))
     }
 
     static func model() -> Result {

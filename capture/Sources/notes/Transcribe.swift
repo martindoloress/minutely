@@ -16,16 +16,23 @@ private struct WhisperJSON: Decodable {
 }
 
 enum Transcriber {
+    /// The copy bundled next to this executable (the app's sidecar), else
     /// whisper-cli on PATH, else Homebrew's folders (a GUI app doesn't get the shell's PATH).
     static func findWhisperCLI() -> URL? {
-        let candidates = (ProcessInfo.processInfo.environment["PATH"] ?? "")
+        let candidates = [bundledWhisperCLI.path] + (ProcessInfo.processInfo.environment["PATH"] ?? "")
             .split(separator: ":").map { "\($0)/whisper-cli" } + ["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"]
         return candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }).map { URL(fileURLWithPath: $0) }
     }
 
+    /// Where the app bundles whisper-cli: in Contents/MacOS, next to `notes`.
+    static var bundledWhisperCLI: URL {
+        let me = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
+        return me.deletingLastPathComponent().appendingPathComponent("whisper-cli")
+    }
+
     static func whisperCLI() throws -> URL {
         guard let url = findWhisperCLI() else {
-            throw NSError(domain: "notes", code: 3, userInfo: [NSLocalizedDescriptionKey: "whisper-cli not found (brew install whisper-cpp)"])
+            throw NSError(domain: "notes", code: 3, userInfo: [NSLocalizedDescriptionKey: "whisper-cli not found (reinstall Minutely, or brew install whisper-cpp)"])
         }
         return url
     }

@@ -133,3 +133,8 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 ## Progress
 
 - Planned 2026-12-15. Step 11 of milestone 3 (a week of daily use) runs alongside, on real meetings.
+- Step 1 done 2026-12-15:
+  - whisper.cpp v1.9.6 is pinned, the same version Homebrew has, and its tarball is checked against a pinned SHA-256. The build adds `GGML_NATIVE=OFF`, so it runs on any Apple silicon Mac and not just the one it was built on, and `GGML_BLAS=ON` (Accelerate).
+  - The bundled `whisper-cli` is 7.8 MB, links only system frameworks, uses Metal, and is signed with the same Team ID as the other three binaries.
+  - On a 3-minute recording it gave the same segments as the Homebrew build in the same time (about 2.5 s). Its first run took 6.5 s, which looks like a one-time Metal shader compile.
+  - With Homebrew's `whisper-cli` moved away and an empty PATH, the built app's `notes` reports "Bundled with Minutely" and transcribes a copied session to the same transcript as before.
