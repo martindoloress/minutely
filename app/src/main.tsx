@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import Notes from "./Notes";
+import Scratchpad from "./Scratchpad";
 import Settings from "./Settings";
 import "./styles.css";
 
@@ -8,6 +9,7 @@ import "./styles.css";
 const views: Record<string, () => React.JSX.Element> = {
   notes: Notes,
   settings: Settings,
+  scratchpad: Scratchpad,
 };
 const View = views[window.location.hash.slice(1)] ?? Notes;
 

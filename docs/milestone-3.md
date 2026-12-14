@@ -78,8 +78,8 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - The recording stops on its own after 10 minutes of silence on both tracks. The sidecar watches the mic for this too, not only the call audio.
    - Checkpoint: pause the call audio for 30 seconds and see the warning; let both tracks go silent and see the auto-stop (use a shorter limit while testing).
 5. **Scratchpad.**
-   - A small window that stays on top opens on Start. Each line you enter becomes a bullet timestamped from the session start, saved to `bullets.md` as you type, so a crash loses nothing.
-   - Closing the scratchpad asks whether to stop the recording.
+   - A small window that stays on top, opened from the menu (*Open scratchpad*) while recording; it doesn't open by itself (decided 2026-12-14). Each line you enter becomes a bullet timestamped from the session start, saved to `bullets.md` as you type, so a crash loses nothing.
+   - Closing the scratchpad only hides it; the recording keeps going. *Open scratchpad* brings it back. (Decided 2026-12-14.)
    - **Template change:** neither template says yet what `<my_notes>` is for. Add a rule: the user's bullets show what they cared about, so each one should be covered in the notes and expanded from the transcript. The bullets are not evidence on their own.
    - Checkpoint: `eval/04-bullets` passes, and a real recording with bullets gives notes that follow them.
 6. **Notes list and viewer.**
@@ -159,7 +159,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 
 - [ ] Which OS do your two testers use? This decides whether step 12 happens.
 - [ ] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another?
-- [ ] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? The plan asks first.
+- [x] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? Only hide it (decided 2026-12-14).
 
 ## Progress
 
@@ -245,3 +245,11 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Both tracks quiet for 10 minutes: the sidecar sends `auto-stop` and stops itself as if Stop had been chosen, then the notification "Recording stopped" appears.
     - `MINUTELY_AUTO_STOP_SECONDS` shortens the limit for testing, and `0` turns it off.
     - The CLI auto-stops too, and keeps its recorder info so that `notes stop` still transcribes the session.
+- **Step 5 (scratchpad):** done.
+  - Checked in the bundled app: opened from the menu while recording, notes typed, edited, the window closed and reopened with them still there, and the notes followed the bullets.
+  - The window opens only from *Open scratchpad* in the menu (enabled while recording), never by itself. It stays on top, sits top right of the main screen, and is on every Space. Closing it hides it; it hides itself when the recording stops.
+  - Each note is stamped `[hh:mm:ss]` from the recording start, like the transcript, at the moment you start typing it. Entered notes can be edited, and an emptied one goes away.
+  - The page sends the whole list (including a note not yet entered) on every change. `save_bullets` writes `bullets.md` through a temporary file and rename, and only for the session still recording; the page knows it by folder name, never a path.
+  - Prompt: the shared rules (not each template) now say what the notes are: shorthand showing what mattered, each to be covered and expanded from the talk around its time, not built on where the transcript doesn't back them, and their times never copied into the notes.
+  - `eval/04-bullets` now has timestamped bullets and passes: every bullet covered, timestamps taken from transcript lines.
+  - Not checked yet: the window over a full-screen Teams call.

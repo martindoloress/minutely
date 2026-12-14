@@ -2,6 +2,7 @@ mod jobs;
 mod notify;
 mod recent;
 mod recorder;
+mod scratchpad;
 
 use std::sync::Mutex;
 
@@ -36,6 +37,7 @@ pub(crate) struct TrayItems {
     recent: Submenu<Wry>,
     start: MenuItem<Wry>,
     stop: MenuItem<Wry>,
+    scratchpad: MenuItem<Wry>,
     /// "Notes failed…", in the menu only while there's a failure to look at.
     problem: MenuItem<Wry>,
     problem_shown: Mutex<bool>,
@@ -70,6 +72,7 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
     let items = app.state::<TrayItems>();
     let _ = items.start.set_enabled(phase == Phase::Idle);
     let _ = items.stop.set_enabled(matches!(phase, Phase::Starting | Phase::Recording));
+    let _ = items.scratchpad.set_enabled(phase == Phase::Recording);
     // Menu changes block until the main thread runs them, so make them there
     // rather than hold a lock while waiting for it. The flag is only touched there.
     let handle = app.clone();
@@ -126,6 +129,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     // The accelerator is only shown here; the global shortcut does the work.
     let start = MenuItem::with_id(app, "start", "Start recording", true, Some(HOTKEY))?;
     let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(HOTKEY))?;
+    let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
     // Step 6 adds "Open notes" for the notes window; until then, the newest files.
     let recent = recent::submenu(app)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
@@ -136,6 +140,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         &[
             &start,
             &stop,
+            &scratchpad,
             &PredefinedMenuItem::separator(app)?,
             &recent,
             &settings,
@@ -158,6 +163,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     Ok(())
                 }
                 "stop" => Ok(recorder::stop(app)),
+                "scratchpad" => scratchpad::show(app),
                 "problem" => Ok(jobs::show_problem(app, None)),
                 "notes-folder" => open_path(app, &recent::notes_dir(app)),
                 id if id.starts_with("recent:") => open_path(app, std::path::Path::new(&id["recent:".len()..])),
@@ -171,7 +177,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
 
-    app.manage(TrayItems { menu, recent, start, stop, problem, problem_shown: Mutex::new(false) });
+    app.manage(TrayItems { menu, recent, start, stop, scratchpad, problem, problem_shown: Mutex::new(false) });
     recent::refresh(app);
     app.manage(Recorder::default());
     app.manage(Jobs::new(app));
@@ -184,6 +190,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![scratchpad::scratchpad_session, scratchpad::save_bullets])
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
             #[cfg(target_os = "macos")]

@@ -37,8 +37,9 @@ pub struct Recorder {
 struct Running {
     /// Taken (and so closed) when Stop is sent.
     stdin: Option<ChildStdin>,
-    /// Set by the `started` event.
+    /// Set by the `started` event, with when it came.
     session: Option<PathBuf>,
+    started_at: Option<Instant>,
     /// Quit was chosen: don't transcribe after the recorder stops.
     quitting: bool,
     /// No call audio for 30 seconds or more: only the mic is being recorded.
@@ -72,6 +73,14 @@ impl Recorder {
     /// Recording, but nothing has come from the call for a while.
     pub fn others_silent(&self) -> bool {
         self.running.lock().unwrap().as_ref().is_some_and(|r| r.others_silent)
+    }
+
+    /// The session being recorded and how long it has been going, once it has started.
+    /// Still there while stopping, so the scratchpad's last words are saved.
+    pub fn session_clock(&self) -> Option<(PathBuf, Duration)> {
+        let running = self.running.lock().unwrap();
+        let r = running.as_ref()?;
+        Some((r.session.clone()?, r.started_at?.elapsed()))
     }
 
     fn update(&self, f: impl FnOnce(&mut Running)) {
@@ -109,6 +118,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     *running = Some(Running {
         stdin: child.stdin.take(),
         session: None,
+        started_at: None,
         quitting: false,
         others_silent: false,
         auto_stopped: false,
@@ -131,8 +141,12 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
             match serde_json::from_str::<Event>(&line) {
                 Ok(Event::Started { session }) => {
                     eprintln!("minutely: recording to {}", session.display());
-                    app.state::<Recorder>().update(|r| r.session = Some(session));
+                    app.state::<Recorder>().update(|r| {
+                        r.session = Some(session);
+                        r.started_at = Some(Instant::now());
+                    });
                     crate::refresh_tray(&app);
+                    crate::scratchpad::begin(&app);
                 }
                 Ok(Event::Silence { track, seconds }) => {
                     eprintln!("minutely: no audio from {track} for {seconds}s");
@@ -176,6 +190,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         let quitting = ended.as_ref().is_some_and(|r| r.quitting);
         let auto_stopped = ended.as_ref().is_some_and(|r| r.auto_stopped);
         crate::refresh_tray(&app);
+        crate::scratchpad::close(&app);
         notify::remove(SILENCE_ID);
 
         match (stopped, error) {

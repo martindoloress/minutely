@@ -26,6 +26,12 @@ enum Notes {
         - Calls taken without headphones can echo, so the same sentence may appear under both Me and Others a moment apart. Treat that as one thing said once.
         - Short phrases repeated in long silences ("Thank you.", "Bye.") are recognition noise; ignore them.
 
+        About my notes, when there are any:
+        - They are lines I typed during the meeting, as `[HH:MM:SS] text`, timed from the start of the recording like the transcript. The time is when I started typing, so what they refer to was usually said just before it.
+        - They show what I thought mattered. Cover each one in the notes, expanded from what was said around its time.
+        - They are shorthand. Read them together with the transcript, and don't build anything on a note the transcript doesn't back up: keep it as I wrote it.
+        - Their times are not transcript times: never copy one into the notes.
+
         Rules for the notes:
         - The notes are shared with the other people on the call. Refer to me as \(me), never as "Me", "I" or "the user".
         - Never invent anything: no decisions, tasks, owners, names, dates or numbers that aren't in the transcript or my own notes.
@@ -60,8 +66,7 @@ enum Notes {
         if let bullets = try? String(contentsOf: session.appendingPathComponent("bullets.md"), encoding: .utf8),
            !bullets.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             parts.append("""
-            Here are my own notes, typed during the meeting. They show what I thought mattered: \
-            make sure each point is covered and expand it from the transcript.
+            Here are my own notes, typed during the meeting.
 
             <my_notes>
             \(bullets.trimmingCharacters(in: .whitespacesAndNewlines))
