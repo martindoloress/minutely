@@ -217,7 +217,7 @@ pub fn search_meetings(app: AppHandle, query: String) -> Result<Vec<Hit>, String
 // MARK: actions
 
 /// Whether the meeting is being recorded or has a job queued or running.
-fn busy(app: &AppHandle, session: &Path) -> Option<&'static str> {
+pub fn busy(app: &AppHandle, session: &Path) -> Option<&'static str> {
     if app.state::<Recorder>().session_clock().is_some_and(|(s, _)| s == session) {
         Some("It's still recording.")
     } else if app.state::<Jobs>().stage(session).is_some() {

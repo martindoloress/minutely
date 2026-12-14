@@ -159,6 +159,9 @@ fn save(app: &AppHandle, settings: Settings) -> Result<View, String> {
             let _ = checks(&app, false);
         });
     }
+    if saved.keep_audio_days != old.keep_audio_days {
+        crate::retention::run(app);
+    }
     Ok(view(saved))
 }
 

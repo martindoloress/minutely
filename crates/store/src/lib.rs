@@ -1,4 +1,5 @@
-//! Past meetings, as the files on disk have them, and their search index.
+//! Past meetings, as the files on disk have them, their search index and
+//! audio retention.
 //! Shared by the app and `minutely-mcp`, so both see the same meetings.
 //!
 //! A meeting is a session folder. Its notes are the meeting file in the notes
@@ -10,6 +11,7 @@
 //! Callers know a meeting by its session folder's name (its id), never a path.
 
 pub mod index;
+pub mod retention;
 pub mod settings;
 
 use std::collections::HashMap;

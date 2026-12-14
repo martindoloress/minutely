@@ -2,6 +2,7 @@ mod jobs;
 mod meetings;
 mod notify;
 mod recorder;
+mod retention;
 mod scratchpad;
 mod settings;
 
@@ -249,6 +250,7 @@ pub fn run() {
             settings::set_launch_at_login,
             settings::run_checks,
             settings::open_system_settings,
+            retention::audio_to_delete,
         ])
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
@@ -265,6 +267,7 @@ pub fn run() {
                 eprintln!("minutely: {e}");
             }
             settings::start(app.handle());
+            retention::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

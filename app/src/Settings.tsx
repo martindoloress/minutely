@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
 
 /** settings.json, as `store::Settings` has it. Absent fields mean the default. */
 type Prefs = {
@@ -321,6 +321,23 @@ export default function Settings() {
     }
   }
 
+  // Asks first when the new limit would delete audio straight away.
+  async function saveKeepAudio(days: number) {
+    if (!view) return;
+    const count = days === view.settings.keepAudioDays ? 0 : await invoke<number>("audio_to_delete", { days });
+    const meetings = count === 1 ? "1 meeting" : `${count} meetings`;
+    const sure =
+      count === 0 ||
+      (await ask(`This deletes the audio of ${meetings} now. Their transcripts and notes stay.`, {
+        title: "Delete old audio?",
+        kind: "warning",
+        okLabel: "Delete audio",
+        cancelLabel: "Cancel",
+      }));
+    if (sure) save({ keepAudioDays: days }, "Audio");
+    else setView({ ...view });
+  }
+
   async function setLogin(enabled: boolean) {
     try {
       setView(await invoke<View>("set_launch_at_login", { enabled }));
@@ -407,7 +424,7 @@ export default function Settings() {
               value={String(s.keepAudioDays)}
               onSave={(v) => {
                 const days = Number.parseInt(v, 10);
-                if (Number.isFinite(days) && days >= 0) save({ keepAudioDays: days }, "Audio");
+                if (Number.isFinite(days) && days >= 0) saveKeepAudio(days);
                 else setView({ ...view });
               }}
             />
@@ -416,7 +433,7 @@ export default function Settings() {
           <p className="hint">
             {s.keepAudioDays === 0
               ? "Audio is kept for ever."
-              : "After that the recordings are deleted; transcripts and notes stay. 0 keeps audio for ever."}
+              : "After that the recordings are deleted for good, unless a meeting has no transcript yet; transcripts and notes stay. 0 keeps audio for ever."}
           </p>
         </div>
       </section>

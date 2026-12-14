@@ -142,6 +142,11 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - Checkpoint: with a model renamed away, setup flags it with the right hint, and everything passes once it's back.
 9. **Audio retention.**
    - On launch and once a day, delete `me.wav` and `others.wav` from sessions older than the setting. Transcripts, notes and JSON files stay.
+   - Decided 2026-12-14:
+     - A session with no `transcript.txt` keeps its audio whatever its age: the audio is the only copy of that meeting. An empty transcript (nothing heard) doesn't count as missing.
+     - Audio is deleted for good, not moved to the Trash, since the point is disk space. (Deleting a meeting still uses the Trash.)
+     - Lowering the setting asks first when it would delete anything now ("This deletes the audio of 4 meetings now…"), then deletes straight away.
+   - How it's built: `store::retention` (`old_audio`, `prune_audio`). The age is the WAVs' modified time, which is when the recording stopped, so there's no time-zone arithmetic on folder names. The app runs a pass at launch and every hour (a 24-hour sleep stretches while the laptop sleeps), skipping a session that's recording or has a job.
    - Checkpoint: a session backdated past the limit loses its audio and nothing else.
 10. **MCP server (`minutely-mcp`).**
     - A stdio server in Rust using `rmcp`, the official Rust MCP SDK. It's read-only and reads `crates/store`.
@@ -312,3 +317,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - `save_settings` checks the model and template, swaps the hotkey (and the menu's shortcut text), writes the file through a temporary file and rename, and, if the notes folder changed, watches the new one and re-indexes.
   - Launch at login is only offered in the built app: a development build isn't an app bundle.
   - Not checked yet: launch at login, a hotkey change, a notes-folder change, and Allow for the microphone on a Mac that hasn't been asked.
+- **Step 9 (audio retention):** built; not yet looked over in the Settings window.
+  - Checkpoint, on 2026-12-14 with the bundled app: two fake sessions (blank WAVs backdated to 1 November, no real meeting), one with a transcript and one without. At launch the first lost its WAVs and kept `meta.json` and the transcript; the second kept its audio; today's real sessions were untouched. The fake sessions were then removed.
+  - Not checked yet: the "Delete old audio?" question when lowering the setting.
+  - `store::retention` has tests: old audio goes and nothing else does; recent audio, a 0-day setting, a session with no transcript and a busy session are left alone; one track alone is enough.
