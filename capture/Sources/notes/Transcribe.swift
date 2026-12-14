@@ -1,0 +1,98 @@
+import Foundation
+
+struct Segment {
+    let start: Double   // seconds from session start
+    let speaker: String
+    let text: String
+}
+
+private struct WhisperJSON: Decodable {
+    struct Item: Decodable {
+        struct Offsets: Decodable { let from: Int; let to: Int }
+        let offsets: Offsets
+        let text: String
+    }
+    let transcription: [Item]
+}
+
+enum Transcriber {
+    static func whisperCLI() throws -> URL {
+        let candidates = (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            .split(separator: ":").map { "\($0)/whisper-cli" } + ["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"]
+        guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            throw NSError(domain: "notes", code: 3, userInfo: [NSLocalizedDescriptionKey: "whisper-cli not found (brew install whisper-cpp)"])
+        }
+        return URL(fileURLWithPath: path)
+    }
+
+    /// Transcribes me.wav and others.wav, merges them by time and writes transcript.txt.
+    static func run(session: URL) throws -> String {
+        let meta: SessionMeta? = {
+            guard let d = try? Data(contentsOf: session.appendingPathComponent("meta.json")) else { return nil }
+            let dec = JSONDecoder()
+            dec.dateDecodingStrategy = .iso8601
+            return try? dec.decode(SessionMeta.self, from: d)
+        }()
+        guard FileManager.default.fileExists(atPath: Paths.model.path) else {
+            throw NSError(domain: "notes", code: 4, userInfo: [NSLocalizedDescriptionKey: "model not found at \(Paths.model.path)"])
+        }
+
+        var segments: [Segment] = []
+        for (track, speaker, offset) in [("me", "Me", meta?.me?.startOffsetSeconds),
+                                         ("others", "Others", meta?.others?.startOffsetSeconds)] {
+            let wav = session.appendingPathComponent("\(track).wav")
+            // A WAV with no samples (header only) crashes whisper-cli.
+            let size = (try? FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? Int) ?? 0
+            guard size > 8192 else {
+                FileHandle.standardError.write(Data("Skipping \(track).wav: no audio recorded\n".utf8))
+                continue
+            }
+            let t0 = Date()
+            FileHandle.standardError.write(Data("Transcribing \(track).wav…".utf8))
+            try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"))
+            FileHandle.standardError.write(Data(String(format: " %.1fs\n", Date().timeIntervalSince(t0)).utf8))
+            let json = try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: session.appendingPathComponent("\(track).json")))
+            for item in json.transcription {
+                let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.isEmpty || text.hasPrefix("[") && text.hasSuffix("]") { continue } // [BLANK_AUDIO] etc.
+                segments.append(Segment(start: Double(item.offsets.from) / 1000 + (offset ?? 0), speaker: speaker, text: text))
+            }
+        }
+
+        segments.sort { $0.start < $1.start }
+        // Join consecutive segments from the same speaker into one line.
+        var lines: [(Double, String, String)] = []
+        for s in segments {
+            if let last = lines.last, last.1 == s.speaker {
+                lines[lines.count - 1].2 += " " + s.text
+            } else {
+                lines.append((s.start, s.speaker, s.text))
+            }
+        }
+        let transcript = lines.map { "[\(clock($0.0))] \($0.1): \($0.2)" }.joined(separator: "\n") + "\n"
+        try transcript.write(to: session.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+        return transcript
+    }
+
+    private static func whisper(wav: URL, outBase: URL, log: URL) throws {
+        let p = Process()
+        p.executableURL = try whisperCLI()
+        p.arguments = ["-m", Paths.model.path, "-f", wav.path, "-l", "en", "-oj", "-of", outBase.path, "-np", "-sns"]
+        if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
+        let h = try FileHandle(forWritingTo: log)
+        h.seekToEndOfFile()
+        p.standardOutput = h
+        p.standardError = h
+        try p.run()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else {
+            throw NSError(domain: "notes", code: 5, userInfo: [NSLocalizedDescriptionKey:
+                "whisper-cli failed on \(wav.lastPathComponent) (exit \(p.terminationStatus)); see \(log.path)"])
+        }
+    }
+
+    private static func clock(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        return String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+}
