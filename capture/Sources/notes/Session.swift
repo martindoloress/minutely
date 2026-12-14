@@ -31,6 +31,12 @@ enum Paths {
         if let p = ProcessInfo.processInfo.environment["MINUTELY_MODEL"] { return URL(fileURLWithPath: p) }
         return root.appendingPathComponent("models/ggml-large-v3-turbo.bin")
     }
+    /// Silero voice activity detection model. Without it Whisper invents stock
+    /// phrases ("I'm going to go ahead and get started.") over silent stretches.
+    static var vadModel: URL {
+        if let p = ProcessInfo.processInfo.environment["MINUTELY_VAD_MODEL"] { return URL(fileURLWithPath: p) }
+        return root.appendingPathComponent("models/ggml-silero-v5.1.2.bin")
+    }
 
     static func newSession() throws -> URL {
         let f = DateFormatter()

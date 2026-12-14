@@ -29,7 +29,7 @@ Each recording gets a session folder: `~/Library/Application Support/Minutely/se
 
 ## Steps, each with a checkpoint
 
-1. **Toolchain.** Run `brew install whisper-cpp` and download `ggml-large-v3-turbo.bin`. Run `whisper-cli` on any WAV file to confirm Metal is used and to get a speed figure.
+1. **Toolchain.** Run `brew install whisper-cpp` and download `ggml-large-v3-turbo.bin` and the Silero VAD model `ggml-silero-v5.1.2.bin` (from huggingface.co/ggml-org/whisper-vad) into `~/Library/Application Support/Minutely/models/`. Run `whisper-cli` on any WAV file to confirm Metal is used and to get a speed figure.
 2. **Find the Teams audio process (the biggest unknown, so do it first).** Add a `list-audio-procs` command that lists `kAudioHardwarePropertyProcessObjectList` with each process's PID, bundle ID and `kAudioProcessPropertyIsRunningOutput`. Run it during a test call. New Teams (`com.microsoft.teams2`) may play call audio from a helper process rather than `MSTeams`, so tap every process under the Teams bundle prefix.
 3. **System tap → `others.wav`.** Port the [AudioCap](https://github.com/insidegui/AudioCap) flow: `CATapDescription` (stereo mixdown, filtered to the Teams processes) → `AudioHardwareCreateProcessTap` → private aggregate device → IO proc → write to file. Add a `--all` flag for a global tap that excludes only our own process. That is the fallback if Teams routing gets in the way, and it is also how to test with YouTube.
    - Checkpoint: a 60-second YouTube clip plays back correctly from `others.wav`.

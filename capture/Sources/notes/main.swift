@@ -41,6 +41,7 @@ func transcribeAndPrint(_ session: URL) {
     do {
         let transcript = try Transcriber.run(session: session)
         print(transcript, terminator: "")
+        fflush(stdout) // stdout is buffered when piped; finish it before the stderr messages
         FileHandle.standardError.write(Data("Saved \(session.appendingPathComponent("transcript.txt").path)\n".utf8))
     } catch {
         fail("\(error.localizedDescription)")

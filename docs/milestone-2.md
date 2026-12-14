@@ -159,3 +159,12 @@ Steps 1 to 6 are done on synthetic data. Step 7 waits for real recordings.
   - Layout: a one or two sentence gist, then 2 to 5 topic sections, then decisions, actions and open questions.
   - The old layout, with fixed Summary, Decisions, Actions and Questions sections, is `--template brief`.
   - On the real transcript, the topic layout is about twice as long and captures more context. It needed a rule against guessing which of the Others said something.
+- **Solo end-to-end test** (16 minutes: a Spotify podcast recorded with `--all`, plus a few lines spoken into the mic):
+  - Capture ran with 0 errors, and the tracks stayed in sync to within 2 ms. Transcription took 40s.
+  - `notes stop` made the notes by itself, in 9s.
+  - Bug: on the quiet mic track, Whisper wrote "I'm going to go ahead and get started." every 30s and lost the real spoken lines.
+    - Fix: voice activity detection (`--vad` with the Silero model, `MINUTELY_VAD_MODEL`). It brings back the real lines, and the podcast word count is unchanged.
+    - Without the model, transcription still runs, but prints a warning with the download command.
+  - Merged lines now break every 30s even when the same speaker keeps talking, so timestamps stay useful.
+  - The transcript output is flushed before the status messages, so they no longer print in the middle of it when piped.
+  - This stands in for milestone 1's 30-minute Teams call for now. It doesn't test Teams' own audio path.

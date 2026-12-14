@@ -37,6 +37,15 @@ enum Transcriber {
             throw NSError(domain: "notes", code: 4, userInfo: [NSLocalizedDescriptionKey: "model not found at \(Paths.model.path)"])
         }
 
+        let vad = FileManager.default.fileExists(atPath: Paths.vadModel.path)
+        if !vad {
+            FileHandle.standardError.write(Data("""
+                No VAD model at \(Paths.vadModel.path), so silent stretches may get made-up lines.
+                Get it: curl -L -o "\(Paths.vadModel.path)" https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
+
+                """.utf8))
+        }
+
         var segments: [Segment] = []
         for (track, speaker, offset) in [("me", "Me", meta?.me?.startOffsetSeconds),
                                          ("others", "Others", meta?.others?.startOffsetSeconds)] {
@@ -49,7 +58,7 @@ enum Transcriber {
             }
             let t0 = Date()
             FileHandle.standardError.write(Data("Transcribing \(track).wav…".utf8))
-            try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"))
+            try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"), vad: vad)
             FileHandle.standardError.write(Data(String(format: " %.1fs\n", Date().timeIntervalSince(t0)).utf8))
             let json = try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: session.appendingPathComponent("\(track).json")))
             for item in json.transcription {
@@ -60,10 +69,11 @@ enum Transcriber {
         }
 
         segments.sort { $0.start < $1.start }
-        // Join consecutive segments from the same speaker into one line.
+        // Join consecutive segments from the same speaker into one line, but start a
+        // new line every ~30s so timestamps in the notes can point somewhere useful.
         var lines: [(Double, String, String)] = []
         for s in segments {
-            if let last = lines.last, last.1 == s.speaker {
+            if let last = lines.last, last.1 == s.speaker, s.start - last.0 < 30 {
                 lines[lines.count - 1].2 += " " + s.text
             } else {
                 lines.append((s.start, s.speaker, s.text))
@@ -74,10 +84,11 @@ enum Transcriber {
         return transcript
     }
 
-    private static func whisper(wav: URL, outBase: URL, log: URL) throws {
+    private static func whisper(wav: URL, outBase: URL, log: URL, vad: Bool) throws {
         let p = Process()
         p.executableURL = try whisperCLI()
         p.arguments = ["-m", Paths.model.path, "-f", wav.path, "-l", "en", "-oj", "-of", outBase.path, "-np", "-sns"]
+            + (vad ? ["--vad", "-vm", Paths.vadModel.path] : [])
         if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
         let h = try FileHandle(forWritingTo: log)
         h.seekToEndOfFile()
