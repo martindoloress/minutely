@@ -183,7 +183,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - Records in the foreground. Without `--session` it makes a new session folder, as `notes start` does.
     - Prints one JSON object per line on stdout:
       - `started` (session, pid, mode, tapped processes).
-      - `silence` and `audio-back` (others track only for now; step 4 adds the mic).
+      - `silence` and `audio-back` (others track), and `auto-stop` (step 4).
       - `stopped` (session, `me_seconds`, `others_seconds`).
       - `error` (message), which ends it with exit 1.
     - Stops on a `stop` line on stdin or when stdin closes. SIGINT/SIGTERM still work.
@@ -226,3 +226,22 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - The 5 newest meeting files in the notes folder, plus "Show all in Finder", so a missed notification doesn't lose the meeting.
     - It takes the place of "Open notes" until step 6's notes window exists.
   - Quit while notes are still being written asks first. Queued sessions keep their recordings but get no notes.
+- **Step 4 (hotkey and silence safety nets):** done.
+  - Checked in the bundled app, launched with `open --env MINUTELY_AUTO_STOP_SECONDS=60`:
+    - `⌘⇧R` starts and stops recording from another app.
+    - With nothing from the call, the warning icon and the "No call audio" notification came after about 30 seconds.
+    - The recording stopped itself after a minute of quiet and went to the job queue.
+    - Not checked yet: the warning clearing when call audio comes back. Check it in a real call.
+  - Hotkey: `CmdOrCtrl+Shift+R` through `tauri-plugin-global-shortcut`, registered from Rust. The menu shows it next to Start and Stop. If another app already holds it, the app logs that and the menu still works. It takes hard-reload away from browsers and VS Code while Minutely runs (see the open question); step 8 makes it a setting.
+  - The sidecar measures each buffer's RMS level:
+    - Call audio counts as sound at any level, because it is digital silence when nothing plays.
+    - The mic counts as sound above -40 dBFS. A quiet room measured about -58 dBFS per second and typing up to about -36, while speech into a laptop mic is around -30 to -20. Loud typing can therefore keep a recording going.
+    - Once a minute, `recorder.log` records the loudest level on each track, for tuning the threshold after real calls.
+  - No call audio for 30 seconds: the sidecar sends `silence`.
+    - The tray shows a red dot with an amber triangle (`tray-recording-warning.png`), and the tooltip says "recording, but no call audio".
+    - The notification "No call audio" appears. A click explains what to check: the others may just be quiet, the call must play through this Mac, and the System Audio Recording permission.
+    - On `audio-back`, or when recording stops, the icon goes back to normal and the notification is removed.
+    - In `tauri dev` there is no fallback dialog, because a dialog in the middle of a call would be worse than the icon alone.
+  - Both tracks quiet for 10 minutes: the sidecar sends `auto-stop` and stops itself as if Stop had been chosen, then the notification "Recording stopped" appears.
+    - `MINUTELY_AUTO_STOP_SECONDS` shortens the limit for testing, and `0` turns it off.
+    - The CLI auto-stops too, and keeps its recorder info so that `notes stop` still transcribes the session.

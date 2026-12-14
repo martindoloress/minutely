@@ -171,6 +171,8 @@ pub fn clicked(app: &AppHandle, id: &str) {
         open(app, Path::new(file));
     } else if let Some(session) = id.strip_prefix("problem:") {
         show_problem(app, Some(Path::new(session)));
+    } else if id.starts_with("silence:") {
+        crate::recorder::explain_silence(app);
     }
 }
 

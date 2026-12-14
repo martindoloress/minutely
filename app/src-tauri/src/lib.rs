@@ -13,6 +13,22 @@ use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
 };
 
+/// Starts or stops recording from any app. Step 8 makes it a setting.
+const HOTKEY: &str = "CmdOrCtrl+Shift+R";
+
+/// Registers the hotkey. If another app already has it, the menu still works.
+fn register_hotkey(app: &AppHandle) {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let result = app.global_shortcut().on_shortcut(HOTKEY, |app, _shortcut, event| {
+        if event.state == ShortcutState::Pressed {
+            recorder::toggle(app);
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("minutely: can't register the hotkey {HOTKEY}: {e}");
+    }
+}
+
 /// Menu items whose enabled state changes with the recording state.
 pub(crate) struct TrayItems {
     menu: Menu<Wry>,
@@ -47,6 +63,7 @@ fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> t
 /// Updates the menu, icon and tooltip from the recorder and the job queue. Called from any thread.
 pub(crate) fn refresh_tray(app: &AppHandle) {
     let phase = app.state::<Recorder>().phase();
+    let no_call_audio = phase == Phase::Recording && app.state::<Recorder>().others_silent();
     let jobs = app.state::<Jobs>();
     let pending = jobs.pending();
     let problems = jobs.has_problems();
@@ -66,9 +83,13 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
         }
     });
     if let Some(tray) = app.tray_by_id("main") {
-        // Recording wins over everything; then a failure to look at; then work in progress.
+        // Recording wins over everything (with a warning while there's no call audio);
+        // then a failure to look at; then work in progress.
         // The red dot and the warning triangle are in colour, the rest are templates.
         let _ = match (phase, problems, pending) {
+            (Phase::Recording, _, _) if no_call_audio => {
+                tray.set_icon(Some(tauri::include_image!("icons/tray-recording-warning.png")))
+            }
             (Phase::Recording, _, _) => tray.set_icon(Some(tauri::include_image!("icons/tray-recording.png"))),
             (_, true, _) => tray.set_icon(Some(tauri::include_image!("icons/tray-warning.png"))),
             (_, false, 1..) => tray.set_icon_templated(Some(tauri::include_image!("icons/tray-processing.png"))),
@@ -77,6 +98,7 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
         let mut tooltip = match phase {
             Phase::Idle => "Minutely".to_string(),
             Phase::Starting => "Minutely: starting…".to_string(),
+            Phase::Recording if no_call_audio => "Minutely: recording, but no call audio".to_string(),
             Phase::Recording => "Minutely: recording".to_string(),
             Phase::Stopping => "Minutely: stopping…".to_string(),
         };
@@ -101,8 +123,9 @@ fn open_path(app: &AppHandle, path: &std::path::Path) -> tauri::Result<()> {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let start = MenuItem::with_id(app, "start", "Start recording", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop", "Stop", false, None::<&str>)?;
+    // The accelerator is only shown here; the global shortcut does the work.
+    let start = MenuItem::with_id(app, "start", "Start recording", true, Some(HOTKEY))?;
+    let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(HOTKEY))?;
     // Step 6 adds "Open notes" for the notes window; until then, the newest files.
     let recent = recent::submenu(app)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
@@ -160,6 +183,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
             #[cfg(target_os = "macos")]
@@ -167,6 +191,7 @@ pub fn run() {
             eprintln!("minutely {} starting", app.package_info().version);
             build_tray(app.handle())?;
             notify::init(app.handle());
+            register_hotkey(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

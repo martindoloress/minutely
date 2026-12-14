@@ -71,7 +71,7 @@ func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
 /// finalises the WAV files and meta.json. `onStop` runs after that.
 ///
 /// With `events` (the app's sidecar mode) it also prints JSON lines on stdout
-/// (`started`, `silence`, `audio-back`, `stopped`) and stops when it reads `stop`
+/// (`started`, `silence`, `audio-back`, `auto-stop`, `stopped`) and stops when it reads `stop`
 /// on stdin or stdin closes, so the app never has to kill it.
 final class Recorder {
     let session: URL
@@ -87,6 +87,7 @@ final class Recorder {
     private var silenceTimer: DispatchSourceTimer?
     private var warnedSilent = false
     private var stopping = false
+    private var autoStopped = false
 
     init(session: URL, all: Bool, events: Bool = false) {
         self.session = session
@@ -113,7 +114,9 @@ final class Recorder {
         }
 
         others = try TrackWriter(name: "others", url: session.appendingPathComponent("others.wav"))
-        me = try TrackWriter(name: "me", url: session.appendingPathComponent("me.wav"))
+        // -40 dBFS: a quiet room measured about -58 and typing up to about -40,
+        // while speech into a laptop mic is around -30 to -20.
+        me = try TrackWriter(name: "me", url: session.appendingPathComponent("me.wav"), soundLevel: 0.01)
         tap = SystemTap(processes: processes)
         try tap.start(writer: others)
         try mic.start(writer: me)
@@ -148,25 +151,54 @@ final class Recorder {
                 DispatchQueue.main.async(execute: stop)
             }
         }
-        startSilenceWatch()
+        startSilenceWatch(stop: stop)
         dispatchMain()
     }
 
-    private func startSilenceWatch() {
+    /// No call audio for this long: warn ("only my mic is being recorded").
+    static let silenceWarning: Double = 30
+    /// Both tracks quiet for this long: the meeting is over, so stop.
+    /// MINUTELY_AUTO_STOP_SECONDS shortens it for testing; 0 turns it off.
+    static var autoStopAfter: Double {
+        ProcessInfo.processInfo.environment["MINUTELY_AUTO_STOP_SECONDS"].flatMap(Double.init) ?? 600
+    }
+
+    private func startSilenceWatch(stop: @escaping () -> Void) {
+        let autoStop = Self.autoStopAfter
+        var ticks = 0
         let t = DispatchSource.makeTimerSource(queue: .main)
         t.schedule(deadline: .now() + 5, repeating: 5)
         t.setEventHandler { [self] in
             let now = hostNanos(AudioGetCurrentHostTime())
-            let last = others.lastSoundHostTime != 0 ? others.lastSoundHostTime : startHostTime
-            let silent = Double(now - hostNanos(last)) / 1e9
-            if silent >= 30, !warnedSilent {
+            func quiet(_ track: TrackWriter) -> Double {
+                let last = track.lastSoundHostTime != 0 ? track.lastSoundHostTime : startHostTime
+                return Double(Int64(bitPattern: now &- hostNanos(last))) / 1e9
+            }
+            let othersQuiet = quiet(others)
+            let meQuiet = quiet(me)
+            if othersQuiet >= Self.silenceWarning, !warnedSilent {
                 warnedSilent = true
-                log("warning: no audio from others for \(Int(silent))s. Is the call playing through this Mac, and is System Audio Recording allowed (for Minutely, or for your terminal when using the CLI)?")
-                if events { emit(["event": "silence", "track": "others", "seconds": Int(silent)]) }
-            } else if silent < 30, warnedSilent {
+                log("warning: no audio from others for \(Int(othersQuiet))s. Is the call playing through this Mac, and is System Audio Recording allowed (for Minutely, or for your terminal when using the CLI)?")
+                if events { emit(["event": "silence", "track": "others", "seconds": Int(othersQuiet)]) }
+            } else if othersQuiet < Self.silenceWarning, warnedSilent {
                 warnedSilent = false
                 log("others: audio is back")
                 if events { emit(["event": "audio-back", "track": "others"]) }
+            }
+
+            // Once a minute, the loudest level on each track, to tune the mic threshold.
+            ticks += 1
+            if ticks % 12 == 0 {
+                func dB(_ level: Float) -> String { level > 0 ? String(format: "%.0f dBFS", 20 * log10(level)) : "silent" }
+                log("levels (loudest in the last minute): me \(dB(me.takeLoudest())), others \(dB(others.takeLoudest()))")
+            }
+
+            let bothQuiet = min(othersQuiet, meQuiet)
+            if autoStop > 0, bothQuiet >= autoStop {
+                log("no sound on either track for \(Int(bothQuiet))s: stopping")
+                if events { emit(["event": "auto-stop", "seconds": Int(bothQuiet)]) }
+                autoStopped = true
+                stop()
             }
         }
         t.resume()
@@ -184,7 +216,9 @@ final class Recorder {
         meta.me = me.meta(sessionStartHostTime: startHostTime)
         meta.others = others.meta(sessionStartHostTime: startHostTime)
         do { try writeJSON(meta, to: session.appendingPathComponent("meta.json")) } catch { log("meta.json: \(error)") }
-        RecorderInfo.remove()
+        // After an auto-stop, `notes stop` should still find this session and
+        // transcribe it, so the CLI keeps the recorder info. The app doesn't use it.
+        if !(autoStopped && !events) { RecorderInfo.remove() }
         for t in [meta.me, meta.others].compactMap({ $0 }) {
             log(String(format: "%@: %.1fs, offset %.3fs, drift %.3fs, %d errors", t.file, t.durationSeconds,
                        t.startOffsetSeconds ?? .nan, t.clockDriftSeconds ?? .nan, t.errors))

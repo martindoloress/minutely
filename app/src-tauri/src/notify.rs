@@ -16,7 +16,7 @@ mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
     use objc2::{define_class, msg_send, AnyThread};
-    use objc2_foundation::{NSBundle, NSError, NSString};
+    use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
         UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
@@ -90,6 +90,11 @@ mod mac {
         });
         UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, Some(&done));
     }
+
+    pub fn remove(id: &str) {
+        let ids = NSArray::from_retained_slice(&[NSString::from_str(id)]);
+        UNUserNotificationCenter::currentNotificationCenter().removeDeliveredNotificationsWithIdentifiers(&ids);
+    }
 }
 
 /// Sets up click handling and asks for permission (the first time only).
@@ -112,4 +117,12 @@ pub fn post(id: &str, title: &str, body: &str) -> bool {
         return true;
     }
     false
+}
+
+/// Takes a notification away once it no longer applies (the call audio came back).
+pub fn remove(id: &str) {
+    #[cfg(target_os = "macos")]
+    if mac::available() {
+        mac::remove(id);
+    }
 }

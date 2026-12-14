@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::jobs::{self, Jobs};
+use crate::notify;
 
 /// What the tray shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,6 +41,10 @@ struct Running {
     session: Option<PathBuf>,
     /// Quit was chosen: don't transcribe after the recorder stops.
     quitting: bool,
+    /// No call audio for 30 seconds or more: only the mic is being recorded.
+    others_silent: bool,
+    /// The recorder stopped itself after a long silence on both tracks.
+    auto_stopped: bool,
 }
 
 /// One line of `notes record --events` output. Unknown fields are ignored.
@@ -49,6 +54,7 @@ enum Event {
     Started { session: PathBuf },
     Silence { track: String, seconds: u64 },
     AudioBack { track: String },
+    AutoStop { seconds: u64 },
     Stopped { session: PathBuf, me_seconds: f64, others_seconds: f64 },
     Error { message: String },
 }
@@ -62,7 +68,21 @@ impl Recorder {
             Some(_) => Phase::Recording,
         }
     }
+
+    /// Recording, but nothing has come from the call for a while.
+    pub fn others_silent(&self) -> bool {
+        self.running.lock().unwrap().as_ref().is_some_and(|r| r.others_silent)
+    }
+
+    fn update(&self, f: impl FnOnce(&mut Running)) {
+        if let Some(r) = self.running.lock().unwrap().as_mut() {
+            f(r);
+        }
+    }
 }
+
+/// The silence notification's identifier, so it can be taken away again.
+const SILENCE_ID: &str = "silence:";
 
 /// The bundled CLI. Tauri puts `externalBin` sidecars next to the app's executable
 /// (Minutely.app/Contents/MacOS/notes, or target/debug/notes in development).
@@ -86,7 +106,13 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("can't run the notes sidecar: {e}"))?;
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
-    *running = Some(Running { stdin: child.stdin.take(), session: None, quitting: false });
+    *running = Some(Running {
+        stdin: child.stdin.take(),
+        session: None,
+        quitting: false,
+        others_silent: false,
+        auto_stopped: false,
+    });
     drop(running);
     crate::refresh_tray(app);
 
@@ -105,14 +131,38 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
             match serde_json::from_str::<Event>(&line) {
                 Ok(Event::Started { session }) => {
                     eprintln!("minutely: recording to {}", session.display());
-                    if let Some(r) = app.state::<Recorder>().running.lock().unwrap().as_mut() {
-                        r.session = Some(session);
-                    }
+                    app.state::<Recorder>().update(|r| r.session = Some(session));
                     crate::refresh_tray(&app);
                 }
-                // Step 4 turns these into an icon warning and a notification.
-                Ok(Event::Silence { track, seconds }) => eprintln!("minutely: no audio from {track} for {seconds}s"),
-                Ok(Event::AudioBack { track }) => eprintln!("minutely: audio from {track} is back"),
+                Ok(Event::Silence { track, seconds }) => {
+                    eprintln!("minutely: no audio from {track} for {seconds}s");
+                    app.state::<Recorder>().update(|r| r.others_silent = true);
+                    crate::refresh_tray(&app);
+                    // In `tauri dev` there's no fallback: a dialog mid-call would be worse than the icon.
+                    notify::post(
+                        SILENCE_ID,
+                        "No call audio",
+                        &format!(
+                            "Nothing has come from the call for {seconds} seconds, so only your mic is being recorded. \
+                             Click for what to check."
+                        ),
+                    );
+                }
+                Ok(Event::AudioBack { track }) => {
+                    eprintln!("minutely: audio from {track} is back");
+                    app.state::<Recorder>().update(|r| r.others_silent = false);
+                    crate::refresh_tray(&app);
+                    notify::remove(SILENCE_ID);
+                }
+                Ok(Event::AutoStop { seconds }) => {
+                    eprintln!("minutely: silent for {seconds}s, the recorder is stopping itself");
+                    // Dropping stdin shows "stopping" until the files are finished.
+                    app.state::<Recorder>().update(|r| {
+                        r.auto_stopped = true;
+                        r.stdin = None;
+                    });
+                    crate::refresh_tray(&app);
+                }
                 Ok(Event::Stopped { session, me_seconds, others_seconds }) => {
                     eprintln!("minutely: stopped (me {me_seconds}s, others {others_seconds}s)");
                     stopped = Some(session);
@@ -122,20 +172,25 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
             }
         }
         let status = child.wait();
-        let quitting = app
-            .state::<Recorder>()
-            .running
-            .lock()
-            .unwrap()
-            .take()
-            .is_some_and(|r| r.quitting);
+        let ended = app.state::<Recorder>().running.lock().unwrap().take();
+        let quitting = ended.as_ref().is_some_and(|r| r.quitting);
+        let auto_stopped = ended.as_ref().is_some_and(|r| r.auto_stopped);
         crate::refresh_tray(&app);
+        notify::remove(SILENCE_ID);
 
         match (stopped, error) {
             (_, Some(message)) => show_error(&app, "Couldn't record", &message),
             (Some(session), None) => {
                 if !quitting {
                     jobs::enqueue(&app, session);
+                }
+                if auto_stopped {
+                    let minutes = auto_stop_minutes();
+                    notify::post(
+                        "auto-stop:",
+                        "Recording stopped",
+                        &format!("Nothing was heard for {minutes}, so the meeting seemed to be over. Notes are on the way."),
+                    );
                 }
             }
             (None, None) => show_error(
@@ -146,6 +201,43 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+/// "10 minutes", for the auto-stop notification. The sidecar reads the same
+/// variable, which shortens the limit for testing.
+fn auto_stop_minutes() -> String {
+    let seconds: u64 = std::env::var("MINUTELY_AUTO_STOP_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(600);
+    match seconds {
+        0..60 => format!("{seconds} seconds"),
+        60..120 => "a minute".to_string(),
+        _ => format!("{} minutes", seconds / 60),
+    }
+}
+
+/// The hotkey: start when idle, stop while starting or recording.
+pub fn toggle(app: &AppHandle) {
+    match app.state::<Recorder>().phase() {
+        Phase::Idle => {
+            if let Err(message) = start(app) {
+                show_error(app, "Couldn't record", &message);
+            }
+        }
+        Phase::Starting | Phase::Recording => stop(app),
+        Phase::Stopping => {}
+    }
+}
+
+/// Clicking the "No call audio" notification.
+pub fn explain_silence(app: &AppHandle) {
+    show_info(
+        app,
+        "No call audio",
+        "Minutely records the call from Teams. Nothing has come from it, so only your mic is in the recording.\n\n\
+         • The others may simply be quiet: the warning goes away when they speak.\n\
+         • The call must play through this Mac, not a phone or another device.\n\
+         • System Settings → Privacy & Security → Screen & System Audio Recording: Minutely must be allowed \
+         under System Audio Recording Only.",
+    );
 }
 
 /// Asks the recorder to stop. It finishes its files and then reports `stopped`.
