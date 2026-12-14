@@ -27,7 +27,7 @@ app/                          # Tauri 2 + React + TypeScript (Vite)
   src/
     Scratchpad.tsx            # bullets during a meeting
     Notes.tsx                 # list + search + viewer (Notes / Transcript / My bullets)
-    Settings.tsx, Setup.tsx   # settings and first-run checks
+    Settings.tsx              # settings, and the first-run Setup window and checks
   src-tauri/
     tauri.conf.json           # tray, windows, externalBin: binaries/notes
     Info.plist                # NSMicrophoneUsageDescription, NSAudioCaptureUsageDescription
@@ -120,18 +120,24 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
    - Checkpoint: delete the database, relaunch, and the same searches give the same results. A word added to a note in an editor is found within a couple of seconds.
 8. **Settings and first-run setup.**
    - Settings:
-     - Notes folder.
+     - Notes folder. Notes already written stay where they are and still open (through `meeting-file.txt`, or the `session:` header line if you move them yourself).
      - Your name.
-     - Default template and model.
-     - Hotkey.
-     - Launch at login.
-     - Days to keep audio (default 7).
-   - Stored as `settings.json` in Application Support. There are no secrets to store.
-   - Setup checks, each with a fix-it hint:
-     - Microphone and system-audio permission.
+     - Default template and model (sonnet, opus or haiku).
+     - Hotkey. The new one is registered before the old one is let go, so a combination another app holds is refused and the old one keeps working. This answers the hotkey question: `⌘⇧R` stays the default.
+     - Launch at login, through `SMAppService.mainApp`. macOS keeps it, not `settings.json`, so the toggle shows what System Settings → Login Items shows.
+     - Days to keep audio (default 7, 0 keeps it for ever).
+   - Stored as `settings.json` in Application Support (`store::Settings`). There are no secrets to store.
+     - **The CLI reads it too** (decided 2026-12-14), so the terminal and the app agree on the notes folder, name, template and model. The app passes nothing to the sidecar; env vars still win over the file.
+     - `Store::locate()` reads the notes folder from it, so the MCP server (step 10) finds the same folder.
+   - Setup checks are `notes check [--json] [--ask-microphone]` in the CLI, which finds everything the way the jobs do. Each check is ok, a problem, not asked yet, or unknown, with a fix-it hint:
+     - Microphone permission, with Allow or Open System Settings.
+     - System-audio permission. There's no public API, so it uses the private `TCCAccessPreflight`, looked up at run time; without it the check says "checked on your first recording" and the no-call-audio warning covers it (decided 2026-12-14).
      - `whisper-cli` installed.
-     - The Whisper and VAD models present.
-     - Claude Code installed and logged in.
+     - The Whisper and VAD models present, and not a failed download (under 100 KB). The hint is the `curl` command.
+     - Claude Code installed and logged in (`claude auth status --json`, no tokens spent). It shows the organisation, never the email.
+     - The notes folder can be created and written.
+   - First run (no `settings.json`): a Setup window with your name, the notes folder and the checks. Its button writes `settings.json`, so it doesn't come back.
+   - Later launches run the checks quietly. A failing one adds "⚠️ Finish setup…" to the tray menu and shows the warning icon; no window pops up (decided 2026-12-14). The Settings window has the checks too, and runs them again whenever it comes forward.
    - In-app model downloads wait for milestone 4.
    - Checkpoint: with a model renamed away, setup flags it with the right hint, and everything passes once it's back.
 9. **Audio retention.**
@@ -179,7 +185,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 ## Open questions
 
 - [ ] Which OS do your two testers use? This decides whether step 12 happens.
-- [ ] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another?
+- [x] Hotkey: `Cmd+Shift+R` conflicts with reload in some apps. Keep it, or pick another? Keep it as the default; step 8 makes it a setting (decided 2026-12-14).
 - [x] Should closing the scratchpad stop the recording, as scope.md says, or only hide it? Only hide it (decided 2026-12-14).
 
 ## Progress
@@ -284,7 +290,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Delete uses NSFileManager's `trashItemAtURL` (no Finder sound, Put Back works), for one meeting or a ⌘/⇧-click selection.
   - Copy as Markdown writes `text/html` (the rendered notes) and `text/plain` (the Markdown) through the browser clipboard API.
   - Confirmations use the dialog plugin's `ask` (`dialog:allow-ask`).
-- **Step 7 (search index):** built; not yet looked over in the notes window.
+- **Step 7 (search index):** done; looked over in the notes window on 2026-12-14.
   - Checked in the bundled app on 2026-12-14:
     - At launch, every session folder got a row in the index.
     - A session folder added and then removed on disk was indexed and dropped within about 2 seconds, with the app untouched.
@@ -297,3 +303,12 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - The repo root is now a Cargo workspace, so the app builds to `target/release/bundle/macos/Minutely.app` at the root. The old `app/src-tauri/target/` can be deleted.
   - The watcher (`notify-debouncer-mini`) ignores `.wav` and `.log` changes. A missed-events rescan reconciles everything.
   - Highlighting in the viewer stems roughly ("decided" → "decid"), so most matches the index finds by stem are marked too.
+- **Step 8 (settings and first-run setup):** built; not yet looked over in the Settings and Setup windows.
+  - Checked on 2026-12-14:
+    - Checkpoint, with the bundled sidecar: with `ggml-large-v3-turbo.bin` renamed away, `notes check` flagged the Whisper model as missing with the download command and exited 1. With it back, every check passed.
+    - The bundled app, launched with no `settings.json`, opened the Setup window.
+    - With a `settings.json` in a throwaway home folder, the CLI wrote to its notes folder, used its name and its template.
+  - `store::Settings` (camelCase JSON, every field optional) has tests for missing, partial and broken files, and for blanks being saved as the default.
+  - `save_settings` checks the model and template, swaps the hotkey (and the menu's shortcut text), writes the file through a temporary file and rename, and, if the notes folder changed, watches the new one and re-indexes.
+  - Launch at login is only offered in the built app: a development build isn't an app bundle.
+  - Not checked yet: launch at login, a hotkey change, a notes-folder change, and Allow for the microphone on a Mac that hasn't been asked.

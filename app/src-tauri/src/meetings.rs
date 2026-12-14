@@ -34,7 +34,7 @@ pub struct Search {
     _watcher: Mutex<Option<Debouncer<notify_debouncer_mini::notify::RecommendedWatcher>>>,
 }
 
-/// Where the meetings are: the CLI's folders. Step 8 makes the notes folder a setting.
+/// Where the meetings are: the notes folder from the settings (as the CLI reads it), and the sessions.
 pub fn store() -> Store {
     Store::locate()
 }
@@ -131,6 +131,15 @@ pub fn open_file_or_window(app: &AppHandle, file: &Path) {
             }
         }
     }
+}
+
+/// The notes folder setting changed: watch the new folder and re-index. Meetings
+/// whose files stay in the old folder are still found through `meeting-file.txt`.
+pub fn folders_changed(app: &AppHandle) {
+    let search = app.state::<Search>();
+    *search._watcher.lock().unwrap() = None; // stop the old watcher first
+    *search._watcher.lock().unwrap() = watch(app);
+    changed(app);
 }
 
 /// Something about the meetings changed: update the index and tell the notes

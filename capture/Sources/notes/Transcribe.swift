@@ -16,13 +16,18 @@ private struct WhisperJSON: Decodable {
 }
 
 enum Transcriber {
-    static func whisperCLI() throws -> URL {
+    /// whisper-cli on PATH, else Homebrew's folders (a GUI app doesn't get the shell's PATH).
+    static func findWhisperCLI() -> URL? {
         let candidates = (ProcessInfo.processInfo.environment["PATH"] ?? "")
             .split(separator: ":").map { "\($0)/whisper-cli" } + ["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"]
-        guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+        return candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }).map { URL(fileURLWithPath: $0) }
+    }
+
+    static func whisperCLI() throws -> URL {
+        guard let url = findWhisperCLI() else {
             throw NSError(domain: "notes", code: 3, userInfo: [NSLocalizedDescriptionKey: "whisper-cli not found (brew install whisper-cpp)"])
         }
-        return URL(fileURLWithPath: path)
+        return url
     }
 
     /// Transcribes me.wav and others.wav, merges them by time and writes transcript.txt.

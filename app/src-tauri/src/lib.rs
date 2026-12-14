@@ -3,6 +3,7 @@ mod meetings;
 mod notify;
 mod recorder;
 mod scratchpad;
+mod settings;
 
 use std::sync::Mutex;
 
@@ -14,20 +15,46 @@ use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
 };
 
-/// Starts or stops recording from any app. Step 8 makes it a setting.
-const HOTKEY: &str = "CmdOrCtrl+Shift+R";
+/// Registers a hotkey that starts or stops recording from any app.
+fn register_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+    let shortcut: Shortcut = hotkey.parse().map_err(|_| format!("{hotkey} isn't a key combination Minutely can use."))?;
+    app.global_shortcut()
+        .on_shortcut(shortcut, |app, _shortcut, event| {
+            if event.state == ShortcutState::Pressed {
+                recorder::toggle(app);
+            }
+        })
+        .map_err(|e| format!("Couldn't use {hotkey}: another app may have it ({e})."))
+}
 
-/// Registers the hotkey. If another app already has it, the menu still works.
-fn register_hotkey(app: &AppHandle) {
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-    let result = app.global_shortcut().on_shortcut(HOTKEY, |app, _shortcut, event| {
-        if event.state == ShortcutState::Pressed {
-            recorder::toggle(app);
+/// Swaps the hotkey: the new one is registered before the old one is let go, so a
+/// combination another app holds is refused and the old one keeps working.
+pub(crate) fn change_hotkey(app: &AppHandle, old: &str, new: &str) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    if old == new {
+        return Ok(());
+    }
+    register_hotkey(app, new)?;
+    if let Err(e) = app.global_shortcut().unregister(old) {
+        eprintln!("minutely: can't let go of the old hotkey {old}: {e}");
+    }
+    show_hotkey(app, new);
+    Ok(())
+}
+
+/// The menu shows the hotkey; the global shortcut does the work.
+fn show_hotkey(app: &AppHandle, hotkey: &str) {
+    let handle = app.clone();
+    let hotkey = hotkey.to_string();
+    let _ = app.run_on_main_thread(move || {
+        let items = handle.state::<TrayItems>();
+        for item in [&items.start, &items.stop] {
+            if let Err(e) = item.set_accelerator(Some(hotkey.as_str())) {
+                eprintln!("minutely: can't show the hotkey {hotkey} in the menu: {e}");
+            }
         }
     });
-    if let Err(e) = result {
-        eprintln!("minutely: can't register the hotkey {HOTKEY}: {e}");
-    }
 }
 
 /// Menu items whose enabled state changes with the recording state.
@@ -39,6 +66,9 @@ pub(crate) struct TrayItems {
     /// "Notes failed…", in the menu only while there's a failure to look at.
     problem: MenuItem<Wry>,
     problem_shown: Mutex<bool>,
+    /// "Finish setup…", in the menu only while a setup check is failing.
+    setup: MenuItem<Wry>,
+    setup_shown: Mutex<bool>,
 }
 
 /// Show a window, creating it on first use. Windows are never destroyed,
@@ -67,6 +97,7 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
     let jobs = app.state::<Jobs>();
     let pending = jobs.pending();
     let problems = jobs.has_problems();
+    let setup_failing = app.state::<settings::Prefs>().setup_failing();
     let items = app.state::<TrayItems>();
     let _ = items.start.set_enabled(phase == Phase::Idle);
     let _ = items.stop.set_enabled(matches!(phase, Phase::Starting | Phase::Recording));
@@ -77,17 +108,23 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || {
         let items = handle.state::<TrayItems>();
         let problems = handle.state::<Jobs>().has_problems();
-        let mut shown = items.problem_shown.lock().unwrap();
-        if problems != *shown {
-            let _ = if problems { items.menu.insert(&items.problem, 0) } else { items.menu.remove(&items.problem) };
-            *shown = problems;
+        let setup_failing = handle.state::<settings::Prefs>().setup_failing();
+        for (item, shown, wanted) in [
+            (&items.setup, &items.setup_shown, setup_failing),
+            (&items.problem, &items.problem_shown, problems),
+        ] {
+            let mut shown = shown.lock().unwrap();
+            if wanted != *shown {
+                let _ = if wanted { items.menu.insert(item, 0) } else { items.menu.remove(item) };
+                *shown = wanted;
+            }
         }
     });
     if let Some(tray) = app.tray_by_id("main") {
         // Recording wins over everything (with a warning while there's no call audio);
-        // then a failure to look at; then work in progress.
+        // then a failure or a failing setup check to look at; then work in progress.
         // The red dot and the warning triangle are in colour, the rest are templates.
-        let _ = match (phase, problems, pending) {
+        let _ = match (phase, problems || setup_failing, pending) {
             (Phase::Recording, _, _) if no_call_audio => {
                 tray.set_icon(Some(tauri::include_image!("icons/tray-recording-warning.png")))
             }
@@ -111,19 +148,24 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
         if problems {
             tooltip += "\nNotes failed: see the menu";
         }
+        if setup_failing {
+            tooltip += "\nSetup needs attention: see the menu";
+        }
         let _ = tray.set_tooltip(Some(tooltip));
     }
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     // The accelerator is only shown here; the global shortcut does the work.
-    let start = MenuItem::with_id(app, "start", "Start recording", true, Some(HOTKEY))?;
-    let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(HOTKEY))?;
+    let hotkey = app.state::<settings::Prefs>().get().hotkey;
+    let start = MenuItem::with_id(app, "start", "Start recording", true, Some(hotkey.as_str()))?;
+    let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(hotkey.as_str()))?;
     let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
     let notes = MenuItem::with_id(app, "notes", "Open notes", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Minutely", true, None::<&str>)?;
     let problem = MenuItem::with_id(app, "problem", "⚠️ Notes failed…", true, None::<&str>)?;
+    let setup = MenuItem::with_id(app, "setup", "⚠️ Finish setup…", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -155,7 +197,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "scratchpad" => scratchpad::show(app),
                 "problem" => Ok(jobs::show_problem(app)),
                 "notes" => Ok(meetings::open(app, None)),
-                "settings" => show_window(app, "settings", "Minutely Settings", (520.0, 420.0)),
+                "settings" | "setup" => settings::open_settings(app),
                 "quit" => Ok(recorder::quit(app)),
                 _ => Ok(()),
             };
@@ -165,7 +207,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
 
-    app.manage(TrayItems { menu, start, stop, scratchpad, problem, problem_shown: Mutex::new(false) });
+    app.manage(TrayItems {
+        menu,
+        start,
+        stop,
+        scratchpad,
+        problem,
+        problem_shown: Mutex::new(false),
+        setup,
+        setup_shown: Mutex::new(false),
+    });
     app.manage(meetings::Requested::default());
     app.manage(Recorder::default());
     app.manage(Jobs::new(app));
@@ -192,16 +243,28 @@ pub fn run() {
             meetings::save_pasted_notes,
             meetings::delete_meetings,
             meetings::search_meetings,
+            settings::get_settings,
+            settings::save_settings,
+            settings::finish_setup,
+            settings::set_launch_at_login,
+            settings::run_checks,
+            settings::open_system_settings,
         ])
         .setup(|app| {
             // Menu-bar only: no Dock icon and no app menu.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             eprintln!("minutely {} starting", app.package_info().version);
+            settings::init(app.handle());
             build_tray(app.handle())?;
             meetings::init(app.handle());
             notify::init(app.handle());
-            register_hotkey(app.handle());
+            let hotkey = app.state::<settings::Prefs>().get().hotkey;
+            if let Err(e) = register_hotkey(app.handle(), &hotkey) {
+                // The menu still works.
+                eprintln!("minutely: {e}");
+            }
+            settings::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

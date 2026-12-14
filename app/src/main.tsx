@@ -2,13 +2,14 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import Notes from "./Notes";
 import Scratchpad from "./Scratchpad";
-import Settings from "./Settings";
+import Settings, { Setup } from "./Settings";
 import "./styles.css";
 
 // Each window loads index.html#<label>; the hash picks the view.
 const views: Record<string, () => React.JSX.Element> = {
   notes: Notes,
   settings: Settings,
+  setup: Setup,
   scratchpad: Scratchpad,
 };
 const View = views[window.location.hash.slice(1)] ?? Notes;

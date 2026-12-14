@@ -10,6 +10,7 @@
 //! Callers know a meeting by its session folder's name (its id), never a path.
 
 pub mod index;
+pub mod settings;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 pub use index::{Field, Hit, Index};
+pub use settings::Settings;
 
 /// Where the meetings are.
 #[derive(Clone, Debug)]
@@ -28,15 +30,11 @@ pub struct Store {
 }
 
 impl Store {
-    /// The CLI's folders: MINUTELY_NOTES_DIR, else ~/Documents/Meeting Notes,
-    /// and the sessions in Application Support.
+    /// The folders the CLI uses too: the notes folder from MINUTELY_NOTES_DIR,
+    /// else `settings.json`, else ~/Documents/Meeting Notes; the sessions in
+    /// Application Support.
     pub fn locate() -> Store {
-        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-        let notes = match std::env::var_os("MINUTELY_NOTES_DIR") {
-            Some(dir) => PathBuf::from(dir),
-            None => home.join("Documents").join("Meeting Notes"),
-        };
-        Store { notes, sessions: data_dir().join("sessions") }
+        Store { notes: Settings::load().notes_folder_in_use(), sessions: data_dir().join("sessions") }
     }
 
     /// The session folder for an id, if it is one.
