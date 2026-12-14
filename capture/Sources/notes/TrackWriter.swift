@@ -17,10 +17,15 @@ final class TrackWriter {
 
     // Timing, for aligning the two tracks and measuring clock drift.
     private(set) var firstHostTime: UInt64?
+    /// Host time of the last buffer: the capture stalls when this stops moving.
     private(set) var lastHostTime: UInt64 = 0
-    private(set) var lastBufferFrames: Int64 = 0
-    private(set) var sourceFrames: Int64 = 0
-    private(set) var sourceRate: Double = 0
+    private var lastBufferSeconds: Double = 0
+    /// Audio written so far, the filled gaps included.
+    private var audioSeconds: Double = 0
+    /// When the next buffer should start if nothing was lost, in host nanoseconds.
+    private var expectedNanos: UInt64?
+    private(set) var gaps = 0
+    private(set) var gapSeconds: Double = 0
     private(set) var sourceFormat = ""
     /// Host time of the last buffer louder than `soundLevel` (for the silence warning and auto-stop).
     private(set) var lastSoundHostTime: UInt64 = 0
@@ -30,11 +35,15 @@ final class TrackWriter {
     /// Loudest buffer RMS since `takeLoudest()` was last called, for the level log.
     private var loudest: Float = 0
     private(set) var errors = 0
+    /// Keep only the first channel instead of mixing them all. For the mic: with voice
+    /// processing on, the input can gain channels that carry what the speakers play.
+    let firstChannelOnly: Bool
 
-    init(name: String, url: URL, soundLevel: Float = 1e-5) throws {
+    init(name: String, url: URL, soundLevel: Float = 1e-5, firstChannelOnly: Bool = false) throws {
         self.name = name
         self.url = url
         self.soundLevel = soundLevel
+        self.firstChannelOnly = firstChannelOnly
         file = try AVAudioFile(forWriting: url, settings: Self.outFormat.settings,
                                commonFormat: .pcmFormatInt16, interleaved: true)
     }
@@ -45,14 +54,32 @@ final class TrackWriter {
 
         if converter == nil || converter!.inputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: Self.outFormat)
-            converter?.downmix = true
-            sourceRate = buffer.format.sampleRate
+            if firstChannelOnly, buffer.format.channelCount > 1 {
+                converter?.channelMap = [0]
+            } else {
+                converter?.downmix = true
+            }
             sourceFormat = "\(buffer.format)"
         }
         if firstHostTime == nil { firstHostTime = hostTime }
+        // Audio stopped coming for a while (the mic restarting, say): write that
+        // time as silence, or everything after it would be early against the other track.
+        let start = hostNanos(hostTime)
+        if let expectedNanos {
+            let gap = Double(Int64(bitPattern: start &- expectedNanos)) / 1e9
+            if gap >= Self.gapToFill {
+                fillSilence(seconds: gap, into: file)
+                gaps += 1
+                gapSeconds += gap
+                audioSeconds += gap
+                log(String(format: "%@: no audio for %.1fs, filled with silence", name, gap))
+            }
+        }
+        let seconds = Double(buffer.frameLength) / buffer.format.sampleRate
         lastHostTime = hostTime
-        lastBufferFrames = Int64(buffer.frameLength)
-        sourceFrames += Int64(buffer.frameLength)
+        lastBufferSeconds = seconds
+        audioSeconds += seconds
+        expectedNanos = start + UInt64(seconds * 1e9)
         let level = Self.rms(buffer)
         loudest = max(loudest, level)
         if level > soundLevel { lastSoundHostTime = hostTime }
@@ -64,6 +91,26 @@ final class TrackWriter {
             given = true
             status.pointee = .haveData
             return buffer
+        }
+    }
+
+    /// Shorter breaks are left alone: buffers arrive a little unevenly.
+    static let gapToFill: Double = 0.25
+
+    private func fillSilence(seconds: Double, into file: AVAudioFile) {
+        var frames = Int(seconds * Self.outFormat.sampleRate)
+        let chunk = 16_000
+        guard let zeros = AVAudioPCMBuffer(pcmFormat: Self.outFormat, frameCapacity: AVAudioFrameCount(chunk)),
+              let samples = zeros.int16ChannelData else { return }
+        samples[0].update(repeating: 0, count: chunk)
+        while frames > 0 {
+            zeros.frameLength = AVAudioFrameCount(min(frames, chunk))
+            do { try file.write(from: zeros) } catch {
+                errors += 1
+                if errors <= 3 { log("\(name): write error \(error)") }
+                return
+            }
+            frames -= chunk
         }
     }
 
@@ -125,18 +172,16 @@ final class TrackWriter {
         var drift: Double?
         if let first {
             offset = Double(Int64(bitPattern: first &- hostNanos(start))) / 1e9
-            if sourceRate > 0 {
-                // Wall-clock time between the first and last buffer, minus the audio
-                // the device delivered in that span. Positive = device clock runs slow.
-                let wall = Double(last - first) / 1e9
-                let audio = Double(sourceFrames - lastBufferFrames) / sourceRate
-                drift = wall - audio
-            }
+            // Wall-clock time between the first and last buffer, minus the audio
+            // written for that span. Positive = device clock runs slow.
+            let wall = Double(last - first) / 1e9
+            drift = wall - (audioSeconds - lastBufferSeconds)
         }
         return TrackMeta(file: url.lastPathComponent, sourceFormat: sourceFormat,
                          startOffsetSeconds: offset,
-                         durationSeconds: sourceRate > 0 ? Double(sourceFrames) / sourceRate : 0,
-                         clockDriftSeconds: drift, errors: errors)
+                         durationSeconds: audioSeconds,
+                         clockDriftSeconds: drift, errors: errors,
+                         gaps: gaps, gapSeconds: gapSeconds)
     }
 }
 

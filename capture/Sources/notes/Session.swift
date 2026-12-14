@@ -11,6 +11,9 @@ struct TrackMeta: Codable {
     /// Wall clock minus delivered audio over the whole recording (measured, not corrected).
     var clockDriftSeconds: Double?
     var errors: Int
+    /// Times the audio stopped coming and the silence written in its place.
+    var gaps: Int?
+    var gapSeconds: Double?
 }
 
 struct SessionMeta: Codable {
@@ -86,6 +89,8 @@ final class Recorder {
     private var sources: [DispatchSourceSignal] = []
     private var silenceTimer: DispatchSourceTimer?
     private var warnedSilent = false
+    private var warnedMic = false
+    private var lastMicRestart: UInt64 = 0
     private var stopping = false
     private var autoStopped = false
 
@@ -116,7 +121,8 @@ final class Recorder {
         others = try TrackWriter(name: "others", url: session.appendingPathComponent("others.wav"))
         // -40 dBFS: a quiet room measured about -58 and typing up to about -40,
         // while speech into a laptop mic is around -30 to -20.
-        me = try TrackWriter(name: "me", url: session.appendingPathComponent("me.wav"), soundLevel: 0.01)
+        me = try TrackWriter(name: "me", url: session.appendingPathComponent("me.wav"), soundLevel: 0.01,
+                             firstChannelOnly: true)
         tap = SystemTap(processes: processes)
         try tap.start(writer: others)
         try mic.start(writer: me)
@@ -157,6 +163,11 @@ final class Recorder {
 
     /// No call audio for this long: warn ("only my mic is being recorded").
     static let silenceWarning: Double = 30
+    /// No buffers from the mic for this long: restart it (at most once per `micRetry`).
+    static let micStall: Double = 5
+    static let micRetry: Double = 15
+    /// Still nothing from the mic after this long: warn that you aren't being recorded.
+    static let micWarning: Double = 15
     /// Both tracks quiet for this long: the meeting is over, so stop.
     /// MINUTELY_AUTO_STOP_SECONDS shortens it for testing; 0 turns it off.
     static var autoStopAfter: Double {
@@ -174,7 +185,28 @@ final class Recorder {
                 let last = track.lastSoundHostTime != 0 ? track.lastSoundHostTime : startHostTime
                 return Double(Int64(bitPattern: now &- hostNanos(last))) / 1e9
             }
+            func ago(_ hostTime: UInt64) -> Double {
+                Double(Int64(bitPattern: now &- hostNanos(hostTime))) / 1e9
+            }
             let othersQuiet = quiet(others)
+
+            // Not quiet but nothing at all: the mic has stopped delivering audio, which
+            // happens when the engine misses a change to the input device. Restart it.
+            let micStalled = ago(me.lastHostTime != 0 ? me.lastHostTime : startHostTime)
+            if micStalled >= Self.micStall, ago(max(lastMicRestart, startHostTime)) >= Self.micRetry {
+                lastMicRestart = AudioGetCurrentHostTime()
+                mic.restart(reason: "no audio from the mic for \(Int(micStalled))s")
+            }
+            if micStalled >= Self.micWarning, !warnedMic {
+                warnedMic = true
+                log("warning: no audio from the mic for \(Int(micStalled))s, so you aren't being recorded")
+                if events { emit(["event": "silence", "track": "me", "seconds": Int(micStalled)]) }
+            } else if micStalled < Self.micWarning, warnedMic {
+                warnedMic = false
+                log("me: audio is back")
+                if events { emit(["event": "audio-back", "track": "me"]) }
+            }
+
             let meQuiet = quiet(me)
             if othersQuiet >= Self.silenceWarning, !warnedSilent {
                 warnedSilent = true
@@ -220,8 +252,9 @@ final class Recorder {
         // transcribe it, so the CLI keeps the recorder info. The app doesn't use it.
         if !(autoStopped && !events) { RecorderInfo.remove() }
         for t in [meta.me, meta.others].compactMap({ $0 }) {
-            log(String(format: "%@: %.1fs, offset %.3fs, drift %.3fs, %d errors", t.file, t.durationSeconds,
-                       t.startOffsetSeconds ?? .nan, t.clockDriftSeconds ?? .nan, t.errors))
+            log(String(format: "%@: %.1fs, offset %.3fs, drift %.3fs, %d errors, %d gaps (%.1fs) filled", t.file,
+                       t.durationSeconds, t.startOffsetSeconds ?? .nan, t.clockDriftSeconds ?? .nan, t.errors,
+                       t.gaps ?? 0, t.gapSeconds ?? 0))
         }
         if events {
             emit(["event": "stopped", "session": session.path,

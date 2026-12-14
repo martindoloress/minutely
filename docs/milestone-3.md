@@ -228,7 +228,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - Records in the foreground. Without `--session` it makes a new session folder, as `notes start` does.
     - Prints one JSON object per line on stdout:
       - `started` (session, pid, mode, tapped processes).
-      - `silence` and `audio-back` (others track), and `auto-stop` (step 4).
+      - `silence` and `audio-back` with `track`: `others` (step 4) or `me` (the mic stopped delivering audio, added 2026-12-15), and `auto-stop` (step 4).
       - `stopped` (session, `me_seconds`, `others_seconds`).
       - `error` (message), which ends it with exit 1.
     - Stops on a `stop` line on stdin or when stdin closes. SIGINT/SIGTERM still work.
@@ -337,3 +337,13 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 - **Step 10 (MCP server):** built; the Claude Desktop checkpoint is still to do.
   - `crates/mcp` has tests: date ranges and bad dates; search snippets, the any-word fallback and meetings added while the app isn't running; notes without the transcript by default; a long transcript in parts with nothing lost or doubled; unknown and unsafe ids (`../..`) refused. `tests/stdio.rs` starts the binary against a made-up home folder and talks MCP to it: start-up, the tool list and a call to each tool.
   - Checked: the bundled, signed `minutely-mcp` lists the real meetings.
+- **Mic dropout found in the first real meeting (2026-12-15):** fixed; not yet checked in a real call.
+  - What happened: the Me track stopped 13 seconds into a 3-minute Teams call, so the transcript had no Me lines at all. AVAudioEngine stops when the input device's setup changes, which Teams does when it turns on voice processing to join a call, and `MicCapture` never restarted it. Separately, some of the user's own voice was on the Others track; not yet explained (far-end echo is the likeliest guess).
+  - Reproduced without sound: while `notes record` ran, a second process turned on voice processing on the input. The old recorder's `me.wav` stopped at 6 of 25 seconds; the fixed one restarted the mic and kept the full 25.
+  - Fixes:
+    - `MicCapture` restarts on `AVAudioEngineConfigurationChange`, with a fresh engine.
+    - A watchdog in the recorder restarts the mic if no buffers come for 5 seconds (at most every 15), in case the notification never comes.
+    - `TrackWriter` writes silence over any break of 0.25 s or more, so the tracks stay lined up after a restart. `meta.json` records `gaps` and `gapSeconds` for each track.
+    - The mic keeps only its first channel: under voice processing the input briefly had 3 channels, and the extra ones can carry what the speakers play.
+    - After 15 seconds with no mic audio, the recorder sends `silence` for `me`; the app shows "Your mic isn't being recorded" and the warning tray icon.
+  - Still to check: a real Teams call where recording starts before joining, and switching to a headset mid-call.

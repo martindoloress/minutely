@@ -44,6 +44,8 @@ struct Running {
     quitting: bool,
     /// No call audio for 30 seconds or more: only the mic is being recorded.
     others_silent: bool,
+    /// The mic has delivered nothing for 15 seconds or more, even after a restart.
+    mic_silent: bool,
     /// The recorder stopped itself after a long silence on both tracks.
     auto_stopped: bool,
 }
@@ -75,6 +77,11 @@ impl Recorder {
         self.running.lock().unwrap().as_ref().is_some_and(|r| r.others_silent)
     }
 
+    /// Recording, but the mic has stopped delivering audio.
+    pub fn mic_silent(&self) -> bool {
+        self.running.lock().unwrap().as_ref().is_some_and(|r| r.mic_silent)
+    }
+
     /// The session being recorded and how long it has been going, once it has started.
     /// Still there while stopping, so the scratchpad's last words are saved.
     pub fn session_clock(&self) -> Option<(PathBuf, Duration)> {
@@ -92,6 +99,8 @@ impl Recorder {
 
 /// The silence notification's identifier, so it can be taken away again.
 const SILENCE_ID: &str = "silence:";
+/// The same for the mic.
+const MIC_ID: &str = "mic:";
 
 /// The bundled CLI. Tauri puts `externalBin` sidecars next to the app's executable
 /// (Minutely.app/Contents/MacOS/notes, or target/debug/notes in development).
@@ -121,6 +130,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         started_at: None,
         quitting: false,
         others_silent: false,
+        mic_silent: false,
         auto_stopped: false,
     });
     drop(running);
@@ -148,6 +158,25 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                     crate::refresh_tray(&app);
                     crate::scratchpad::begin(&app);
                     crate::meetings::changed(&app);
+                }
+                Ok(Event::Silence { track, seconds }) if track == "me" => {
+                    eprintln!("minutely: no audio from the mic for {seconds}s");
+                    app.state::<Recorder>().update(|r| r.mic_silent = true);
+                    crate::refresh_tray(&app);
+                    notify::post(
+                        MIC_ID,
+                        "Your mic isn't being recorded",
+                        &format!(
+                            "Nothing has come from the microphone for {seconds} seconds, so what you say is missing \
+                             from the recording. Click for what to check."
+                        ),
+                    );
+                }
+                Ok(Event::AudioBack { track }) if track == "me" => {
+                    eprintln!("minutely: audio from the mic is back");
+                    app.state::<Recorder>().update(|r| r.mic_silent = false);
+                    crate::refresh_tray(&app);
+                    notify::remove(MIC_ID);
                 }
                 Ok(Event::Silence { track, seconds }) => {
                     eprintln!("minutely: no audio from {track} for {seconds}s");
@@ -194,6 +223,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         crate::scratchpad::close(&app);
         crate::meetings::changed(&app);
         notify::remove(SILENCE_ID);
+        notify::remove(MIC_ID);
 
         match (stopped, error) {
             (_, Some(message)) => show_error(&app, "Couldn't record", &message),
@@ -254,6 +284,19 @@ pub fn explain_silence(app: &AppHandle) {
          • The call must play through this Mac, not a phone or another device.\n\
          • System Settings → Privacy & Security → Screen & System Audio Recording: Minutely must be allowed \
          under System Audio Recording Only.",
+    );
+}
+
+/// Clicking the "Your mic isn't being recorded" notification.
+pub fn explain_mic(app: &AppHandle) {
+    show_info(
+        app,
+        "Your mic isn't being recorded",
+        "Minutely has stopped getting sound from the microphone. It restarts the mic on its own, \
+         and the warning goes away once sound comes through again.\n\n\
+         • Check that an input is selected in System Settings → Sound → Input.\n\
+         • If you just plugged in or unplugged a headset, give it a few seconds.\n\
+         • If it doesn't come back, stop and start the recording again.",
     );
 }
 

@@ -95,6 +95,7 @@ pub(crate) fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64,
 pub(crate) fn refresh_tray(app: &AppHandle) {
     let phase = app.state::<Recorder>().phase();
     let no_call_audio = phase == Phase::Recording && app.state::<Recorder>().others_silent();
+    let no_mic = phase == Phase::Recording && app.state::<Recorder>().mic_silent();
     let jobs = app.state::<Jobs>();
     let pending = jobs.pending();
     let problems = jobs.has_problems();
@@ -122,11 +123,11 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
         }
     });
     if let Some(tray) = app.tray_by_id("main") {
-        // Recording wins over everything (with a warning while there's no call audio);
+        // Recording wins over everything (with a warning while there's no call audio or no mic);
         // then a failure or a failing setup check to look at; then work in progress.
         // The red dot and the warning triangle are in colour, the rest are templates.
         let _ = match (phase, problems || setup_failing, pending) {
-            (Phase::Recording, _, _) if no_call_audio => {
+            (Phase::Recording, _, _) if no_call_audio || no_mic => {
                 tray.set_icon(Some(tauri::include_image!("icons/tray-recording-warning.png")))
             }
             (Phase::Recording, _, _) => tray.set_icon(Some(tauri::include_image!("icons/tray-recording.png"))),
@@ -137,6 +138,7 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
         let mut tooltip = match phase {
             Phase::Idle => "Minutely".to_string(),
             Phase::Starting => "Minutely: starting…".to_string(),
+            Phase::Recording if no_mic => "Minutely: recording, but not your mic".to_string(),
             Phase::Recording if no_call_audio => "Minutely: recording, but no call audio".to_string(),
             Phase::Recording => "Minutely: recording".to_string(),
             Phase::Stopping => "Minutely: stopping…".to_string(),

@@ -269,6 +269,8 @@ pub fn clicked(app: &AppHandle, id: &str) {
         crate::meetings::open_file_or_window(app, Path::new(file));
     } else if id.starts_with("silence:") {
         crate::recorder::explain_silence(app);
+    } else if id.starts_with("mic:") {
+        crate::recorder::explain_mic(app);
     }
 }
 
