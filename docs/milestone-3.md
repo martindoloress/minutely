@@ -334,9 +334,11 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
   - Checkpoint, on 2026-12-14 with the bundled app: two fake sessions (blank WAVs backdated to 1 November, no real meeting), one with a transcript and one without. At launch the first lost its WAVs and kept `meta.json` and the transcript; the second kept its audio; today's real sessions were untouched. The fake sessions were then removed.
   - Not checked yet: the "Delete old audio?" question when lowering the setting.
   - `store::retention` has tests: old audio goes and nothing else does; recent audio, a 0-day setting, a session with no transcript and a busy session are left alone; one track alone is enough.
-- **Step 10 (MCP server):** built; the Claude Desktop checkpoint is still to do.
+- **Step 10 (MCP server):** done.
   - `crates/mcp` has tests: date ranges and bad dates; search snippets, the any-word fallback and meetings added while the app isn't running; notes without the transcript by default; a long transcript in parts with nothing lost or doubled; unknown and unsafe ids (`../..`) refused. `tests/stdio.rs` starts the binary against a made-up home folder and talks MCP to it: start-up, the tool list and a call to each tool.
   - Checked: the bundled, signed `minutely-mcp` lists the real meetings.
+  - Checkpoint passed on 2026-12-15, with the app copied to `/Applications` and the server added to Claude Desktop's config by hand. Claude Desktop loaded the three tools. It answered from the notes, naming the meeting, for a question by date, a search question (the funderswap one), and a follow-up that needed the transcript.
+  - Not done: registering it in Claude Code.
 - **Mic dropout found in the first real meeting (2026-12-15):** fixed; not yet checked in a real call.
   - What happened: the Me track stopped 13 seconds into a 3-minute Teams call, so the transcript had no Me lines at all. AVAudioEngine stops when the input device's setup changes, which Teams does when it turns on voice processing to join a call, and `MicCapture` never restarted it. Separately, some of the user's own voice was on the Others track; not yet explained (far-end echo is the likeliest guess).
   - Reproduced without sound: while `notes record` ran, a second process turned on voice processing on the input. The old recorder's `me.wav` stopped at 6 of 25 seconds; the fixed one restarted the mic and kept the full 25.
