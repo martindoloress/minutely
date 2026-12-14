@@ -1,0 +1,135 @@
+# Milestone 4: Team beta
+
+Plan for milestone 4 of [scope.md](scope.md). It builds on the tray app from [milestone 3](milestone-3.md).
+
+**Goal:** your two colleagues install Minutely from a dmg and record a real meeting. They need nothing beyond Claude Code and no help from you.
+
+**Done when:** both testers get notes from a real Teams call. Their only setup is installing the app, approving it once, granting permissions, downloading the models in the app and having Claude Code signed in.
+
+This is smaller than scope.md's milestone 4 (decided 2026-12-15):
+- No Developer ID signing or notarization for now.
+- No CI, no auto-update and no Windows.
+
+Two testers on macOS don't need those yet. They're listed under "Later" below.
+
+## Key decisions (2026-12-15)
+
+- **The beta is signed with the Apple Development certificate only.**
+  - It isn't notarized, so the first time a tester opens it, macOS blocks it.
+  - Each tester approves it once: Open Minutely, then System Settings → Privacy & Security → Open Anyway. On macOS 15 and later, right-click → Open no longer gets past this.
+  - The certificate stays the same between releases, so the microphone and system-audio permissions survive updates.
+  - A Developer ID certificate needs a paid Apple Developer account, and only its account holder can create one. If that comes, signing and notarizing are a change to the release script, not to the app.
+- **Whisper is bundled.**
+  - whisper.cpp is built from a pinned release as a third sidecar, `whisper-cli`. It's statically linked, with Metal and its shaders compiled into the binary, and it's signed with the app.
+  - Testers don't need Homebrew.
+  - The CLI checks for the bundled copy next to itself first, then falls back to PATH and Homebrew as now. Running `swift build` and the CLI in a terminal still works.
+- **Models are downloaded in the app.** The dmg holds the app and nothing else.
+  - The Whisper model (1.6 GB) and the VAD model come from Hugging Face over HTTPS, at pinned URLs, and are checked against pinned SHA-256 hashes.
+- **Releases come from a script on your Mac.** It builds, checks the signatures and makes `Minutely-<version>.dmg`.
+  - You send the dmg over Teams or OneDrive.
+  - To update, a tester quits Minutely, drags the new copy into Applications, replaces the old one and opens it again. There's no auto-update.
+
+## Steps, each with a checkpoint
+
+1. **Bundle whisper-cli.**
+   - `app/scripts/build-whisper.sh` builds a pinned whisper.cpp tag with CMake:
+     - Flags: `BUILD_SHARED_LIBS=OFF`, `GGML_METAL=ON`, `GGML_METAL_EMBED_LIBRARY=ON`, `WHISPER_BUILD_EXAMPLES=ON`, `WHISPER_BUILD_TESTS=OFF`.
+     - It copies `whisper-cli` to `src-tauri/binaries/whisper-cli-<triple>`, and skips the build when that copy is already there for the pinned tag.
+     - CMake becomes a build-time requirement (`brew install cmake`); testers don't need it.
+   - The source goes in `app/build/` (ignored by git), not vendored.
+   - Add it to `externalBin` and to `npm run sidecar`.
+   - `Transcriber.findWhisperCLI()` looks next to the `notes` executable first. `notes check` shows which copy it found (bundled or Homebrew).
+   - Checkpoint:
+     - `otool -L` shows only system libraries.
+     - With `/opt/homebrew/bin/whisper-cli` renamed away, the app still transcribes, at about the same speed as the Homebrew build.
+2. **Model download in the app.**
+   - New CLI command `notes models [--download] [--events]`. It lives next to `check`, which already knows the paths and the URLs.
+     - It downloads with `URLSession` to `<name>.part`, then checks the SHA-256 and renames the file into place. A file that fails the check is deleted.
+     - With `--events` it prints JSON lines: `progress` (bytes, total), `done` and `error`.
+     - Interrupting it leaves only a `.part` file, and the next run starts again. Resuming a partial download can come later if downloads drop in practice.
+   - In the Setup and Settings windows, a missing model shows a **Download** button. While it downloads, a progress bar shows MB done out of the total, and a Cancel button stops it. When it's done, the checks run again.
+   - Pin the two URLs and hashes in one place: `Check.swift` today, which has the URLs.
+   - Checkpoint:
+     - With the models folder moved away, setup downloads both models and the next recording transcribes.
+     - Cancelling halfway leaves no file that looks like a model.
+3. **Connect to Claude.**
+   - A Settings section with two buttons:
+     - **Add to Claude Desktop** backs up `claude_desktop_config.json`, adds the `minutely` entry pointing at the running app's own `minutely-mcp`, and says to restart Claude.
+       - If the config isn't valid JSON, it changes nothing.
+       - If there's already a `minutely` entry, it only updates the path.
+     - **Add to Claude Code** runs `claude mcp add --scope user minutely -- <path>`, using the `claude` that setup found.
+   - Each shows whether it's already connected, and to which path.
+   - Nothing is edited until the user clicks.
+   - Checkpoint: on a Mac without the entry, one click and a restart of Claude Desktop give the three tools. Clicking again changes nothing.
+4. **Beta polish.**
+   - Fix what the step 11 friction log found that a new user would hit, and mark each one fixed in the log.
+   - **Diagnostics:** a "Reveal logs" item in Settings opens the folder holding `recorder.log` and the job logs.
+     - Testers can send logs without sending a transcript. Check that the logs hold no transcript text.
+     - Write down in the tester guide (step 6) which files are safe to send.
+   - Turn on Launch at login during first-run setup: a checkbox, ticked by default.
+   - Checkpoint: a first run on a clean user account (step 5) needs no explanation beyond the tester guide.
+5. **Release script and a clean-Mac test.**
+   - `scripts/release.sh`:
+     - Refuses to run with a dirty tree.
+     - Reads the version from `tauri.conf.json` and checks that `app/package.json` and `app/src-tauri/Cargo.toml` match it.
+     - Runs `npm run tauri build` with the `dmg` target.
+     - Checks every binary in the bundle with `codesign --verify --deep --strict` and checks that all of them have the same Team ID.
+     - Prints the dmg's path, size and SHA-256.
+     - Tags the commit `v<version>` locally. Pushing the tag is a separate, manual step.
+   - Clean-Mac test, on a new macOS user account on your Mac (empty Application Support, no shell PATH):
+     - Get the dmg through Teams or a browser download, so it carries the quarantine flag the way the testers' copies will.
+     - Install it and approve it with Open Anyway. Download the models and grant both permissions. Record a test call and connect Claude Desktop.
+     - Write down every prompt and its exact wording for the tester guide.
+   - Checkpoint:
+     - On that account, a meeting goes from recording to notes.
+     - `minutely-mcp` runs from Claude Desktop with no Gatekeeper prompt of its own.
+     - Installing the next version over it keeps the permissions.
+6. **Tester guide and IT.**
+   - `docs/beta-guide.md`, written for the testers:
+     - What it does and what leaves the laptop (transcripts go to Claude through their own Claude Code; audio never leaves).
+     - Install, Open Anyway, permissions, models and Claude Code.
+     - Telling people on the call that you're recording.
+     - How to send feedback and logs.
+     - How to update.
+   - The IT heads-up that scope.md asks for. An unsigned app that captures audio can trip endpoint security. Send IT a short note on what the app does, its bundle ID (`app.minutely.desktop`) and the Team ID it's signed with, before the testers install it.
+   - Checkpoint: IT has replied or knows about it, and the guide covers every prompt from step 5.
+7. **Hand it over (the done check).**
+   - Release `0.2.0` and send it to both testers with the guide.
+   - They keep their own notes on what gets in the way. You add those to the friction log, described in general terms without quoting their meetings.
+   - Done when both have notes from a real Teams call without asking you for help, or every point where they got stuck is fixed.
+
+## Risks to watch
+
+- **Gatekeeper and EDR.**
+  - The beta isn't notarized, so the testers' Macs may refuse it outright, if company policy turns off Open Anyway or EDR quarantines it.
+  - Step 6 tells IT first. If it's still blocked, that's the case for a Developer ID account.
+- **Sidecars under quarantine.** Once a tester approves the app, its nested binaries should run, `minutely-mcp` included, when Claude Desktop starts it. Step 5 checks this with a quarantined copy, not a local build.
+- **The certificate's owner and expiry.**
+  - The Apple Development certificate belongs to your Apple ID and expires after a year. Releases signed with a new one count as a new app, so testers grant the permissions again.
+  - The Team ID is already in the app's code signature; nothing personal goes in the repo.
+- **whisper.cpp build drift.** Pin the tag and record it in the release notes. Compare speed and output on an eval transcript against the Homebrew build before switching.
+- **Download size.** 1.6 GB over company Wi-Fi or a VPN can be slow or blocked. The download must report a failure clearly and allow starting again. If Hugging Face is blocked on the company network, host the models somewhere internal.
+- **The testers' Claude Code.** Notes need Claude Code installed and signed in with their own seat. Setup checks this already. Copy for Claude covers anyone without it.
+- **Apple silicon only.** The sidecars are built for `aarch64-apple-darwin`. An Intel Mac needs a universal build.
+
+## Out of scope for this milestone
+
+- Developer ID signing, notarization and stapling.
+- CI builds (GitHub Actions) and auto-update. The repo is private, so the updater would need hosting.
+- Windows.
+- Resuming partial model downloads.
+
+## Later
+
+- With a paid Apple Developer account: sign with Developer ID, notarize with `notarytool` and staple the dmg. These go in `release.sh`.
+- CI on tags and auto-update through Tauri's updater, once there are more testers than you can message.
+
+## Open questions
+
+- [ ] Are both testers on Apple silicon Macs? (If not, step 1 needs a universal build.)
+- [ ] Does company policy allow Open Anyway, and does EDR flag the app? Step 6 asks IT.
+- [ ] Is huggingface.co reachable on the company network and VPN?
+
+## Progress
+
+- Planned 2026-12-15. Step 11 of milestone 3 (a week of daily use) runs alongside, on real meetings.
