@@ -7,7 +7,8 @@ What a good set of notes must get right for each synthetic transcript in `transc
 - [ ] Has a `# ` title, then Summary, Decisions, Action items, and Open questions (left out only when there are none).
 - [ ] Every decision and action item ends with a timestamp that really is in the transcript, at the line it came from.
 - [ ] No decisions, tasks, owners, names, dates or numbers that aren't in the transcript or the bullets.
-- [ ] Owners are "Me", a name said in the call, or "Unassigned". Never a guessed name.
+- [ ] The note taker is called by their name (MINUTELY_USER_NAME, else the Mac account's first name), never "Me".
+- [ ] Owners are the note taker's name, "Others", a name said in the call, or "Unassigned". Never a guessed name.
 - [ ] Markdown only: no preamble, no code fences.
 - [ ] Readable in about 20 seconds.
 

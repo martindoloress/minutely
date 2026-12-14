@@ -3,24 +3,38 @@ import Foundation
 /// Milestone 2: turn a session's transcript into meeting notes with the
 /// user's installed Claude Code (`claude -p`), and save them.
 enum Notes {
+    /// The note taker's name, used in place of "Me": MINUTELY_USER_NAME, else the
+    /// first name of the macOS account's full name.
+    static var userName: String {
+        if let n = ProcessInfo.processInfo.environment["MINUTELY_USER_NAME"]?.trimmingCharacters(in: .whitespaces), !n.isEmpty {
+            return n
+        }
+        return NSFullUserName().split(separator: " ").first.map(String.init) ?? "Me"
+    }
+
     /// Rules that hold for every template. Sent as the system prompt to
     /// `claude -p`, and printed at the top of `notes prompt` for pasting.
-    static let rules = """
-    You turn meeting transcripts into meeting notes.
+    static var rules: String {
+        let me = userName
+        return """
+        You turn meeting transcripts into meeting notes.
 
-    About the transcript:
-    - It comes from speech recognition of a call recorded on my laptop, as lines of `[HH:MM:SS] Speaker: text`.
-    - "Me" is me, the person taking the notes. "Others" is everyone else on the call mixed together, so it can be several different people.
-    - Speech recognition makes mistakes. Read past obvious mis-hearings, but don't build facts on them.
-    - Calls taken without headphones can echo, so the same sentence may appear under both Me and Others a moment apart. Treat that as one thing said once.
-    - Short phrases repeated in long silences ("Thank you.", "Bye.") are recognition noise; ignore them.
+        About the transcript:
+        - It comes from speech recognition of a call recorded on my laptop, as lines of `[HH:MM:SS] Speaker: text`.
+        - "Me" is me, \(me), the person taking the notes. "Others" is everyone else on the call mixed together, so it can be several different people.
+        - Speech recognition makes mistakes. Read past obvious mis-hearings, but don't build facts on them.
+        - Calls taken without headphones can echo, so the same sentence may appear under both Me and Others a moment apart. Treat that as one thing said once.
+        - Short phrases repeated in long silences ("Thank you.", "Bye.") are recognition noise; ignore them.
 
-    Rules for the notes:
-    - Never invent anything: no decisions, tasks, owners, names, dates or numbers that aren't in the transcript or my own notes.
-    - Use a person's name only if it is said in the transcript. Otherwise say "Me", "Others" or "Unassigned".
-    - If the call has no clear outcome, say so rather than making one up.
-    - Reply with the Markdown notes only: no preamble, no closing remarks, no code fences around them.
-    """
+        Rules for the notes:
+        - The notes are shared with the other people on the call. Refer to me as \(me), never as "Me", "I" or "the user".
+        - Never invent anything: no decisions, tasks, owners, names, dates or numbers that aren't in the transcript or my own notes.
+        - Use another person's name only if it is said in the transcript and it's clear the line is theirs. Otherwise say "Others" or "Unassigned".
+        - Timestamps must be copied from the start of a transcript line. Never estimate one.
+        - If the call has no clear outcome, say so rather than making one up.
+        - Reply with the Markdown notes only: no preamble, no closing remarks, no code fences around them.
+        """
+    }
 
     static var timeout: TimeInterval {
         ProcessInfo.processInfo.environment["MINUTELY_CLAUDE_TIMEOUT"].flatMap(TimeInterval.init) ?? 300

@@ -145,3 +145,13 @@ Steps 1 to 6 are done on synthetic data. Step 7 waits for real recordings.
   - Opus costs about twice as much (about $0.03 vs $0.015 per call, as usage) and is slower (5 to 10s vs 4 to 6s).
   - **Default stays sonnet.** Revisit on real meetings.
 - **Template change:** both models first listed handover instructions as decisions. Defining what a decision is fixed it.
+- **First real transcript** (a 40-minute Teams call, converted to Me/Others; kept out of the repo):
+  - The notes took 8s and $0.08 of usage, and were close to pasteable.
+  - Fixes made:
+    - The note taker is named in the notes instead of "Me". The name comes from `MINUTELY_USER_NAME`, else the Mac account's first name.
+    - One person's opinion no longer counts as a decision.
+    - Timestamps must be copied from a transcript line, never estimated.
+  - Still open:
+    - Owners on the Others side are a guess at best.
+    - A timestamp can point at a nearby line rather than the exact one.
+    - Small logistics, such as who's away when, can be missed.

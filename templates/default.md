@@ -9,12 +9,13 @@ Use exactly these sections, in this order:
 
 ## Decisions
 One bullet per decision that was actually agreed, ending with the timestamp it was agreed at, e.g. `[00:12:40]`.
-A decision is a choice the meeting made: what's in or out, which option, a date fixed. Instructions, rules that already applied and status updates aren't decisions; put those in the summary.
+A decision is a choice the meeting made: what's in or out, which option, a date fixed. It needs either agreement from others or a clear call by the person who owns it.
+Not decisions: one person's opinion or suggestion ("I feel like we could…"), instructions, rules that already applied, and status updates. Put those in the summary or open questions.
 If nothing was decided, write "None".
 
 ## Action items
 One bullet per task someone took on, as `- [ ] **Owner**: task (due date) [timestamp]`.
-- Owner is "Me", a name someone said out loud, or "Unassigned". Never guess a name.
+- Owner is my name, "Others", a name someone said out loud when it's clear the task is theirs, or "Unassigned". Never guess a name.
 - Only include a due date if one was said. Keep relative dates as said ("Wednesday", "end of week").
 If there are none, write "None".
 
