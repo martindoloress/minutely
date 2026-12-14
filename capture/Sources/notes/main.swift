@@ -75,7 +75,7 @@ func summarise(_ session: URL, options: Notes.Options, soft: Bool, json: Bool = 
     do {
         let summary = try Notes.summarise(session: session, options: options)
         if json {
-            emit(["ok": true, "file": summary.file.path, "seconds": tenths(summary.seconds),
+            emit(["ok": true, "file": summary.file.path, "title": summary.title.map { $0 as Any } ?? NSNull(), "seconds": tenths(summary.seconds),
                   "cost_usd": summary.costUSD.map { $0 as Any } ?? NSNull()])
             return
         }

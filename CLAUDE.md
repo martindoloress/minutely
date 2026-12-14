@@ -5,7 +5,7 @@ A bot-free meeting notes app. It records your own mic and the other side of the 
 ## Where things stand
 
 - Milestone 1 (capture CLI) and milestone 2 (notes via `claude -p`) are built. Both still need real-call testing: see the Progress sections in their docs.
-- Milestone 3 (Tauri tray app) is under way: steps 0–2 are built (the app records, transcribes and writes notes through the `notes` sidecar), see [docs/milestone-3.md](docs/milestone-3.md).
+- Milestone 3 (Tauri tray app) is under way: steps 0–3 are built (the app records, queues sessions for transcription and notes through the `notes` sidecar, and notifies when they're ready), see [docs/milestone-3.md](docs/milestone-3.md).
 - Only read the doc for the milestone you're working on. [docs/scope.md](docs/scope.md) is the full MVP scope; open it only when a scope question comes up.
 
 ## Layout

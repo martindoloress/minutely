@@ -192,13 +192,37 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - It refuses to start while another recorder is running, and removes the session folder it made if it fails before recording.
   - `transcribe --json` and `summarise --json` end with one result line instead of the usual output:
     - `{"ok": true, "transcript": …, "seconds": …, "empty": …}`.
-    - `{"ok": true, "file": …, "seconds": …, "cost_usd": …}`.
+    - `{"ok": true, "file": …, "title": …, "seconds": …, "cost_usd": …}` (`title` added in step 3).
     - `{"ok": false, "error": …}`, plus `fallback_helps` from summarise, with exit 1.
   - The app runs the sidecar with plain `std::process` rather than the shell plugin, which kills children with SIGKILL on exit (`app/src-tauri/src/recorder.rs`).
     - Start runs `notes record --events`. Stop writes `stop` and closes stdin.
-    - After `stopped`, the app runs transcribe and then summarise, and opens the meeting file. A failure shows a dialog. Step 3 replaces this with the queue and notifications.
+    - After `stopped`, the session goes to the job queue (step 3).
     - Quit while recording stops the recorder and waits up to 15 seconds for it. That session is kept but not transcribed.
   - `npm run sidecar` (`app/scripts/build-sidecar.sh`) builds the CLI in release and copies it to `src-tauri/binaries/notes-<triple>`. The `tauri dev` and `tauri build` commands run it first. `binaries/` is gitignored.
   - Templates are bundled into `Minutely.app/Contents/Resources/templates`, and the CLI now looks there too.
   - `claude` is a native binary in `~/.local/bin` and `whisper-cli` is in `/opt/homebrew/bin`. Both are in the CLI's fallback locations, so the GUI app's short PATH doesn't matter.
   - Build the app with `cd app && npm run tauri build`. It ends up at `app/src-tauri/target/release/bundle/macos/Minutely.app`.
+- **Step 3 (job queue, icon states and notifications):** done.
+  - Checkpoint passed in the bundled app:
+    - Two short recordings back to back were queued at the same time ("2 pending") and processed in the order they were recorded.
+    - A recording can start while an earlier one is still being transcribed or summarised.
+  - The failure path was checked by launching with a stand-in for `claude` that waits and then fails: `open --env MINUTELY_CLAUDE=<script> Minutely.app`.
+  - `app/src-tauri/src/jobs.rs`: one worker thread takes sessions from a channel and runs `transcribe --json` and then `summarise --json` on each.
+  - Icon states, in priority order:
+    - Recording: red dot.
+    - A failure not looked at yet: amber triangle (`tray-warning.png`).
+    - Notes being written: the page with three dots (`tray-processing.png`, a template icon).
+    - Otherwise idle.
+    - The tooltip shows how many meetings are queued.
+  - Notifications (`app/src-tauri/src/notify.rs`) use UNUserNotificationCenter through `objc2-user-notifications`, rather than the notification plugin, which can't handle clicks on macOS.
+    - Each notification's identifier says what a click does.
+    - They're silent, because they often arrive during the next meeting.
+    - "Notes ready: <title>": a click opens the meeting file. Step 6 points it at the viewer instead.
+    - "Notes failed, transcript saved" or "Transcription failed": a click shows the full error. When the transcript is there, it also offers **Copy for Claude** (`notes prompt` piped to `pbcopy`).
+    - A failure also adds "⚠️ Notes failed…" at the top of the tray menu. The warning stays until every failure has been looked at.
+    - They need a bundle identifier, so in `tauri dev` the app falls back to opening the file or showing a dialog.
+    - **Gotcha:** macOS asks for notification permission with a banner. Missing or closing it counts as "no". Turn notifications on in System Settings → Notifications → Minutely, and choose Persistent if you don't want to miss them. Missed ones stay in Notification Center.
+  - "Recent notes" submenu (`app/src-tauri/src/recent.rs`):
+    - The 5 newest meeting files in the notes folder, plus "Show all in Finder", so a missed notification doesn't lose the meeting.
+    - It takes the place of "Open notes" until step 6's notes window exists.
+  - Quit while notes are still being written asks first. Queued sessions keep their recordings but get no notes.

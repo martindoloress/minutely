@@ -104,6 +104,7 @@ enum Notes {
 
     struct Summary {
         var file: URL          // the meeting file in the notes folder
+        var title: String?     // the notes' `# ` heading
         var seconds: Double    // how long Claude Code took
         var costUSD: Double?   // usage equivalent, as Claude Code reports it
     }
@@ -170,7 +171,7 @@ enum Notes {
         var summary = String(format: "Done in %.0fs", seconds)
         if let cost { summary += String(format: " (usage equivalent to $%.3f)", cost) }
         status(summary)
-        return Summary(file: file, seconds: seconds, costUSD: cost)
+        return Summary(file: file, title: title(of: notes), seconds: seconds, costUSD: cost)
     }
 
     static let fallbackHint = "The transcript is safe. To write the notes by hand instead: notes prompt <session> | pbcopy, then paste into claude.ai."
@@ -181,6 +182,13 @@ enum Notes {
         if let p = ProcessInfo.processInfo.environment["MINUTELY_NOTES_DIR"] { return URL(fileURLWithPath: p, isDirectory: true) }
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/Meeting Notes", isDirectory: true)
+    }
+
+    /// The first `# ` heading of the notes.
+    static func title(of notes: String) -> String? {
+        notes.split(separator: "\n").first { $0.hasPrefix("# ") }
+            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
+            .flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// `<notes dir>/2026-12-15 1000 Standup.md`: YAML header, the notes, then the transcript.
@@ -195,9 +203,7 @@ enum Notes {
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd HHmm"
         let stamp = fmt.string(from: start)
-        let title = notes.split(separator: "\n").first { $0.hasPrefix("# ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-        let safeTitle = title.map(safeFileName).flatMap { $0.isEmpty ? nil : $0 } ?? "Meeting"
+        let safeTitle = title(of: notes).map(safeFileName).flatMap { $0.isEmpty ? nil : $0 } ?? "Meeting"
 
         let dir = notesDir
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
