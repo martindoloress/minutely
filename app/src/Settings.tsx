@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 
@@ -32,7 +33,16 @@ type Check = {
   detail: string;
   hint?: string | null;
   action?: string | null;
+  /** For the download-models action: bytes to download. */
+  download_bytes?: number | null;
 };
+
+/** models.rs's Status: the model download, shared by every window. */
+type Download =
+  | { state: "idle" }
+  | { state: "running"; name: string; bytes: number; total: number }
+  | { state: "failed"; message: string }
+  | { state: "done" };
 
 const MODEL_NAMES: Record<string, string> = {
   sonnet: "Sonnet (recommended)",
@@ -152,6 +162,70 @@ function HotkeyField({ value, onChange }: { value: string; onChange: (hotkey: st
 
 const MARKS: Record<Check["state"], string> = { ok: "✓", problem: "✗", ask: "?", unknown: "–" };
 
+function size(bytes: number) {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6)).toLocaleString()} MB`;
+}
+
+/** Downloads the models the checks found missing, with progress and Cancel. */
+function ModelDownload({ checks, onDone }: { checks: Check[]; onDone: () => void }) {
+  const [download, setDownload] = useState<Download>({ state: "idle" });
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    invoke<Download>("model_download_status").then(setDownload, () => {});
+    const unlisten = listen<Download>("model-download", ({ payload }) => {
+      setDownload(payload);
+      if (payload.state === "done") onDone();
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [onDone]);
+
+  async function call(command: string) {
+    try {
+      await invoke(command);
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  const missing = checks.filter((c) => c.action === "download-models");
+  if (download.state !== "running" && missing.length === 0) return null;
+  if (download.state === "running") {
+    return (
+      <div className="download">
+        <div>
+          {download.total
+            ? `Downloading the ${download.name.toLowerCase()}: ${Math.round(download.bytes / 1e6).toLocaleString()} of ${Math.round(download.total / 1e6).toLocaleString()} MB`
+            : "Starting the download…"}
+        </div>
+        <div className="row">
+          <progress value={download.bytes} max={download.total || 1} />
+          <button onClick={() => call("cancel_model_download")}>Cancel</button>
+        </div>
+        <p className="hint">You can close this window; the download carries on while Minutely is open.</p>
+      </div>
+    );
+  }
+  const bytes = missing.reduce((n, c) => n + (c.download_bytes ?? 0), 0);
+  return (
+    <div className="download">
+      {download.state === "failed" && <p className="error selectable">{download.message}</p>}
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button className="primary" onClick={() => call("download_models")}>
+          {download.state === "failed" ? "Try again" : missing.length > 1 ? "Download the models" : "Download"}
+        </button>
+        <span className="hint">
+          {size(bytes)} from Hugging Face{bytes > 100e6 ? ", a few minutes on a fast connection" : ""}.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** The checks, run on show and whenever the window comes forward (e.g. back from System Settings). */
 function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
   const [checks, setChecks] = useState<Check[] | null>(null);
@@ -189,6 +263,8 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
     };
   }, [run]);
 
+  const rerun = useCallback(() => run(), [run]);
+
   async function act(action: string) {
     if (action === "allow-microphone") {
       run(true);
@@ -211,8 +287,10 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
             <div>
               <strong>{c.name}</strong> <span className="detail">{c.detail}</span>
             </div>
-            {c.state !== "ok" && c.hint && <div className="hint selectable">{c.hint}</div>}
-            {c.state !== "ok" && c.action && (
+            {c.state !== "ok" && c.hint && c.action !== "download-models" && (
+              <div className="hint selectable">{c.hint}</div>
+            )}
+            {c.state !== "ok" && c.action && c.action !== "download-models" && (
               <button className="small" onClick={() => act(c.action!)}>
                 {c.action === "allow-microphone" ? "Allow…" : "Open System Settings"}
               </button>
@@ -220,6 +298,7 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
           </div>
         </div>
       ))}
+      {checks && <ModelDownload checks={checks} onDone={rerun} />}
       {error && <p className="error">{error}</p>}
       <div className="row">
         <button onClick={() => run()} disabled={running}>

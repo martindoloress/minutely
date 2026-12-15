@@ -30,16 +30,9 @@ enum Paths {
         .appendingPathComponent("Minutely", isDirectory: true)
     static let sessions = root.appendingPathComponent("sessions", isDirectory: true)
     static let recorderFile = root.appendingPathComponent("recorder.json")
-    static var model: URL {
-        if let p = ProcessInfo.processInfo.environment["MINUTELY_MODEL"] { return URL(fileURLWithPath: p) }
-        return root.appendingPathComponent("models/ggml-large-v3-turbo.bin")
-    }
-    /// Silero voice activity detection model. Without it Whisper invents stock
-    /// phrases ("I'm going to go ahead and get started.") over silent stretches.
-    static var vadModel: URL {
-        if let p = ProcessInfo.processInfo.environment["MINUTELY_VAD_MODEL"] { return URL(fileURLWithPath: p) }
-        return root.appendingPathComponent("models/ggml-silero-v5.1.2.bin")
-    }
+    /// The models, pinned in Models.swift (the env vars override them).
+    static var model: URL { Models.whisper.file }
+    static var vadModel: URL { Models.vad.file }
 
     static func newSession() throws -> URL {
         let f = DateFormatter()

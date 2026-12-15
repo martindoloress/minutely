@@ -46,14 +46,14 @@ enum Transcriber {
             return try? dec.decode(SessionMeta.self, from: d)
         }()
         guard FileManager.default.fileExists(atPath: Paths.model.path) else {
-            throw NSError(domain: "notes", code: 4, userInfo: [NSLocalizedDescriptionKey: "model not found at \(Paths.model.path)"])
+            throw NSError(domain: "notes", code: 4, userInfo: [NSLocalizedDescriptionKey: "model not found at \(Paths.model.path) (notes models --download, or Download in Minutely's Settings)"])
         }
 
         let vad = FileManager.default.fileExists(atPath: Paths.vadModel.path)
         if !vad {
             eprint("""
                 No VAD model at \(Paths.vadModel.path), so silent stretches may get made-up lines.
-                Get it: curl -L -o "\(Paths.vadModel.path)" https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
+                Get it: notes models --download (or Download in Minutely's Settings)
 
                 """)
         }

@@ -1,5 +1,6 @@
 mod jobs;
 mod meetings;
+mod models;
 mod notify;
 mod recorder;
 mod retention;
@@ -252,6 +253,9 @@ pub fn run() {
             settings::set_launch_at_login,
             settings::run_checks,
             settings::open_system_settings,
+            models::download_models,
+            models::cancel_model_download,
+            models::model_download_status,
             retention::audio_to_delete,
         ])
         .setup(|app| {
@@ -260,6 +264,7 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             eprintln!("minutely {} starting", app.package_info().version);
             settings::init(app.handle());
+            models::init(app.handle());
             build_tray(app.handle())?;
             meetings::init(app.handle());
             notify::init(app.handle());

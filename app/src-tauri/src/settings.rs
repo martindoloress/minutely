@@ -191,6 +191,8 @@ pub struct CheckResult {
     detail: String,
     hint: Option<String>,
     action: Option<String>,
+    /// For `download-models`: the size of the download.
+    download_bytes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -204,7 +206,7 @@ pub async fn run_checks(app: AppHandle, ask_microphone: bool) -> Result<Vec<Chec
     tauri::async_runtime::spawn_blocking(move || checks(&app, ask_microphone)).await.map_err(|e| e.to_string())?
 }
 
-fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, String> {
+pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, String> {
     let mut command = Command::new(sidecar()?);
     command.args(["check", "--json"]);
     if ask_microphone {

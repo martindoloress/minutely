@@ -138,3 +138,13 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - The bundled `whisper-cli` is 7.8 MB, links only system frameworks, uses Metal, and is signed with the same Team ID as the other three binaries.
   - On a 3-minute recording it gave the same segments as the Homebrew build in the same time (about 2.5 s). Its first run took 6.5 s, which looks like a one-time Metal shader compile.
   - With Homebrew's `whisper-cli` moved away and an empty PATH, the built app's `notes` reports "Bundled with Minutely" and transcribes a copied session to the same transcript as before.
+- Step 2 built 2026-12-15. The app checkpoint (Setup and Settings) is still to do:
+  - `notes models [--download] [--events]`. The two models are pinned in `Models.swift`: a URL at a fixed Hugging Face commit (not `main`), the size and the SHA-256. The hashes match Hugging Face's own (`X-Linked-Etag`) and the copies already on this Mac.
+  - The download streams to `<name>.part` and hashes as it goes, so there's no second pass over 1.6 GB. It's renamed into place only if the size and hash match. Before starting it checks there's room for the models plus 500 MB.
+  - With `--events`, closing stdin cancels. That's the app's Cancel, and it also fires if the app quits. Ctrl-C and SIGTERM cancel too. Each deletes the `.part` file.
+  - `notes check` marks a model that's missing or the wrong size with a `download-models` action and its size. The app shows one Download button for whatever is missing, a progress bar with Cancel, and runs the checks again when the download is done. A model set by `MINUTELY_MODEL` or `MINUTELY_VAD_MODEL` is never downloaded over.
+  - Tested from the command line:
+    - The voice detection model downloads, and the result matches the pinned hash. The bundled, signed `notes` with an empty environment does the same.
+    - Cancelling the Whisper model at 47 MB, by closing stdin or with Ctrl-C, leaves only the real models.
+    - A wrong pinned hash deletes the file and reports it.
+    - Hugging Face gave about 8 MB/s here, so the Whisper model takes 3 to 4 minutes.
