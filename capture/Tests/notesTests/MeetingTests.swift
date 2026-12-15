@@ -73,6 +73,18 @@ import Testing
         #expect(Notes.titled("## Topic\n# One\n# Two", "T") == "## Topic\n# T\n# Two")
     }
 
+    @Test func aRenameInTheAppBeatsTheEventTitle() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("heading-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let meeting = Notes.Meeting(title: "Billing sync", organizer: nil, invited: [])
+        #expect(Notes.heading(session: dir, meeting: meeting) == "Billing sync")
+        #expect(Notes.heading(session: dir, meeting: nil) == nil)
+        try "  My   own name\n".write(to: dir.appendingPathComponent("title.txt"), atomically: true, encoding: .utf8)
+        #expect(Notes.heading(session: dir, meeting: meeting) == "My own name")
+        #expect(Notes.heading(session: dir, meeting: nil) == "My own name")
+    }
+
     @Test func promptPutsTheMeetingBeforeTheTranscript() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("meeting-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

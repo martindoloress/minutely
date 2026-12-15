@@ -54,7 +54,7 @@ impl Fixture {
 #[test]
 fn lists_by_date_range_newest_first() {
     let f = Fixture::standard();
-    let all = list_meetings(&f.store, None, None, None).unwrap();
+    let all = list_meetings(&f.store, None, None, None, None).unwrap();
     assert!(all.starts_with("3 meetings, newest first:"), "{all}");
     let at = |s: &str| all.find(s).unwrap_or_else(|| panic!("{s} not in {all}"));
     assert!(at("2026-12-15 09:14") < at("2026-12-10 14:00") && at("2026-12-10 14:00") < at("2026-12-01 09:30"));
@@ -62,16 +62,16 @@ fn lists_by_date_range_newest_first() {
     assert!(all.contains("Zeppelin launch · 1 h 7 min"));
     assert!(all.contains("Untitled meeting · under a minute · no notes, transcript only"));
 
-    let some = list_meetings(&f.store, Some("2026-12-02"), Some("2026-12-10"), None).unwrap();
+    let some = list_meetings(&f.store, Some("2026-12-02"), Some("2026-12-10"), None, None).unwrap();
     assert!(some.starts_with("1 meeting from 2026-12-02 to 2026-12-10"), "{some}");
     assert!(some.contains("Zeppelin"));
 
-    let day = list_meetings(&f.store, Some("2026-12-15"), Some("2026-12-15"), None).unwrap();
+    let day = list_meetings(&f.store, Some("2026-12-15"), Some("2026-12-15"), None, None).unwrap();
     assert!(day.starts_with("1 meeting on 2026-12-15"), "{day}");
 
-    assert_eq!(list_meetings(&f.store, Some("2027-01-01"), None, None).unwrap(), "No meetings since 2027-01-01.");
+    assert_eq!(list_meetings(&f.store, Some("2027-01-01"), None, None, None).unwrap(), "No meetings since 2027-01-01.");
 
-    let one = list_meetings(&f.store, None, None, Some(1)).unwrap();
+    let one = list_meetings(&f.store, None, None, None, Some(1)).unwrap();
     assert!(one.contains("Showing the newest 1"), "{one}");
     assert!(!one.contains("Pricing"));
 }
@@ -79,9 +79,9 @@ fn lists_by_date_range_newest_first() {
 #[test]
 fn refuses_bad_dates() {
     let f = Fixture::standard();
-    assert!(list_meetings(&f.store, Some("last week"), None, None).is_err());
-    assert!(list_meetings(&f.store, Some("2026-1-5"), None, None).is_err());
-    assert!(list_meetings(&f.store, Some("2026-12-10"), Some("2026-12-01"), None).is_err());
+    assert!(list_meetings(&f.store, Some("last week"), None, None, None).is_err());
+    assert!(list_meetings(&f.store, Some("2026-1-5"), None, None, None).is_err());
+    assert!(list_meetings(&f.store, Some("2026-12-10"), Some("2026-12-01"), None, None).is_err());
 }
 
 #[test]
@@ -177,4 +177,52 @@ fn refuses_unknown_and_unsafe_ids() {
         let e = get_meeting(&f.store, id, true, None).unwrap_err();
         assert!(e.starts_with("No meeting with the id"), "{id}: {e}");
     }
+}
+
+/// A made-up calendar event for a session: the organizer, then the others invited.
+fn event(f: &Fixture, id: &str, title: &str, organizer: &str, others: &[&str]) {
+    let person = |n: &str| format!(r#"{{"name": "{n}", "address": "{}@example.com"}}"#, n.to_lowercase().replace(' ', "."));
+    let attendees: Vec<String> = std::iter::once(organizer).chain(others.iter().copied()).map(person).collect();
+    let doc = format!(
+        r#"{{"version": 1, "picked_by": "calendar", "ambiguous": false, "choices": [],
+            "event": {{"title": "{title}", "start": "", "end": "", "organizer": {}, "attendees": [{}], "teams": true}}}}"#,
+        person(organizer),
+        attendees.join(", ")
+    );
+    fs::write(f.store.sessions.join(id).join("event.json"), doc).unwrap();
+}
+
+#[test]
+fn lists_meetings_with_someone() {
+    let f = Fixture::standard();
+    event(&f, "2026-12-01_093000", "Pricing review", "Zoë Fischer", &["Sam Ito", "Ana Duarte", "Lee Park", "Kim Roe"]);
+    event(&f, "2026-12-15_091408", "1:1 Sam / Me", "Sam Ito", &[]);
+
+    let all = list_meetings(&f.store, None, None, None, None).unwrap();
+    assert!(all.contains("Pricing review · with Zoë Fischer, Sam Ito, Ana Duarte +2 · 31 min"), "{all}");
+    // No notes yet: the event titles it.
+    assert!(all.contains("2026-12-15 09:14 · 1:1 Sam / Me · with Sam Ito ·"), "{all}");
+
+    let sam = list_meetings(&f.store, None, None, Some("sam"), None).unwrap();
+    assert!(sam.starts_with("2 meetings with \"sam\", newest first:"), "{sam}");
+    let zoe = list_meetings(&f.store, None, None, Some(" ZOE  fischer "), None).unwrap();
+    assert!(zoe.starts_with("1 meeting with \"ZOE  fischer\"") && zoe.contains("Pricing review"), "{zoe}");
+    let none = list_meetings(&f.store, Some("2026-12-10"), None, Some("Zoë"), None).unwrap();
+    assert!(none.starts_with("No meetings with \"Zoë\" since 2026-12-10. Only calendar meetings"), "{none}");
+    // Blank is no filter.
+    assert!(list_meetings(&f.store, None, None, Some(" "), None).unwrap().starts_with("3 meetings, newest first"));
+}
+
+#[test]
+fn a_meeting_says_who_was_invited() {
+    let f = Fixture::standard();
+    event(&f, "2026-12-01_093000", "Q1 pricing", "Zoë Fischer", &["Sam Ito"]);
+    let out = get_meeting(&f.store, "2026-12-01_093000", false, None).unwrap();
+    assert!(out.contains("- From the Teams meeting \"Q1 pricing\"\n- Organizer: Zoë Fischer\n- Also invited: Sam Ito\n"), "{out}");
+    assert!(!out.contains('@'), "never addresses: {out}");
+    let plain = get_meeting(&f.store, "2026-12-10_140000", false, None).unwrap();
+    assert!(!plain.contains("Organizer"), "{plain}");
+
+    let found = search_meetings(&f.store, &f.index(), "sam", None).unwrap();
+    assert!(found.contains("In the people invited: Zoë Fischer, **Sam** Ito"), "{found}");
 }

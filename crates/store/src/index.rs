@@ -4,6 +4,10 @@
 //! with them: it compares each session's files (path, modified time, size)
 //! with what was indexed, re-indexes what changed and drops what's gone. A new
 //! or deleted database is just "everything changed", so rebuilding is the same code.
+//!
+//! The calendar event (`event.json`) adds its people, so a colleague's name
+//! finds the meetings they were invited to, and its title when the notes have
+//! another one.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -15,7 +19,7 @@ use serde::Serialize;
 use crate::Store;
 
 /// Bump when the tables change: an older database is then rebuilt.
-const SCHEMA: i32 = 1;
+const SCHEMA: i32 = 2;
 
 /// Marks around matches in a snippet. Control characters, so they can't be in the text.
 pub const MARK_START: char = '\u{2}';
@@ -43,6 +47,8 @@ pub struct Hit {
 #[serde(rename_all = "camelCase")]
 pub enum Field {
     Title,
+    /// The calendar event's organizer and invitees.
+    People,
     Notes,
     Bullets,
     Transcript,
@@ -86,7 +92,7 @@ impl Index {
                  sig TEXT NOT NULL
              );
              CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
-                 title, notes, bullets, transcript,
+                 title, people, notes, bullets, transcript,
                  tokenize = 'porter unicode61 remove_diacritics 2'
              );",
         )?;
@@ -121,7 +127,14 @@ impl Index {
             // Without its `# ` title, which has its own column.
             let notes = content.as_deref().map(crate::notes_of).unwrap_or_default();
             let notes = without_title(&notes);
-            let title = store.meeting(id, file.map(|f| f.as_path())).title.unwrap_or_default();
+            let meeting = store.meeting(id, file.map(|f| f.as_path()));
+            let event = crate::event::read(&session);
+            let mut title = meeting.title.unwrap_or_default();
+            // Renamed, or the notes chose another: the event's title still finds it.
+            if let Some(e) = event.as_ref().filter(|e| e.title != title) {
+                title = format!("{title}\n{}", e.title);
+            }
+            let people = meeting.people.join(", ");
             let bullets = crate::bullets(&session).unwrap_or_default();
             let transcript = crate::transcript(&session, content.as_deref()).unwrap_or_default();
 
@@ -134,8 +147,8 @@ impl Index {
             )?;
             tx.execute("DELETE FROM search WHERE rowid = ?1", [rowid])?;
             tx.execute(
-                "INSERT INTO search (rowid, title, notes, bullets, transcript) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![rowid, title, notes, bullets, transcript],
+                "INSERT INTO search (rowid, title, people, notes, bullets, transcript) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![rowid, title, people, notes, bullets, transcript],
             )?;
             changed += 1;
         }
@@ -169,19 +182,25 @@ impl Index {
     fn search_inner(&self, query: &str) -> rusqlite::Result<Vec<Hit>> {
         let mut stmt = self.conn.prepare(
             "SELECT m.id,
-                    snippet(search, 1, ?2, ?3, '…', 14),
                     snippet(search, 2, ?2, ?3, '…', 14),
-                    snippet(search, 3, ?2, ?3, '…', 14)
+                    snippet(search, 1, ?2, ?3, '…', 14),
+                    snippet(search, 3, ?2, ?3, '…', 14),
+                    snippet(search, 4, ?2, ?3, '…', 14)
              FROM search JOIN meetings m ON m.rowid = search.rowid
              WHERE search MATCH ?1
-             ORDER BY bm25(search, 10.0, 5.0, 3.0, 1.0)
+             ORDER BY bm25(search, 10.0, 8.0, 5.0, 3.0, 1.0)
              LIMIT ?4",
         )?;
         let rows = stmt.query_map(
             params![query, MARK_START.to_string(), MARK_END.to_string(), MAX_HITS as i64],
             |r| {
                 let id: String = r.get(0)?;
-                let snippets = [(Field::Notes, r.get::<_, String>(1)?), (Field::Bullets, r.get(2)?), (Field::Transcript, r.get(3)?)];
+                let snippets = [
+                    (Field::Notes, r.get::<_, String>(1)?),
+                    (Field::People, r.get(2)?),
+                    (Field::Bullets, r.get(3)?),
+                    (Field::Transcript, r.get(4)?),
+                ];
                 let found = snippets.into_iter().find(|(_, s)| s.contains(MARK_START));
                 Ok(match found {
                     Some((field, snippet)) => Hit { id, field, snippet: Some(tidy(&snippet)) },
@@ -207,9 +226,10 @@ fn signature(session: &Path, file: Option<&Path>) -> String {
         None => "-".to_string(),
     };
     format!(
-        "{file_part}|{}|{}",
+        "{file_part}|{}|{}|{}",
         stamp(&session.join("transcript.txt")),
-        stamp(&session.join("bullets.md"))
+        stamp(&session.join("bullets.md")),
+        stamp(&crate::event::file(session))
     )
 }
 
@@ -354,6 +374,33 @@ mod tests {
         fs::remove_dir_all(f.store.sessions.join("2026-12-10_093000")).unwrap();
         assert_eq!(index.reconcile(&f.store).unwrap(), 1);
         assert!(index.search("zeppelin").unwrap().is_empty());
+    }
+
+    #[test]
+    fn finds_meetings_by_who_was_invited() {
+        let f = fixture();
+        meeting(&f.store, "2026-12-10_093000", Some("My own name"), "- budget talk", "[00:00:01] Me: hi");
+        meeting(&f.store, "2026-12-11_100000", None, "", "[00:00:01] Me: hi");
+        let mut index = Index::open(&f.db).unwrap();
+        index.reconcile(&f.store).unwrap();
+        assert!(index.search("raman").unwrap().is_empty());
+
+        // The calendar lookup (or Sync) writes event.json: re-indexed.
+        let doc = crate::event::tests::DOC.replace("Priya", "Zoë");
+        fs::write(f.store.sessions.join("2026-12-10_093000").join("event.json"), &doc).unwrap();
+        fs::write(f.store.sessions.join("2026-12-11_100000").join("event.json"), doc.replace("Jordan Lee", "Sam Ito")).unwrap();
+        assert_eq!(index.reconcile(&f.store).unwrap(), 2);
+
+        let hits = index.search("zoe").unwrap();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].field, Field::People);
+        assert!(hits[0].snippet.as_deref().unwrap().contains("\u{2}Zoë\u{3}"));
+        assert_eq!(ids(&index.search("jordan").unwrap()), ["2026-12-10_093000"]);
+        assert_eq!(ids(&index.search("budget zoe").unwrap()), ["2026-12-10_093000"]);
+
+        // Renamed: the event's title still finds it; without notes the event titles it.
+        assert_eq!(ids(&index.search("weekly sync").unwrap()).len(), 2);
+        assert_eq!(index.search("weekly").unwrap().iter().filter(|h| h.field == Field::Title).count(), 2);
     }
 
     #[test]

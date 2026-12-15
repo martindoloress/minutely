@@ -155,11 +155,11 @@ fn recording(app: &AppHandle, id: &str) -> Result<std::path::PathBuf, String> {
 }
 
 /// Change: the meeting is `choices[choice]`, or with None, not a calendar meeting.
-/// Rewrites event.json, keeping the choices, through a temporary file and a rename.
+/// Rewrites event.json, keeping the choices.
 #[tauri::command]
 pub fn choose_meeting(app: AppHandle, id: String, choice: Option<usize>) -> Result<Option<Session>, String> {
     let session = recording(&app, &id)?;
-    let file = session.join("event.json");
+    let file = store::event::file(&session);
     let mut doc: serde_json::Value = std::fs::read_to_string(&file)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -172,12 +172,7 @@ pub fn choose_meeting(app: AppHandle, id: String, choice: Option<usize>) -> Resu
     doc["event"] = event;
     doc["picked_by"] = "you".into();
     doc["ambiguous"] = false.into();
-    let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())? + "\n";
-    let tmp = session.join(".event.json.tmp");
-    std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &file)).map_err(|e| {
-        eprintln!("minutely: can't save event.json: {e}");
-        format!("can't save: {e}")
-    })?;
+    store::event::write(&session, &doc).inspect_err(|e| eprintln!("minutely: {e}"))?;
     let parsed: EventFile = serde_json::from_value(doc).map_err(|e| e.to_string())?;
     app.state::<Recorder>().set_calendar(Calendar::Ready(parsed));
     update(&app);

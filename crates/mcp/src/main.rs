@@ -23,6 +23,9 @@ struct ListArgs {
     from: Option<String>,
     /// Last day to include, as YYYY-MM-DD (local time). Leave out for no upper bound.
     to: Option<String>,
+    /// Only meetings this person was invited to or organized, from the calendar,
+    /// e.g. "Priya" or "Priya Raman". Part of a name is enough.
+    attendee: Option<String>,
     /// How many meetings to return, newest first. Default 50, at most 200.
     limit: Option<usize>,
 }
@@ -58,19 +61,20 @@ fn store() -> Store {
 
 #[tool_router]
 impl Minutely {
-    #[tool(description = "List the user's recorded meetings in a date range, newest first, with title, length and id.")]
+    #[tool(description = "List the user's recorded meetings in a date range, newest first, with title, who was invited \
+(from the calendar), length and id. With attendee, only the meetings with that person, e.g. for \"my last meeting with Priya\".")]
     async fn list_meetings(&self, Parameters(a): Parameters<ListArgs>) -> Result<String, String> {
-        minutely_mcp::list_meetings(&store(), a.from.as_deref(), a.to.as_deref(), a.limit)
+        minutely_mcp::list_meetings(&store(), a.from.as_deref(), a.to.as_deref(), a.attendee.as_deref(), a.limit)
     }
 
-    #[tool(description = "Search the user's meetings (titles, notes, their own bullets and transcripts) by keywords. \
+    #[tool(description = "Search the user's meetings (titles, who was invited, notes, their own bullets and transcripts) by keywords. \
 Returns the best matches with a snippet showing where each matched, and the id to read it with get_meeting.")]
     async fn search_meetings(&self, Parameters(a): Parameters<SearchArgs>) -> Result<String, String> {
         minutely_mcp::search_meetings(&store(), &store::index_path(), &a.query, a.limit)
     }
 
-    #[tool(description = "Read one meeting: its notes (summary, decisions, action items), the user's own bullets, \
-and, if asked for, the transcript.")]
+    #[tool(description = "Read one meeting: who was invited (from the calendar), its notes (summary, decisions, \
+action items), the user's own bullets, and, if asked for, the transcript.")]
     async fn get_meeting(&self, Parameters(a): Parameters<GetArgs>) -> Result<String, String> {
         minutely_mcp::get_meeting(&store(), &a.id, a.include_transcript, a.transcript_part)
     }

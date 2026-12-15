@@ -19,8 +19,23 @@ pub const PART_CHARS: usize = 48_000;
 pub const MAX_LIST: usize = 200;
 pub const MAX_SEARCH: usize = 50;
 
-/// `list_meetings`: meetings started between two dates (inclusive), newest first.
-pub fn list_meetings(store: &Store, from: Option<&str>, to: Option<&str>, limit: Option<usize>) -> Result<String, String> {
+/// Names shown on a meeting's line before "+N".
+const LINE_PEOPLE: usize = 3;
+/// Names `get_meeting` lists before "and N more".
+const MAX_INVITED: usize = 40;
+
+/// `list_meetings`: meetings started between two dates (inclusive), newest
+/// first; with `attendee`, only the calendar meetings someone of that name was
+/// invited to (or organized). Part of a name is enough; case and accents don't matter.
+pub fn list_meetings(
+    store: &Store,
+    from: Option<&str>,
+    to: Option<&str>,
+    attendee: Option<&str>,
+    limit: Option<usize>,
+) -> Result<String, String> {
+    let who = attendee.map(store::event::fold).map(|w| w.split_whitespace().collect::<Vec<_>>().join(" "));
+    let who = who.filter(|w| !w.is_empty());
     let from = from.map(date).transpose()?;
     let to = to.map(date).transpose()?;
     if let (Some(f), Some(t)) = (from, to) {
@@ -36,6 +51,7 @@ pub fn list_meetings(store: &Store, from: Option<&str>, to: Option<&str>, limit:
             let day = local_day(m);
             from.is_none_or(|f| day >= f) && to.is_none_or(|t| day <= t)
         })
+        .filter(|m| who.as_ref().is_none_or(|w| m.people.iter().any(|p| store::event::fold(p).contains(w.as_str()))))
         .collect();
 
     let range = match (from, to) {
@@ -45,8 +61,17 @@ pub fn list_meetings(store: &Store, from: Option<&str>, to: Option<&str>, limit:
         (None, Some(t)) => format!(" up to {t}"),
         (None, None) => String::new(),
     };
+    let range = match attendee.filter(|_| who.is_some()) {
+        Some(a) => format!(" with \"{}\"{range}", a.trim()),
+        None => range,
+    };
     if meetings.is_empty() {
-        return Ok(format!("No meetings{range}."));
+        let hint = if who.is_some() {
+            " Only calendar meetings know who was invited; search_meetings finds a name said in the notes or transcript."
+        } else {
+            ""
+        };
+        return Ok(format!("No meetings{range}.{hint}"));
     }
     let mut out = format!("{} meeting{}{range}, newest first:\n\n", meetings.len(), plural(meetings.len()));
     for m in meetings.iter().take(limit) {
@@ -94,6 +119,7 @@ pub fn search_meetings(store: &Store, index_path: &Path, query: &str, limit: Opt
         out.push_str(&format!("{}. {}\n", n + 1, line(store, m)));
         let place = match hit.field {
             Field::Title => "the title",
+            Field::People => "the people invited",
             Field::Notes => "the notes",
             Field::Bullets => "the user's own bullets",
             Field::Transcript => "the transcript",
@@ -139,6 +165,28 @@ pub fn get_meeting(store: &Store, id: &str, include_transcript: bool, transcript
         out.push_str(&format!(", {d}"));
     }
     out.push_str(&format!("\n- Id: {}\n", m.id));
+    if let Some(e) = &c.event {
+        let mut kind = if e.teams { "Teams meeting" } else { "calendar meeting" }.to_string();
+        if e.title != title(m) {
+            kind = format!("{kind} \"{}\"", e.title);
+        }
+        out.push_str(&format!("- From the {kind}\n"));
+        if let Some(o) = &e.organizer {
+            out.push_str(&format!("- Organizer: {o}\n"));
+        }
+        if !e.invited.is_empty() || e.unnamed > 0 {
+            let mut names = e.invited.iter().take(MAX_INVITED).cloned().collect::<Vec<_>>().join(", ");
+            let more = e.invited.len().saturating_sub(MAX_INVITED);
+            if more > 0 {
+                names.push_str(&format!(" and {more} more"));
+            }
+            if e.unnamed > 0 {
+                let unnamed = format!("{} without a name", e.unnamed);
+                names = if names.is_empty() { unnamed } else { format!("{names}, plus {unnamed}") };
+            }
+            out.push_str(&format!("- Also invited: {names}\n"));
+        }
+    }
     if let Some(f) = &c.file_name {
         out.push_str(&format!("- Meeting file: {f}\n"));
     }
@@ -217,9 +265,17 @@ fn title(m: &Meeting) -> &str {
     m.title.as_deref().unwrap_or("Untitled meeting")
 }
 
-/// One meeting on one line: when, title, length, what it has, id.
+/// One meeting on one line: when, title, who, length, what it has, id.
 fn line(store: &Store, m: &Meeting) -> String {
     let mut s = format!("{} · {}", when(m), title(m));
+    if !m.people.is_empty() {
+        let names = m.people.iter().take(LINE_PEOPLE).cloned().collect::<Vec<_>>().join(", ");
+        let more = m.people.len().saturating_sub(LINE_PEOPLE);
+        s.push_str(&format!(" · with {names}"));
+        if more > 0 {
+            s.push_str(&format!(" +{more}"));
+        }
+    }
     if let Some(d) = duration(store, m) {
         s.push_str(&format!(" · {d}"));
     }

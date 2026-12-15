@@ -129,6 +129,14 @@ Teams knows who is talking, but the only ways to get that are its own transcript
      - picking one writes `event.json`, sets the title unless the meeting was renamed in the app, and updates the search index;
      - then it offers **Regenerate notes**, since names only appear once the attendees are in the prompt. That reuses the transcript: one notes call, no transcription.
    - Checkpoint: searching a colleague's name in the app, and asking Claude Desktop about "my last meeting with X", both find the right meetings. Sync with calendar on a meeting recorded before this milestone gives it the event's title, and regenerating names the other person in a 1:1.
+   - Built (2026-12-16):
+     - `crates/store/src/event.rs` reads `event.json`'s picked event, by name only (addresses are never read), and writes it atomically for both Change and Sync. A meeting with no notes yet takes the event's title, and each meeting carries its people (the organizer, then the others invited).
+     - Index schema 2: a `people` column (weight 8, between the title and the notes) and the event's title added to the title column when the notes have another; `event.json` is part of each session's signature, so a lookup, Change or Sync re-indexes it. A name match shows "Invited: …" in the results. The index is rebuilt once on upgrade.
+     - `minutely-mcp`: each line in `list_meetings` and `search_meetings` ends "with A, B, C +N"; `get_meeting` adds "From the Teams meeting", "Organizer:" and "Also invited:" (up to 40 names); `list_meetings` takes `attendee`, part of a name, ignoring case and accents, matched against the calendar's names only.
+     - Renaming in the app also writes the session's `title.txt`. The CLI uses it ahead of the event's title when writing notes (`Notes.heading`), and Sync leaves the title alone when it's there. Before this, Regenerate replaced a rename with the event's title.
+     - Sync with calendar (`app/src-tauri/src/sync.rs`) runs `notes calendar --json --from <start> --to <stop> --at <start>`, which now also returns `ranked`: the pick's candidates, then every other event in the range by closeness, never cancelled, declined or all-day ones. The events found stay in the app, so the page only sends back which one. Picking one writes `event.json` (`picked_by: "you"`), sets the title unless renamed, re-indexes, and asks "Write the notes again?" with the meeting's template.
+     - Checked: past dates work through the connector (a day two weeks back, 16 s, under a cent). On a real recording from the day before, the lookup ranked the one live Teams meeting first and left out two cancelled ones (18 s). Tests: store 23, MCP 11 (+1 over stdio), Swift 34.
+     - Still to do: the in-app checkpoint above, on real meetings.
 5. **The prompt to record when you join a Teams call.**
    - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so most prompts never wait on Claude.
    - A **Meetings** submenu in the tray menu, below Open scratchpad, shows exactly what Minutely holds for the day. The list is held in memory only and goes when the day or the app ends.
@@ -199,3 +207,4 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 - 2026-12-15: step 0 checked on this Mac (the testers' connectors still to check). Step 1 built: `notes calendar`, its tests and the optional calendar check.
 - 2026-12-15: step 2 built: the lookup as each recording starts, `event.json`, the meeting and Change in the scratchpad, and "Use my calendar". Its app checkpoint is still to do, during a real meeting.
 - 2026-12-15: step 3 built: the event in the notes prompt, the 1:1 and group-call name rules, the event title as the heading, and evals 05–08.
+- 2026-12-16: step 4 built: the event in the list, viewer, search and `minutely-mcp`, renames kept in `title.txt`, and Sync with calendar. Its in-app checkpoint is still to do.

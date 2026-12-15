@@ -185,6 +185,14 @@ import Testing
         #expect(CalendarLookup.choices(events, at: Self.t(10, 5)) == [2, 4, 1])
     }
 
+    @Test func rankedIsCandidatesThenEverythingElseByCloseness() {
+        let events = [Self.ev("Early", Self.t(8, 0), Self.t(8, 30)),
+                      Self.ev("Now", Self.t(10, 0), Self.t(10, 30)),
+                      Self.ev("Cancelled", Self.t(10, 0), Self.t(10, 30), cancelled: true),
+                      Self.ev("Late", Self.t(12, 0), Self.t(12, 30))]
+        #expect(CalendarLookup.ranked(events, at: Self.t(10, 5)) == [1, 3, 0])
+    }
+
     @Test func documentHasThePickAndHowItWasPicked() throws {
         let events = [Self.ev("Now", Self.t(10, 0), Self.t(10, 30)), Self.ev("Next", Self.t(10, 30), Self.t(11, 0))]
         let d = CalendarLookup.document(events: events, at: Self.t(10, 5))

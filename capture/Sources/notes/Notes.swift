@@ -282,7 +282,7 @@ enum Notes {
             throw NotesError("Claude Code returned an error: \(text.isEmpty ? "empty result" : text)")
         }
 
-        let notes = titled(stripFences(text), meeting?.title)
+        let notes = titled(stripFences(text), heading(session: session, meeting: meeting))
         try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
         let file = try writeMeetingFile(session: session, notes: notes, options: options,
                                         model: (result["modelUsage"] as? [String: Any])?.keys.first ?? options.model)
@@ -298,7 +298,7 @@ enum Notes {
     static func save(session: URL, notes raw: String) throws -> Summary {
         var notes = stripFences(raw.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !notes.isEmpty else { throw NotesError("no notes to save", fallbackHelps: false) }
-        notes = titled(notes, meeting(session: session)?.title)
+        notes = titled(notes, heading(session: session, meeting: meeting(session: session)))
         try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
         let file = try writeMeetingFile(session: session, notes: notes, options: Options(template: "pasted"), model: "pasted")
         return Summary(file: file, title: title(of: notes), seconds: 0, costUSD: nil)
@@ -313,6 +313,15 @@ enum Notes {
         if let p = Settings.value(Settings.current.notesFolder) { return URL(fileURLWithPath: p, isDirectory: true) }
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/Meeting Notes", isDirectory: true)
+    }
+
+    /// The notes' title: the one given in the app's Rename (the session's
+    /// title.txt), else the calendar event's, else nil (Claude's own stays).
+    static func heading(session: URL, meeting: Meeting?) -> String? {
+        let renamed = (try? String(contentsOf: session.appendingPathComponent("title.txt"), encoding: .utf8))?
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if let renamed, !renamed.isEmpty { return renamed }
+        return meeting?.title
     }
 
     /// The notes with their first `# ` heading set to the calendar event's title

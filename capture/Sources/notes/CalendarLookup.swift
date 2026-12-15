@@ -327,6 +327,16 @@ enum CalendarLookup {
         return candidates + near
     }
 
+    /// What Sync with calendar offers for a past recording: the pick's candidates
+    /// first, then every other event in the range, closest to `at` first. Never skipped ones.
+    static func ranked(_ events: [Event], at: Date) -> [Int] {
+        let candidates = pick(events, at: at).candidates
+        let rest = events.indices
+            .filter { events[$0].skipReason == nil && !candidates.contains($0) }
+            .sorted { abs(events[$0].start.timeIntervalSince(at)) < abs(events[$1].start.timeIntervalSince(at)) }
+        return candidates + rest
+    }
+
     /// event.json for a lookup's result.
     static func document(events: [Event], at: Date) -> [String: Any] {
         let pick = pick(events, at: at)
@@ -447,7 +457,7 @@ enum CalendarLookup {
         if asJSON {
             emit(["ok": true, "from": iso(start), "to": iso(end), "at": iso(now),
                   "events": events.map(json), "pick": pick.index.map { $0 as Any } ?? NSNull(),
-                  "candidates": pick.candidates, "ambiguous": pick.ambiguous,
+                  "candidates": pick.candidates, "ambiguous": pick.ambiguous, "ranked": ranked(events, at: now),
                   "seconds": tenths(result.seconds), "cost_usd": result.costUSD.map { $0 as Any } ?? NSNull()])
             return
         }

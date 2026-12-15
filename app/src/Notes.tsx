@@ -8,7 +8,43 @@ import remarkGfm from "remark-gfm";
 
 /// One meeting in the list (meetings.rs).
 type Status = "recording" | "queued" | "transcribing" | "writing" | "ready" | "no-notes" | "empty" | "no-transcript";
-type Meeting = { id: string; startedAt: string; stoppedAt: string | null; title: string | null; status: Status };
+type Meeting = {
+  id: string;
+  startedAt: string;
+  stoppedAt: string | null;
+  /** The notes' title, else the calendar event's. */
+  title: string | null;
+  status: Status;
+  /** From the calendar event: the organizer, then the others invited. */
+  people: string[];
+};
+/// The calendar event a meeting was recorded during (crates/store/src/event.rs). Names only.
+type CalendarEvent = {
+  title: string;
+  start: string;
+  end: string;
+  organizer: string | null;
+  invited: string[];
+  unnamed: number;
+  teams: boolean;
+  byYou: boolean;
+};
+/// One event Sync with calendar offers (sync.rs).
+type SyncChoice = {
+  title: string;
+  start: string;
+  end: string;
+  teams: boolean;
+  organizer: string | null;
+  people: number;
+  current: boolean;
+};
+type Synced = {
+  retitled: string | null;
+  keptRename: boolean;
+  problem: string | null;
+  canRegenerate: boolean;
+};
 type Problem = { title: string; message: string; copyForClaude: boolean };
 type Detail = Meeting & {
   notes: string | null;
@@ -20,10 +56,15 @@ type Detail = Meeting & {
   problem: Problem | null;
   /** The audio is still there, so a missing transcript can be made again. */
   hasAudio: boolean;
+  event: CalendarEvent | null;
 };
 type Tab = "notes" | "transcript" | "bullets";
 /// A search result (crates/store). The snippet marks matches with \u0002 … \u0003.
-type Hit = { id: string; field: "title" | "notes" | "bullets" | "transcript"; snippet: string | null };
+type Hit = {
+  id: string;
+  field: "title" | "people" | "notes" | "bullets" | "transcript";
+  snippet: string | null;
+};
 
 const STATUS: Record<Status, string> = {
   recording: "Recording…",
@@ -72,9 +113,10 @@ function groupByDay(meetings: Meeting[]) {
 }
 
 /// A snippet with its matches marked.
-function Snippet({ text }: { text: string }) {
+function Snippet({ text, label }: { text: string; label?: string }) {
   return (
     <span className="snippet">
+      {label}
       {text.split("\u0002").map((part, i) => {
         if (i === 0) return part;
         const [match, rest] = part.split("\u0003");
@@ -131,10 +173,101 @@ function highlight(root: HTMLElement | null, terms: string[]): Range | null {
   return ranges[0];
 }
 
-const TAB_OF: Record<Hit["field"], Tab> = { title: "notes", notes: "notes", bullets: "bullets", transcript: "transcript" };
+const TAB_OF: Record<Hit["field"], Tab> = {
+  title: "notes",
+  people: "notes",
+  notes: "notes",
+  bullets: "bullets",
+  transcript: "transcript",
+};
 
 function titleOf(m: Meeting) {
   return m.title ?? (m.status === "ready" ? "Meeting" : STATUS[m.status]);
+}
+
+function hm(iso: string) {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+/// Who was invited, under the title: the first few, and the rest on a click.
+function People({ event }: { event: CalendarEvent }) {
+  const [all, setAll] = useState(false);
+  const FEW = 8;
+  const shown = all ? event.invited : event.invited.slice(0, FEW);
+  const more = event.invited.length - shown.length;
+  if (!event.organizer && !event.invited.length) return null;
+  return (
+    <p className="muted people">
+      {event.organizer && `Organizer: ${event.organizer}`}
+      {event.organizer && shown.length > 0 && " · "}
+      {shown.length > 0 && `Invited: ${shown.join(", ")}`}
+      {more > 0 && (
+        <button className="link" onClick={() => setAll(true)}>
+          +{more} more
+        </button>
+      )}
+    </p>
+  );
+}
+
+/// Sync with calendar: where its lookup is, per meeting.
+type SyncState = { id: string; looking: true } | { id: string; choices: SyncChoice[] } | { id: string; error: string };
+
+/// The events during the recording to pick from, likeliest first.
+function SyncPicker({
+  state,
+  pick,
+  cancel,
+}: {
+  state: SyncState;
+  pick: (choice: number | null) => void;
+  cancel: () => void;
+}) {
+  return (
+    <div className="sync">
+      {"looking" in state && <p className="muted">Looking at your calendar… This takes about 20 seconds.</p>}
+      {"error" in state && (
+        <>
+          <p className="error">{state.error}</p>
+          <div className="row">
+            <button onClick={cancel}>Close</button>
+          </div>
+        </>
+      )}
+      {"choices" in state && (
+        <>
+          <p className="muted">
+            {state.choices.length
+              ? "Which calendar meeting was this?"
+              : "Nothing on your calendar during this recording."}
+          </p>
+          <ul className="choices">
+            {state.choices.map((c, i) => (
+              <li key={i}>
+                <button className={c.current ? "chosen" : ""} onClick={() => pick(i)}>
+                  <span className="when">
+                    {hm(c.start)}–{hm(c.end)}
+                  </span>{" "}
+                  {c.title}
+                  <span className="muted">
+                    {c.teams && " · Teams"}
+                    {c.people > 0 && ` · ${c.people} ${c.people === 1 ? "other" : "others"}`}
+                    {c.current && " · now"}
+                  </span>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button onClick={() => pick(null)}>Not a calendar meeting</button>
+            </li>
+          </ul>
+          <div className="row">
+            <button onClick={cancel}>Cancel</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /// `[00:01:02] Speaker: text` lines; anything else is shown as it is.
@@ -253,6 +386,7 @@ export default function Notes() {
   /// What's typed in the search box, and its results (null when there's no search).
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
+  const [sync, setSync] = useState<SyncState | null>(null);
   const notesRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -385,6 +519,54 @@ export default function Notes() {
     if (sure) act("regenerate_meeting", { id: detail.id, template }, "Writing the notes again…");
   }
 
+  /// Sync with calendar: look up the events during the recording.
+  async function startSync() {
+    if (!detail) return;
+    const id = detail.id;
+    setSync({ id, looking: true });
+    try {
+      const choices = await invoke<SyncChoice[]>("calendar_events", { id });
+      setSync((s) => (s?.id === id ? { id, choices } : s));
+    } catch (e) {
+      setSync((s) => (s?.id === id ? { id, error: String(e) } : s));
+    }
+  }
+
+  /// One was picked: write it, then offer to write the notes again with the names.
+  async function finishSync(choice: number | null) {
+    if (!detail || !sync) return;
+    const { id, notes, template } = detail;
+    setSync(null);
+    let synced: Synced;
+    try {
+      synced = await invoke<Synced>("sync_meeting", { id, choice });
+    } catch (e) {
+      flash(String(e), true);
+      return;
+    }
+    reload();
+    if (synced.problem) flash(`Synced, but the title couldn't change: ${synced.problem}`, true);
+    else if (synced.retitled) flash(`Synced. Now called "${synced.retitled}".`);
+    else if (synced.keptRename) flash("Synced. It keeps the name you gave it.");
+    else flash(choice === null ? "Synced: not a calendar meeting." : "Synced.");
+    if (!synced.canRegenerate) return;
+    const use = template && templates.includes(template) ? template : "default";
+    const again = await ask(
+      choice === null
+        ? `The notes are written again from the transcript without the calendar meeting. This replaces the current notes, including any edits you made to them.`
+        : notes
+          ? `The notes are written again from the transcript, so they use the names of the people invited. This replaces the current notes, including any edits you made to them.`
+          : `The notes are written from the transcript, using the names of the people invited.`,
+      {
+        title: notes ? "Write the notes again?" : "Write the notes now?",
+        kind: notes ? "warning" : "info",
+        okLabel: notes ? "Write again" : "Write notes",
+        cancelLabel: "Not now",
+      },
+    );
+    if (again) act("regenerate_meeting", { id, template: use }, "Writing the notes again…");
+  }
+
   /// Click selects one meeting; ⌘-click adds or removes one; ⇧-click selects a range, as in Finder.
   function pick(id: string, e: React.MouseEvent) {
     if (!meetings) return;
@@ -510,7 +692,7 @@ export default function Notes() {
           {minutes(m) && ` · ${minutes(m)}`}
           {m.title && STATUS[m.status] && ` · ${STATUS[m.status]}`}
         </span>
-        {hit?.snippet && <Snippet text={hit.snippet} />}
+        {hit?.snippet && <Snippet text={hit.snippet} label={hit.field === "people" ? "Invited: " : undefined} />}
       </button>
     );
   }
@@ -621,6 +803,7 @@ export default function Notes() {
                 {detail.model && detail.model !== "pasted" && ` · ${detail.model}`}
                 {detail.model === "pasted" && " · pasted from Claude"}
               </p>
+              {detail.event && <People key={detail.id} event={detail.event} />}
               <div className="toolbar">
                 <button disabled={!detail.notes || busy} onClick={copyMarkdown}>
                   Copy as Markdown
@@ -646,11 +829,19 @@ export default function Notes() {
                 <button disabled={!detail.fileName || busy} onClick={() => setRenaming(detail.title ?? "")}>
                   Rename
                 </button>
+                <button
+                  disabled={busy || sync?.id === detail.id}
+                  title="Find this meeting on your calendar, for its title and who was invited"
+                  onClick={startSync}
+                >
+                  Sync with calendar
+                </button>
                 <button className="danger" disabled={busy} onClick={remove}>
                   Delete
                 </button>
               </div>
               {message && <p className={message.error ? "message error" : "message"}>{message.text}</p>}
+              {sync?.id === detail.id && <SyncPicker state={sync} pick={finishSync} cancel={() => setSync(null)} />}
               <div className="tabs">
                 {(
                   [

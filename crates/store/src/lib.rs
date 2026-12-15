@@ -10,6 +10,7 @@
 //!
 //! Callers know a meeting by its session folder's name (its id), never a path.
 
+pub mod event;
 pub mod index;
 pub mod retention;
 pub mod settings;
@@ -19,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub use event::Event;
 pub use index::{Field, Hit, Index};
 pub use settings::Settings;
 
@@ -115,7 +117,10 @@ impl Store {
             Some(m) => (m.started_at.unwrap_or_else(|| folder_time(id)), m.stopped_at),
             None => (folder_time(id), None),
         };
-        Meeting { id: id.to_string(), started_at, stopped_at, title: file.map(file_title), status }
+        let event = event::read(&session);
+        let title = file.map(file_title).or_else(|| event.as_ref().map(|e| e.title.clone()));
+        let people = event.map(|e| e.people()).unwrap_or_default();
+        Meeting { id: id.to_string(), started_at, stopped_at, title, status, people }
     }
 
     /// Every meeting, newest first.
@@ -138,12 +143,28 @@ impl Store {
             model: header.model,
             transcript: transcript(&session, content.as_deref()),
             bullets: bullets(&session),
+            event: event::read(&session),
         })
+    }
+
+    /// Renamed in the app: sets the title as [`Store::set_title`] does, and
+    /// keeps it in the session's `title.txt`, so writing the notes again or
+    /// syncing with the calendar keeps it rather than the event's title.
+    pub fn rename(&self, id: &str, title: &str) -> Result<PathBuf, String> {
+        let file = self.set_title(id, title)?;
+        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        std::fs::write(self.sessions.join(id).join(TITLE_FILE), format!("{title}\n")).map_err(|e| e.to_string())?;
+        Ok(file)
+    }
+
+    /// The title the user gave the meeting in the app, if they renamed it.
+    pub fn renamed(&self, id: &str) -> Option<String> {
+        read(&self.sessions.join(id).join(TITLE_FILE)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
     }
 
     /// Sets the notes' `# ` title and renames the meeting file to match,
     /// refusing a name that's taken. Returns the new file.
-    pub fn rename(&self, id: &str, title: &str) -> Result<PathBuf, String> {
+    pub fn set_title(&self, id: &str, title: &str) -> Result<PathBuf, String> {
         let session = self.session(id)?;
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         let safe = safe_file_name(&title);
@@ -186,6 +207,9 @@ impl Store {
     }
 }
 
+/// A session's title as renamed in the app. The CLI's `titled` reads it too.
+pub const TITLE_FILE: &str = "title.txt";
+
 /// `~/Library/Application Support/Minutely`.
 pub fn data_dir() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
@@ -208,9 +232,13 @@ pub struct Meeting {
     /// ISO 8601: from meta.json when there is one, else the folder name (local time).
     pub started_at: String,
     pub stopped_at: Option<String>,
-    /// The notes' `# ` heading, else the meeting file's name.
+    /// The notes' `# ` heading, else the meeting file's name, else the
+    /// calendar event's title (while the notes are still being written, or
+    /// when there are none).
     pub title: Option<String>,
     pub status: Status,
+    /// From the calendar event: the organizer, then the others invited, by name.
+    pub people: Vec<String>,
 }
 
 /// What a meeting has. The store only knows what the files show (`Ready` and
@@ -244,6 +272,8 @@ pub struct Contents {
     pub model: Option<String>,
     pub transcript: Option<String>,
     pub bullets: Option<String>,
+    /// The calendar event it was recorded during, if there is one.
+    pub event: Option<Event>,
 }
 
 #[derive(Default, Debug)]
@@ -406,6 +436,50 @@ pub(crate) mod tests {
         assert_eq!(out, FILE.replace("# Old title", "# New: title"));
         let none = "---\na: b\n---\n\n## Topic\n";
         assert_eq!(retitle(none, "T"), "---\na: b\n---\n\n# T\n\n## Topic\n");
+    }
+
+    #[test]
+    fn the_event_titles_a_meeting_without_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store { notes: dir.path().join("notes"), sessions: dir.path().join("sessions") };
+        std::fs::create_dir_all(&store.notes).unwrap();
+        let session = store.sessions.join("2026-12-10_093000");
+        std::fs::create_dir_all(&session).unwrap();
+
+        // From before milestone 5: no event.json.
+        let m = store.meeting("2026-12-10_093000", None);
+        assert_eq!((m.title, m.people.len()), (None, 0));
+        assert!(store.contents("2026-12-10_093000").unwrap().event.is_none());
+
+        std::fs::write(session.join("event.json"), event::tests::DOC).unwrap();
+        let m = store.meeting("2026-12-10_093000", None);
+        assert_eq!(m.title.as_deref(), Some("Weekly sync"));
+        assert_eq!(m.people, ["Priya Raman", "Jordan Lee"]);
+        assert_eq!(store.contents("2026-12-10_093000").unwrap().event.unwrap().invited, ["Jordan Lee"]);
+
+        // The notes' title wins once there are notes.
+        let file = store.notes.join("2026-12-10 0930 Weekly sync.md");
+        std::fs::write(&file, FILE.replace("/x/2026-12-10_093000", &session.to_string_lossy())).unwrap();
+        assert_eq!(store.meeting("2026-12-10_093000", Some(&file)).title.as_deref(), Some("Old title"));
+    }
+
+    #[test]
+    fn a_rename_is_kept_and_set_title_isnt() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store { notes: dir.path().join("notes"), sessions: dir.path().join("sessions") };
+        std::fs::create_dir_all(&store.notes).unwrap();
+        let session = store.sessions.join("2026-12-10_093000");
+        std::fs::create_dir_all(&session).unwrap();
+        let file = store.notes.join("2026-12-10 0930 Old title.md");
+        std::fs::write(&file, FILE.replace("/x/2026-12-10_093000", &session.to_string_lossy())).unwrap();
+
+        let file = store.set_title("2026-12-10_093000", "Weekly sync").unwrap();
+        assert!(file.ends_with("2026-12-10 0930 Weekly sync.md"));
+        assert_eq!(store.renamed("2026-12-10_093000"), None);
+
+        store.rename("2026-12-10_093000", "  My   name ").unwrap();
+        assert_eq!(store.renamed("2026-12-10_093000").as_deref(), Some("My name"));
+        assert_eq!(store.list()[0].title.as_deref(), Some("My name"));
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod recorder;
 mod retention;
 mod scratchpad;
 mod settings;
+mod sync;
 
 use std::sync::Mutex;
 
@@ -261,6 +262,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         setup_shown: Mutex::new(false),
     });
     app.manage(meetings::Requested::default());
+    app.manage(sync::Syncing::default());
     app.manage(Recorder::default());
     app.manage(Jobs::new(app));
     Ok(())
@@ -289,6 +291,8 @@ pub fn run() {
             meetings::save_pasted_notes,
             meetings::delete_meetings,
             meetings::search_meetings,
+            sync::calendar_events,
+            sync::sync_meeting,
             settings::get_settings,
             settings::save_settings,
             settings::finish_setup,
