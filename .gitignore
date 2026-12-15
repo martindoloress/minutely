@@ -1,2 +1,5 @@
 # Cargo workspace build output (the app and crates/)
 /target/
+
+# Finder metadata
+.DS_Store
