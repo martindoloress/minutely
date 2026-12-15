@@ -1,0 +1,14 @@
+[00:00:02] Me: Hi Priya. How was the conference?
+[00:00:05] Priya Raman: Really good, thanks. Lots on testing. I'll share my notes with the team.
+[00:00:10] Me: Great. First thing: the support rota. Are Tuesdays still okay for you?
+[00:00:15] Priya Raman: Mostly. Oh, sorry, my manager's just joined, they wanted to listen in on this bit.
+[00:00:20] Speaker 2: Hi, sorry to jump in. On the rota: we need Priya off Tuesdays until the migration is done, end of February.
+[00:00:28] Me: Okay. Then I'll move Priya to Thursdays until March.
+[00:00:32] Speaker 2: That works. I'll tell the migration team she's free on Tuesdays.
+[00:00:36] Speaker 2: Right, I'll drop off. Thanks.
+[00:00:39] Priya Raman: Thanks. Sorry about that.
+[00:00:41] Me: No problem. Anything else from you?
+[00:00:43] Priya Raman: Just that I'd like to run a testing workshop in January, based on the conference.
+[00:00:48] Me: Love it. Put a proposal together and I'll find a slot.
+[00:00:52] Priya Raman: Will do, by next Wednesday.
+[00:00:55] Me: Great. Talk soon.

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "at": "2026-12-15T10:00:00+11:00",
+  "event": {
+    "title": "Mobile 4.2 release",
+    "start": "2026-12-15T10:00:00+11:00",
+    "end": "2026-12-15T10:30:00+11:00",
+    "organizer": {
+      "name": "Elena Vasquez",
+      "address": "elena.vasquez@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Elena Vasquez",
+        "address": "elena.vasquez@example.com"
+      },
+      {
+        "name": "Sam Ito",
+        "address": "sam.ito@example.com"
+      },
+      {
+        "name": "Rahul Mehta",
+        "address": "rahul.mehta@example.com"
+      },
+      {
+        "name": "Grace Okoye",
+        "address": "grace.okoye@example.com"
+      }
+    ],
+    "teams": true,
+    "all_day": false,
+    "cancelled": false,
+    "declined": false
+  },
+  "picked_by": "calendar",
+  "ambiguous": false,
+  "choices": [
+    {
+      "title": "Mobile 4.2 release",
+      "start": "2026-12-15T10:00:00+11:00",
+      "end": "2026-12-15T10:30:00+11:00",
+      "organizer": {
+        "name": "Elena Vasquez",
+        "address": "elena.vasquez@example.com"
+      },
+      "attendees": [
+        {
+          "name": "Elena Vasquez",
+          "address": "elena.vasquez@example.com"
+        },
+        {
+          "name": "Sam Ito",
+          "address": "sam.ito@example.com"
+        },
+        {
+          "name": "Rahul Mehta",
+          "address": "rahul.mehta@example.com"
+        },
+        {
+          "name": "Grace Okoye",
+          "address": "grace.okoye@example.com"
+        }
+      ],
+      "teams": true,
+      "all_day": false,
+      "cancelled": false,
+      "declined": false
+    }
+  ]
+}

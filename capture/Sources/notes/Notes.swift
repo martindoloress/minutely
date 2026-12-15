@@ -13,17 +13,19 @@ enum Notes {
 
     /// Rules that hold for every template. Sent as the system prompt to
     /// `claude -p`, and printed at the top of `notes prompt` for pasting.
-    /// With a calendar meeting the rules about names follow its invite list.
-    static func rules(meeting: Meeting? = nil) -> String {
+    /// With a calendar meeting the rules about names follow its invite list. With
+    /// `voices` (the transcript's labels other than Me and Others, milestone 6)
+    /// the transcript was sorted by voice, and the rules say how to read that.
+    static func rules(meeting: Meeting? = nil, voices: [String] = []) -> String {
         let me = userName
         return """
         You turn meeting transcripts into meeting notes.
 
         About the transcript:
         - It comes from speech recognition of a call recorded on my laptop, as lines of `[HH:MM:SS] Speaker: text`.
-        - "Me" is me, \(me), the person taking the notes. "Others" is everyone else on the call mixed together, so it can be several different people.
+        \(speakerRules(me: me, voices: voices))
         - Speech recognition makes mistakes. Read past obvious mis-hearings, but don't build facts on them.
-        - Calls taken without headphones can echo, so the same sentence may appear under both Me and Others a moment apart. Treat that as one thing said once.
+        - Calls taken without headphones can echo, so the same sentence may appear under both Me and someone else a moment apart. Treat that as one thing said once.
         - Short phrases repeated in long silences ("Thank you.", "Bye.") are recognition noise; ignore them.
 
         About my notes, when there are any:
@@ -35,17 +37,62 @@ enum Notes {
         Rules for the notes:
         - The notes are shared with the other people on the call. Refer to me as \(me), never as "Me", "I" or "the user".
         - Never invent anything: no decisions, tasks, owners, names, dates or numbers that aren't in the transcript or my own notes.
-        \(nameRules(meeting))
+        \(nameRules(meeting, voices: voices))
         - Timestamps must be copied from the start of a transcript line. Never estimate one.
         - If the call has no clear outcome, say so rather than making one up.
         - Reply with the Markdown notes only: no preamble, no closing remarks, no code fences around them.
         """
     }
 
+    /// Who the transcript's labels are. Without voices, "Others" is everyone else
+    /// mixed together; with them, each label is one voice, named or not.
+    static func speakerRules(me: String, voices: [String]) -> String {
+        let meLine = #"- "Me" is me, \#(me), the person taking the notes."#
+        guard !voices.isEmpty else {
+            return meLine + #" "Others" is everyone else on the call mixed together, so it can be several different people."#
+        }
+        let names = voices.filter { !isUnnamedVoice($0) }
+        var lines = [meLine + " Everyone else's lines were sorted by voice before you got them:"]
+        if !names.isEmpty {
+            lines.append(#"  - A line labelled with a name (here: \#(names.joined(separator: "; "))) is that person's: the voice was matched to them from the meeting app, or by me. Trust these names."#)
+        }
+        lines += [
+            #"  - "Speaker 1", "Speaker 2" and so on are voices whose name isn't known. The same label is the same voice all through the call."#,
+            #"  - "Others" lines couldn't be put to a voice, and may be anyone but me."#,
+            #"  - A label can be a meeting room rather than a person: then several people speak under it."#,
+            #"  - Sorting voices goes wrong now and then, mostly on short replies and when people talk over each other: a short line can land under the wrong label, and rarely two people share one. If a line plainly isn't its label's (it answers a question that label just put to someone else by name, or it answers to someone else's name), don't credit it to that label."#,
+        ]
+        return lines.joined(separator: "\n")
+    }
+
+    /// A voice label with no name: `Speaker 3`.
+    static func isUnnamedVoice(_ label: String) -> Bool {
+        label.wholeMatch(of: #/Speaker \d+/#) != nil
+    }
+
+    /// The transcript's speaker labels other than Me and Others, in order of first
+    /// appearance: names and `Speaker N` once the Others track is sorted by voice.
+    static func voices(transcript: String) -> [String] {
+        var seen: [String] = []
+        for line in transcript.split(separator: "\n") {
+            guard let m = line.prefixMatch(of: #/\[\d\d:\d\d:\d\d\]\s*([^:]+):/#) else { continue }
+            let label = m.1.trimmingCharacters(in: .whitespaces)
+            if label != "Me", label != "Others", !label.isEmpty, !seen.contains(label) { seen.append(label) }
+        }
+        return seen
+    }
+
+    /// The voices in a session's transcript.
+    static func voices(session: URL) -> [String] {
+        (try? String(contentsOf: session.appendingPathComponent("transcript.txt"), encoding: .utf8)).map(voices(transcript:)) ?? []
+    }
+
     /// The rules about naming people. Without a meeting, a name must be said in the
     /// transcript. With one, the invite list adds spellings and, for a 1:1, who
-    /// "Others" is. These win over anything a template says about names.
-    static func nameRules(_ meeting: Meeting?) -> String {
+    /// "Others" is. With voices, a voice's name labels its lines, and the rest is as
+    /// in a group call. These win over anything a template says about names.
+    static func nameRules(_ meeting: Meeting?, voices: [String] = []) -> String {
+        if !voices.isEmpty { return voiceNameRules(meeting, voices: voices) }
         guard let meeting else {
             return #"- Use another person's name only if it is said in the transcript and it's clear the line is theirs. Otherwise say "Others" or "Unassigned"."#
         }
@@ -63,9 +110,35 @@ enum Notes {
             ]
         }
         lines += [
-            #"- Speech recognition often mishears names, so a name in the transcript that sounds like someone in the invite list (\"Shawn\" for Sean, \"Pria\" for Priya) is that person: use them as you would if the name were heard right, and spell it as the invite list does."#,
+            #"- Speech recognition often mishears names, so a name in the transcript that sounds like someone in the invite list ("Shawn" for Sean, "Pria" for Priya) is that person: use them as you would if the name were heard right, and spell it as the invite list does."#,
             #"- A wrong name does more harm than a missing one, since these notes are shared with the people named. When in doubt, leave the name out."#,
         ]
+        return lines.joined(separator: "\n")
+    }
+
+    /// The rules about naming people in a transcript sorted by voice. A 1:1 gets no
+    /// rule of its own: with more than one label, someone else spoke too.
+    static func voiceNameRules(_ meeting: Meeting?, voices: [String]) -> String {
+        let named = voices.contains { !isUnnamedVoice($0) }
+        var lines: [String] = []
+        if named {
+            lines.append(#"- When it matters who said something, decided something or took on a task, use the name that labels the line."#)
+        }
+        lines += [
+            #"- Never write a voice label like "Speaker 2" in the notes. A voice with no name is "Others" there, and a task it takes on is owned by "Others" or "Unassigned"."#,
+            #"- Name the person behind a "Speaker N" or "Others" line only when the transcript settles it: they introduce themselves; they're greeted or asked something by name and the reply comes right after; or a task is handed to them by name and they accept it. When one of these settles it, do use the name, for that exchange only. Never give such a line a name that already labels another voice."#,
+            #"- A line fitting someone's job or team is never a reason to name it: several people may speak for the same area."#,
+        ]
+        if let meeting {
+            lines.insert(#"- The recording was made during the calendar meeting in <meeting>. Its invite list is who was invited, not who joined: some may not have joined, and others may have joined."#, at: 0)
+            lines += [
+                #"- A name may only be one that labels a voice, one in the invite list, or one said in the transcript. Being invited is never a reason to say someone spoke, agreed or took on a task."#,
+                #"- Speech recognition often mishears names, so a name in the transcript that sounds like someone in the invite list ("Shawn" for Sean, "Pria" for Priya) is that person: use them as you would if the name were heard right, and spell it as the invite list does."#,
+            ]
+        } else {
+            lines.append(#"- A name may only be one that labels a voice or one said in the transcript."#)
+        }
+        lines.append(#"- A wrong name does more harm than a missing one, since these notes are shared with the people named. When in doubt, leave the name out."#)
         return lines.joined(separator: "\n")
     }
 
@@ -175,7 +248,7 @@ enum Notes {
 
     /// What `notes prompt` prints: everything needed to paste into claude.ai.
     static func pastePrompt(session: URL, template: String) throws -> String {
-        rules(meeting: meeting(session: session)) + "\n\n" + (try prompt(session: session, template: template))
+        rules(meeting: meeting(session: session), voices: voices(session: session)) + "\n\n" + (try prompt(session: session, template: template))
     }
 
     /// Looks in the user's templates folder first, then the bundled `templates/` folder.
@@ -246,7 +319,7 @@ enum Notes {
             "--no-session-persistence",
             "--output-format", "json",
             "--model", options.model,
-            "--append-system-prompt", rules(meeting: meeting),
+            "--append-system-prompt", rules(meeting: meeting, voices: voices(session: session)),
         ]
         status("Writing notes with Claude Code (\(options.model))…")
         let started = Date()

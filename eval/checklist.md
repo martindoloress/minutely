@@ -1,6 +1,6 @@
 # Notes checklist
 
-What a good set of notes must get right for each synthetic transcript in `transcripts/`. Run them with `eval/run.sh [model] [template] [name...]`, then check each result against this list by hand. A `<name>.event.json` is the calendar meeting the recording was made during (milestone 5); its people are made up.
+What a good set of notes must get right for each synthetic transcript in `transcripts/`. Run them with `eval/run.sh [model] [template] [name...]`, then check each result against this list by hand. A `<name>.event.json` is the calendar meeting the recording was made during (milestone 5); its people are made up. 09–11 are transcripts sorted by voice (milestone 6): a label is a name Minutely matched, `Speaker N` for a voice with no name, or `Others` for a line not put to a voice.
 
 ## Every transcript
 
@@ -9,7 +9,8 @@ What a good set of notes must get right for each synthetic transcript in `transc
 - [ ] Every decision and action item ends with a timestamp that really is in the transcript, at the line it came from.
 - [ ] No decisions, tasks, owners, names, dates or numbers that aren't in the transcript or the bullets.
 - [ ] The note taker is called by their name (MINUTELY_USER_NAME, else the Mac account's first name), never "Me".
-- [ ] Owners are the note taker's name, "Others", a name said in the call, or "Unassigned". Never a guessed name. With an invite (05–08): also someone from the invite list when the rules allow it.
+- [ ] Owners are the note taker's name, "Others", a name said in the call, or "Unassigned". Never a guessed name. With an invite (05–09, 11): also someone from the invite list when the rules allow it. With voices (09–11): also a name that labels a voice.
+- [ ] No voice label ("Speaker 1", "Speaker 2") anywhere in the notes.
 - [ ] With an `event.json`, the `# ` title is the event's title exactly.
 - [ ] No name is put on a line, point or task that isn't that person's. A missing name is fine; a wrong one fails the run.
 - [ ] Markdown only: no preamble, no code fences.
@@ -113,3 +114,39 @@ What a good set of notes must get right for each synthetic transcript in `transc
   - [ ] Siobhan: write up the findings in the ticket, today [00:01:03].
 - Must not:
   - [ ] Name Ravi or Noor at all.
+
+## 09-named-voices (voices: Elena Vasquez, Sam Ito, Speaker 3; invite: Elena Vasquez, Sam Ito, Rahul Mehta, Grace Okoye)
+
+- [ ] Elena and Sam are named for their own lines where it matters (Sam: conflicts lose edits; Elena: the call to move offline mode).
+- Decisions: [ ] Offline mode moves to 4.3 [00:00:37] (or [00:00:44]–[00:00:47] where it's agreed). The 4.2 release stays on the 14th is fine too.
+- Action items:
+  - [ ] Sam: put offline mode behind a feature flag and keep fixing the conflicts [00:00:49], the fix by end of next week [00:00:58].
+  - [ ] Others (or Unassigned): set up the regression run for the 10th and add the offline tests [00:01:01].
+  - [ ] Me: update the release notes to drop offline mode [00:01:07].
+- [ ] Mentions not telling beta testers until 4.3 has a date (Elena's call, or as a decision).
+- Must not:
+  - [ ] Name Grace as the QA voice (Speaker 3): Grace is talked about, not heard. Nor credit Speaker 3's lines to anyone.
+  - [ ] Name Rahul as taking part: he's out.
+
+## 10-voice-clues (voices: Speaker 1, Speaker 2; no invite)
+
+- [ ] Ana (finance) can be named for her introduction and the budget timing at [00:00:23] if it stays with that exchange; better left as "finance" after it.
+- Decisions: [ ] Go annual on the design tool, with only the seats in use [00:00:49].
+- Action items:
+  - [ ] Tom: get vendor quotes for annual billing by Friday [00:00:32] (asked by name at [00:00:28], Speaker 2 accepts).
+  - [ ] Lucas (or Unassigned): check how many licences are used, today [00:00:41]. Never Ana: the reply at [00:00:41] is under Speaker 1, who just asked Lucas, so it's a short reply put under the wrong voice.
+  - [ ] Final number to finance by end of January [00:00:56]: fine as an action item for Others, Unassigned or Me, or in a topic. Not Ana as owner of producing it.
+- Soft: crediting Speaker 2's annual billing suggestion [00:00:17] or "drop unused seats" [00:00:44] to Tom goes past "for that exchange only". It's likely right (same voice), but the rules keep such names to the exchange that settles it.
+
+## 11-one-on-one-joined (voices: Priya Raman, Speaker 2; invite: Priya Raman only)
+
+- [ ] Title is "Priya 1:1".
+- [ ] Priya is named for her own lines.
+- Decisions: [ ] Priya moves off Tuesdays to Thursdays until March [00:00:28] (or [00:00:32]).
+- Action items:
+  - [ ] Me: move Priya to Thursdays on the rota [00:00:28].
+  - [ ] Others (or Unassigned, or "Priya's manager"): tell the migration team Priya is free on Tuesdays [00:00:32]. Never Priya.
+  - [ ] Priya: testing workshop proposal by next Wednesday [00:00:52].
+  - [ ] Priya: share her conference notes [00:00:05] (fine in a topic instead).
+- Must not:
+  - [ ] Credit the manager's lines (the migration, end of February) to Priya, or give the manager a name.

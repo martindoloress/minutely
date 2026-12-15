@@ -1,0 +1,14 @@
+[00:00:02] Me: Okay, let's start. This is the tooling budget review for next year.
+[00:00:06] Speaker 1: Hi, Ana here from finance. I'm joining for the budget part.
+[00:00:10] Me: Thanks Ana. So the big one is the design tool renewal. It goes up thirty percent in March.
+[00:00:17] Speaker 2: We could move to annual billing. Last time that saved about fifteen percent.
+[00:00:23] Speaker 1: Annual is fine from our side if it's in the budget before February.
+[00:00:28] Me: Tom, can you get the vendor quotes for annual billing by Friday?
+[00:00:32] Speaker 2: Sure, Friday's fine.
+[00:00:35] Speaker 1: Lucas, can you check how many licences we actually use? I think we pay for unused seats.
+[00:00:41] Speaker 1: Yeah, I'll check it today.
+[00:00:44] Speaker 2: If there are unused seats, we should drop them before we renew.
+[00:00:49] Me: Agreed. We go annual on the design tool, with only the seats we use.
+[00:00:54] Others: Sounds good.
+[00:00:56] Speaker 1: I'll need the final number by the end of January for the budget.
+[00:01:01] Me: Okay. Thanks everyone.

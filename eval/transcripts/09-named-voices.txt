@@ -1,0 +1,18 @@
+[00:00:02] Me: Morning all. Rahul's out this week, so it's just us. Elena, do you want to kick off?
+[00:00:07] Elena Vasquez: Sure. The 4.2 release is booked for the 14th. The question is whether offline mode makes it in.
+[00:00:15] Sam Ito: Offline mode is code complete, but sync conflicts still lose edits in about one in fifty tests.
+[00:00:22] Speaker 3: From QA, a full regression run takes two days, so we'd need a build by the 10th at the latest.
+[00:00:29] Me: Grace usually does the QA sign-off, right? Is she around for the 14th?
+[00:00:33] Speaker 3: I think so, I'd have to check her calendar.
+[00:00:37] Elena Vasquez: Okay. I don't want to ship something that loses edits. Offline mode moves to 4.3. Everyone okay with that?
+[00:00:44] Sam Ito: Yeah, that's the right call.
+[00:00:46] Others: Fine.
+[00:00:47] Me: Agreed.
+[00:00:49] Sam Ito: I'll put it behind a feature flag so it's in the build but off, and keep fixing the conflicts.
+[00:00:55] Elena Vasquez: Good. When can we see the conflict fix?
+[00:00:58] Sam Ito: End of next week.
+[00:01:01] Speaker 3: I'll set up the regression run for the 10th, and add the offline tests so they're ready for 4.3.
+[00:01:07] Me: I'll update the release notes to drop offline mode.
+[00:01:11] Others: Do we tell the beta testers it's slipping?
+[00:01:14] Elena Vasquez: Not yet. Let's wait until we have a date for 4.3.
+[00:01:18] Me: Okay. Thanks everyone.

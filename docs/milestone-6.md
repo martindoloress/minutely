@@ -126,6 +126,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
    - The system prompt and name rules in `Notes.swift` explain names from Minutely, `Speaker N` and the diarizer's limits. The templates' owner rule mentions them.
    - Eval cases with named and unnamed voices, plus checklist items. All made up, like the rest of `eval/`.
    - Checkpoint: `eval/run.sh` passes the new and old cases, and no case names the wrong person.
+   - Built (2026-12-16): the prompt knows a transcript is sorted by voice from its labels (anything other than `Me` and `Others`), so it needs nothing from steps 0–5 and a transcript without voices gets exactly the old rules, the 1:1 rule included. With voices, a 1:1 is read as a group call. A `Speaker N` or `Others` line is named only when the transcript settles it, for that exchange only, as before: carrying a name across a whole voice is left to step 5's checked pass. A line that plainly answers its own label's question to someone else isn't credited to that label. Eval cases `09-named-voices`, `10-voice-clues` (no invite, and a reply put under the wrong voice) and `11-one-on-one-joined`.
 7. **The who's-who panel and the rest of the app.**
    - The panel as decided, in the meeting viewer. Testing the ▶ clips plays sound, so ask first.
    - The viewer colours each voice.
@@ -176,3 +177,4 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 ## Progress
 
 - **2026-12-16:** research done and the plan written. A read-only Teams tile watcher was tested on a Meet now call with guest browsers and a phone: names and the speaking highlight are readable in gallery view, not while you share or with Teams minimised. Nothing is built yet.
+- **2026-12-16:** step 6 built ahead of steps 0–5, since it only needs the transcript format. One Sonnet run (default template) passed all 11 eval cases; no wrong names. The model did carry Ana's name to her voice's later lines in `10-voice-clues` (right, but past "that exchange only"; noted as soft in the checklist).
