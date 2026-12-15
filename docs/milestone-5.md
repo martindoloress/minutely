@@ -1,0 +1,135 @@
+# Milestone 5: Calendar
+
+Plan for the calendar step listed under "Later" in [scope.md](scope.md). It builds on the tray app from [milestone 3](milestone-3.md) and the beta from [milestone 4](milestone-4.md).
+
+**Goal:** a meeting recorded during a calendar event takes the event's title and knows who was invited. Claude uses those names in the notes where it can tell who said what. Then Minutely offers to record when a calendar meeting starts.
+
+**Done when:** for a week of your own meetings:
+- every meeting that had a calendar event gets that event's title, with no renaming;
+- 1:1 notes name the other person throughout;
+- group-call notes name people only where the transcript makes it clear, and never put a name on the wrong person;
+- the "Record this meeting?" prompt shows up for Teams meetings, and doesn't for anything else.
+
+## Who said what: what's possible
+
+The Others track is one stream: Teams mixes everyone else into the audio it plays. Nothing in the recording says who is talking, so names have to come from somewhere else. There are three ways, from cheap to costly:
+
+1. **The invite, for 1:1s (this milestone).** If the event has exactly one other person, Others is that person. That's certain, apart from someone unexpected joining, and 1:1s are a big share of meetings.
+2. **The invite plus clues in the transcript, for group calls (this milestone).** Claude gets the attendee list and uses a name only when the transcript settles it:
+   - someone introduces themselves, or is greeted ("Morning, Priya"), and replies;
+   - someone is asked something by name and the next Others line answers it;
+   - a task is handed out by name ("Sam, can you send that over?" / "Yep, will do").
+
+   This is the same rule the notes already follow, but now names are spelled right and Claude knows who could have been there. The rest stays "Others". Wrong names do more harm than missing ones, since the notes get shared with the same people.
+3. **Telling the voices apart (later, its own milestone).** Speaker diarization on `others.wav` splits it into Speaker 1, 2, 3. That gives turns but not names. The names would come from clues as in way 2, or from you labelling a speaker once in the app, with Minutely keeping a voiceprint per person to recognise them next time.
+   - whisper.cpp's own tinydiarize only works with a small English model, not large-v3-turbo, so it's out.
+   - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) can run a pyannote segmentation model plus a speaker-embedding model locally, from C, in about 30 MB. It's the likeliest route.
+   - Voiceprints count as biometric data. They'd stay on the laptop, be opt-in, and be deletable per person.
+
+Teams knows who is talking, but the only ways to get that are its own transcription (visible to everyone, which is what "bot-free" avoids) or reading its window, which breaks with every Teams update. Neither is planned.
+
+## Key decisions (2026-12-15)
+
+- **The calendar is read through Claude's Microsoft 365 connector.**
+  - Minutely runs `claude -p` with only the connector's `outlook_calendar_search` tool allowed, and Claude replies with the events as JSON. It's the same Claude Code, on the same company account, that already writes the notes, so the "Claude only through Claude Code" rule holds.
+  - Why not Microsoft Graph directly: Minutely would need its own app registered in Interfi's Entra ID, and staff can't open the Entra admin center. Registering it in a directory of our own would make it an unverified outside app. The connector is an app the company has already let in, so there's nothing to register and nothing for IT.
+  - Why not macOS Calendar (EventKit): it only works if the Exchange account is added in Internet Accounts, and it adds a calendar permission prompt. It's kept under "Later" as a fallback.
+  - Tested 2026-12-15 on this Mac: `claude -p` with Haiku found the day's 6 events in 11 seconds, for under 1 cent, with no permission prompt.
+- **What the connector gives, and what that limits.**
+  - Per event: `subject`, `start`, `end`, `organizer`/`organizerName`, `attendees`/`namedAttendees` (each with `name` and `address`), `isAllDay`, `isCancelled`, `showAs`, `calendarOwnerResponse` (your own response only), `location`, `summary`, `recurrence` and a few more.
+  - There's no response per attendee, so people who declined can't be dropped. The prompt already says the invite list isn't who joined.
+  - There's no Teams flag. "Is this a Teams meeting" is worked out from `location` and `summary`, which Teams invites fill with "Microsoft Teams Meeting" (to confirm in step 0).
+- **Claude fetches; code decides.**
+  - Claude is asked for the events between two times, as a JSON array with fixed fields and nothing else. It doesn't pick the meeting.
+  - The CLI checks the JSON: every field typed as expected, times parseable and inside the window asked for. Anything else counts as "no calendar" for that recording, never as a guess.
+  - Picking is plain code, so it can be tested: events that aren't cancelled, aren't all-day, you haven't declined, and are on now or start within the next 10 minutes. Teams meetings come first, then the one whose start is closest. If two are still level, the scratchpad asks.
+- **Less is kept than is fetched.**
+  - The connector fetches each event's `summary` (part of its description), and it passes through Anthropic like transcripts already do. Claude is told to use it only for the Teams check and never to return it.
+  - Kept in the session's `event.json`: title, start, end, organizer, attendee names and addresses, whether it's a Teams meeting, and how it was picked.
+  - Sent to Claude for the notes: the title and attendee names. No addresses.
+  - Meeting rooms are dropped from the attendee list where the connector shows them as such (to confirm in step 0).
+- **The lookup runs in the background.** It takes about 10 seconds and needs the network, so recording starts at once and never waits for it. The scratchpad shows the title when it arrives. With no answer in 60 seconds, or no network, the meeting just has no event, and the title comes from Claude as now.
+- **The calendar title becomes the meeting's title.**
+  - It's set in code when the notes are saved, not left to Claude, so a recurring meeting always has the same name. The date in the file name tells the occurrences apart.
+  - It always wins over Claude's title, even when it's generic ("Catch up", "Sync") (decided 2026-12-15).
+  - Renaming in the app still works and wins.
+- **No connector is fine.** The calendar is optional: Setup lists it, but it's not a failing check. Without the connector, or with "Use my calendar" off in Settings, everything works as today.
+- **Auto-start asks; it doesn't start on its own.** At the start of a Teams meeting on the calendar, once Teams is using the mic, a notification asks "Record ‹title›?". A notification is enough; no window opens (decided 2026-12-15). Fully automatic start would record people before you've said you're recording.
+
+## Steps, each with a checkpoint
+
+0. **Check what the connector returns.**
+   - For a day with a Teams meeting, a non-Teams meeting, an all-day event, a meeting room booking and a declined meeting, see what `outlook_calendar_search` returns. Check the time zone of `start` and `end`, what `location` and `summary` hold for a Teams invite, how rooms appear and what `calendarOwnerResponse` says for declined. Look at it yourself; nothing from it goes in the repo.
+   - Check both testers have the Microsoft 365 connector connected in claude.ai, and that `claude mcp list` shows it as Connected for them.
+   - Checkpoint: the fields this plan relies on are there, and the Teams check and room filter rules are written down.
+1. **`notes calendar`.**
+   - `notes calendar [--from <time>] [--to <time>] [--json]` runs `claude -p` with:
+     - `--allowedTools=mcp__claude_ai_Microsoft_365__outlook_calendar_search` (with `=`: the flag takes several values and would swallow the prompt otherwise);
+     - `--model haiku`, `--output-format json`, stdin closed, and a neutral working folder;
+     - the same Claude Code lookup (`MINUTELY_CLAUDE`, the fallback locations) and timeout handling as `summarise`.
+   - It prints the events and marks the one it would pick for "now". This is the way to check picking without recording.
+   - Tests, with canned connector replies: overlapping events, all-day, cancelled, declined, Teams and not, a tie, bad JSON, times outside the window, a reply with extra text around the JSON.
+   - `notes check` gets an optional check: is the Microsoft 365 connector connected (from `claude mcp list`, run only when the checks run).
+   - Checkpoint: `notes calendar` lists today's meetings correctly, and the built app's `notes` does the same with an empty environment.
+2. **The event goes with the recording.**
+   - When `notes record` starts, it starts the lookup in the background. When it ends, the recorder writes `event.json` and sends an `event` line in `--events` with the title and the other choices.
+   - The scratchpad shows the title and **Change** (other events around now, or "Not a calendar meeting"). A change rewrites `event.json` through a temporary file and rename, like `bullets.md`.
+   - If the lookup is still running when the recording stops, `event.json` is written when it ends, and the notes job waits for it, up to the same 60 seconds.
+   - Settings: "Use my calendar", on by default when the connector check passes.
+   - Checkpoint: start a recording during a calendar meeting and see its title in the scratchpad within about 15 seconds. Change it, and `event.json` follows. Start one with the network off, and the recording is unaffected.
+3. **Notes use the event.**
+   - The prompt gets a `<meeting>` block before the transcript: the title, and the attendees by name, marked as the invite list ("not everyone may have joined, and others may have joined").
+   - 1:1 rule: when the invite has exactly one other person, the rules say "Others" is that person unless the transcript clearly shows someone else.
+   - Group rule: names may only be people in the invite list or said in the transcript. Each name needs a clue of the kind listed above. Owners in action items follow the same rule.
+   - Above about 25 invitees, only the title and organizer are sent.
+   - `save` sets the `# ` heading to the event title.
+   - New synthetic eval transcripts: a 1:1 with an invite; a group call with self-introductions; a group call with no clues, where no names should appear; an invite where someone who's in the list never speaks. Add the checks to `eval/checklist.md`.
+   - Checkpoint: `eval/run.sh` passes the new cases. No eval run puts a name on a line that isn't that person's.
+4. **The app shows the event.**
+   - The notes list shows the event title while transcription and notes are still running, not the date and time.
+   - The viewer shows the attendees under the title.
+   - The search index includes the event title and attendee names, so searching a person's name finds the meetings they were invited to.
+   - `minutely-mcp`: `get_meeting` returns the event, and `list_meetings` takes an optional `attendee` filter ("my meetings with Priya this month").
+   - Checkpoint: searching a colleague's name in the app, and asking Claude Desktop about "my last meeting with X", both find the right meetings.
+5. **"Record this meeting?"**
+   - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so it never waits on Claude at a meeting's start.
+   - Around a Teams meeting's start time it watches whether Teams is using the mic. The Core Audio process objects the recorder already uses tell this without recording anything.
+   - When both are true, and nothing is recording, a notification says "‹title› has started. Record it?" with **Record**. Clicking it starts recording with that event already picked, and no new lookup.
+   - Asked once per event. Not shown for non-Teams events, or when "Ask to record calendar meetings" is off in Settings.
+   - Checkpoint: over a day of meetings, the prompt comes for each Teams meeting you join, within 30 seconds of joining, and never for a meeting you skipped. The hourly lookups cost under 10 cents a day.
+6. **A week of use (the done check).** Use it for every meeting, and keep the friction log. Check every named line in the notes against what you remember.
+
+## Risks to watch
+
+- **Wrong names in shared notes.** That's the most damaging failure here. The eval cases in step 3 must include calls where the right answer is no names at all, and they must keep passing whenever the rules or template change.
+- **The connector changes.** Its tool name, fields or behaviour can change without notice, and Minutely depends on them. The JSON check makes a change show up as "no calendar", not as wrong data. The canned replies in step 1's tests record what it returned when this was built.
+- **Claude gets the JSON wrong.** It could drop an event, mangle a time or wrap the JSON in text. The code checks every reply and never fills gaps. If it happens often, ask Claude to return the tool's raw reply instead and parse that.
+- **Invite lists differ from who's on the call.** People forward invites, join without one, or skip, and declines aren't visible. The prompt says so; the 1:1 rule keeps an "unless the transcript shows otherwise" clause.
+- **Testers without the connector.** Each needs it connected in their own claude.ai account. Their beta guide needs a line on it.
+- **Cost and limits.** Each lookup is a small Claude call on the company account: about one per recording plus about ten a day for step 5.
+
+## Out of scope for this milestone
+
+- Telling the voices apart (diarization) and voiceprints. That's way 3 above, its own milestone.
+- Starting a recording without asking.
+- Writing anything back to the calendar (for example, adding the notes to the event).
+- Microsoft Graph with an app registration of Minutely's own.
+- Keeping the event's description, or reading Teams chat.
+
+## Later
+
+- macOS Calendar (EventKit) as a fallback for anyone without the connector.
+- Graph directly, if IT ever registers Minutely in Entra ID: faster, free, with attendee responses and a real Teams flag.
+- Diarization with sherpa-onnx, then naming speakers from clues or a one-time label in the app, then opt-in voiceprints.
+- Stopping on its own when the event ends and Teams lets go of the mic, as well as after 10 minutes of silence.
+- Notes templates picked per recurring meeting (for example, standups get a shorter one).
+
+## Open questions
+
+- [x] Where does the calendar come from? Claude's Microsoft 365 connector. Staff can't register apps in Entra ID, so Graph directly is out for now (decided 2026-12-15).
+- [x] Should the calendar title always win over Claude's title, or only when it isn't generic? Always, generic ones included (decided 2026-12-15).
+- [x] Auto-start: "ask, don't start", and is a notification enough? Yes: a notification with Record, no window (decided 2026-12-15).
+
+## Progress
+
+- Planned 2026-12-15. Nothing built yet.
