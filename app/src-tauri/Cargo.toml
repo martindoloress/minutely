@@ -1,6 +1,6 @@
 [package]
 name = "minutely"
-version = "0.1.2"
+version = "1.0.0"
 description = "Bot-free meeting notes"
 authors = []
 edition = "2024"

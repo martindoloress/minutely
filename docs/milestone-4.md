@@ -90,7 +90,7 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
      - Prints the dmg's path, size and SHA-256.
      - Tags the commit `v<version>` locally. Pushing the tag is a separate, manual step.
    - `scripts/set-version.sh <x.y.z>` sets the version in every file that holds it.
-   - Test builds are 0.1.x (0.1.1, then 0.1.2 for the update test). 0.2.0 is kept for step 7.
+   - Test builds are 0.1.x (0.1.1, then 0.1.2 for the update test). 1.0.0, the first stable version, is kept for step 7.
    - Clean-Mac test, on a new macOS user account on your Mac (empty Application Support, no shell PATH):
      - Get the dmg through Teams or a browser download, so it carries the quarantine flag the way the testers' copies will.
      - Install it and approve it with Open Anyway. Download the models and grant both permissions. Record a test call and connect Claude Desktop.
@@ -109,7 +109,7 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
    - No note to IT: the beta is only shared with a coworker (decided 2026-12-15). If their Mac blocks the app, raise it with IT then.
    - Checkpoint: the guide covers every prompt from step 5.
 7. **Hand it over (the done check).**
-   - Release `0.2.0` and send it to both testers with the guide.
+   - Release `1.0.0` and send it to both testers with the guide.
    - They keep their own notes on what gets in the way. You add those to the friction log, described in general terms without quoting their meetings.
    - Done when both have notes from a real Teams call without asking you for help, or every point where they got stuck is fixed.
 
