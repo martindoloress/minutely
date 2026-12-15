@@ -163,4 +163,4 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - Unit tests cover the config merge. Re-serializing a real Claude Desktop config (about 30 KB, with preferences and another server) gave back the same bytes.
   - On this Mac, with the new build in `/Applications` and the `minutely` entry removed: Add, for each client, wrote the entry. The Desktop config differed from the original only in timestamps Claude Desktop had updated itself at launch, and it kept its permissions (0600). A backup was left next to it, and no temporary file. `claude mcp get minutely` showed the user-scope entry.
   - Claude Desktop rewrites the file at launch, but not when it quits. With Add clicked while it was open, the entry survived a quit and reopen, and Claude Desktop started the new `minutely-mcp`. So there's no need to ask the user to quit Claude first.
-
+  - Checkpoint passed 2026-12-15: Claude Desktop and a new Claude Code session both list `minutely` with its three tools. Sessions already open when Add is clicked don't see it until restarted, as Settings says.
