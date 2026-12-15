@@ -178,6 +178,7 @@ pub async fn finish_setup(app: AppHandle, settings: Settings) -> Result<(), Stri
     save_settings(app.clone(), settings).await?;
     if let Some(window) = app.get_webview_window(SETUP) {
         let _ = window.hide();
+        crate::update_dock(&app);
     }
     Ok(())
 }

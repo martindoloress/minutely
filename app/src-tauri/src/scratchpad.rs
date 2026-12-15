@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::recorder::Recorder;
 
-const LABEL: &str = "scratchpad";
+pub(crate) const LABEL: &str = "scratchpad";
 const SIZE: (f64, f64) = (340.0, 380.0);
 
 /// What the page needs to know about the recording.
