@@ -182,6 +182,29 @@ pub fn enqueue(app: &AppHandle, job: Job) {
     crate::meetings::changed(app);
 }
 
+/// Queues every finished meeting (meta.json has `stoppedAt`, so not one `notes
+/// start` is still recording) that has audio but no transcript, and isn't
+/// recording in the app or already queued. Run when the models have just been downloaded, so meetings
+/// recorded without them get their notes.
+pub fn retry_untranscribed(app: &AppHandle) {
+    let store = crate::meetings::store();
+    for id in store.ids() {
+        let Ok(session) = store.session(&id) else { continue };
+        if session.join("transcript.txt").exists() || !store::has_audio(&session) {
+            continue;
+        }
+        let stopped = std::fs::read_to_string(session.join("meta.json")).ok().and_then(|m| {
+            serde_json::from_str::<serde_json::Value>(&m).ok().map(|v| v.get("stoppedAt").is_some_and(|t| !t.is_null()))
+        });
+        if stopped != Some(true) {
+            continue;
+        }
+        if crate::meetings::busy(app, &session).is_none() {
+            enqueue(app, Job::Recorded(session));
+        }
+    }
+}
+
 fn process(app: &AppHandle, job: &Job) -> Outcome {
     let session = job.session();
     let failed = |title: &str, message: String, copy_for_claude| {
@@ -271,6 +294,8 @@ pub fn clicked(app: &AppHandle, id: &str) {
         crate::recorder::explain_silence(app);
     } else if id.starts_with("mic:") {
         crate::recorder::explain_mic(app);
+    } else if id.starts_with("models:") {
+        let _ = crate::settings::open_settings(app);
     }
 }
 

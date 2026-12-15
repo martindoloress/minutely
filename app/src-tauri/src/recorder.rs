@@ -101,6 +101,8 @@ impl Recorder {
 const SILENCE_ID: &str = "silence:";
 /// The same for the mic.
 const MIC_ID: &str = "mic:";
+/// Recording without the models.
+const MODELS_ID: &str = "models:";
 
 /// The bundled CLI. Tauri puts `externalBin` sidecars next to the app's executable
 /// (Minutely.app/Contents/MacOS/notes, or target/debug/notes in development).
@@ -158,6 +160,14 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                     crate::refresh_tray(&app);
                     crate::scratchpad::begin(&app);
                     crate::meetings::changed(&app);
+                    // Recording goes ahead (a lost meeting is worse); it's transcribed once they're downloaded.
+                    if app.state::<crate::settings::Prefs>().models_missing() {
+                        notify::post(
+                            MODELS_ID,
+                            "Recording, but the models aren't downloaded",
+                            "This meeting is transcribed once you download them. Click to open Settings.",
+                        );
+                    }
                 }
                 Ok(Event::Silence { track, seconds }) if track == "me" => {
                     eprintln!("minutely: no audio from the mic for {seconds}s");

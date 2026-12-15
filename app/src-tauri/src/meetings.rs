@@ -159,6 +159,8 @@ pub struct MeetingDetail {
     contents: Contents,
     /// The last job's failure, if the notes haven't been written since.
     problem: Option<Problem>,
+    /// The audio is still there, so a missing transcript can be made again.
+    has_audio: bool,
 }
 
 /// Adds what only the app knows: recording, or a job queued or running.
@@ -197,7 +199,8 @@ pub fn get_meeting(app: AppHandle, id: String) -> Result<MeetingDetail, String> 
     if jobs.mark_seen(&session) {
         crate::refresh_tray(&app);
     }
-    Ok(MeetingDetail { contents, problem })
+    let has_audio = store::has_audio(&session);
+    Ok(MeetingDetail { contents, problem, has_audio })
 }
 
 /// The meeting asked for by a notification or the menu, once.
@@ -273,6 +276,21 @@ pub fn regenerate_meeting(app: AppHandle, id: String, template: String) -> Resul
         return Err("This meeting has no transcript to write notes from.".into());
     }
     jobs::enqueue(&app, Job::Regenerate(session, template));
+    Ok(())
+}
+
+/// A meeting with audio but no transcript (transcription failed, say because the
+/// models weren't downloaded): transcribe it and write the notes, as after a recording.
+#[tauri::command]
+pub fn transcribe_meeting(app: AppHandle, id: String) -> Result<(), String> {
+    let session = store().session(&id)?;
+    if let Some(why) = busy(&app, &session) {
+        return Err(format!("Can't transcribe it yet. {why}"));
+    }
+    if !store::has_audio(&session) {
+        return Err("This meeting's audio has been deleted, so it can't be transcribed.".into());
+    }
+    jobs::enqueue(&app, Job::Recorded(session));
     Ok(())
 }
 

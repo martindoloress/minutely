@@ -243,6 +243,7 @@ pub fn run() {
             meetings::rename_meeting,
             meetings::list_templates,
             meetings::regenerate_meeting,
+            meetings::transcribe_meeting,
             meetings::copy_prompt,
             meetings::save_pasted_notes,
             meetings::delete_meetings,

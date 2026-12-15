@@ -27,6 +27,8 @@ pub const SETTINGS: &str = "settings";
 pub struct Prefs {
     current: Mutex<Settings>,
     setup_failing: Mutex<bool>,
+    /// The last checks found a model missing.
+    models_missing: Mutex<bool>,
 }
 
 impl Prefs {
@@ -37,11 +39,15 @@ impl Prefs {
     pub fn setup_failing(&self) -> bool {
         *self.setup_failing.lock().unwrap()
     }
+
+    pub fn models_missing(&self) -> bool {
+        *self.models_missing.lock().unwrap()
+    }
 }
 
 /// Loads the settings, before anything that reads them.
 pub fn init(app: &AppHandle) {
-    app.manage(Prefs { current: Mutex::new(Settings::load()), setup_failing: Mutex::new(false) });
+    app.manage(Prefs { current: Mutex::new(Settings::load()), setup_failing: Mutex::new(false), models_missing: Mutex::new(false) });
 }
 
 /// Once the tray is up: on the first run (no settings.json yet) opens the setup
@@ -227,6 +233,8 @@ pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckR
         eprintln!("minutely: setup needs attention: {}", failing.join(", "));
     }
     *app.state::<Prefs>().setup_failing.lock().unwrap() = !failing.is_empty();
+    *app.state::<Prefs>().models_missing.lock().unwrap() =
+        results.iter().any(|c| c.action.as_deref() == Some("download-models"));
     crate::refresh_tray(app);
     Ok(results)
 }

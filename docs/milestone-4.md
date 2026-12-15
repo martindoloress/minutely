@@ -148,3 +148,8 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
     - Cancelling the Whisper model at 47 MB, by closing stdin or with Ctrl-C, leaves only the real models.
     - A wrong pinned hash deletes the file and reports it.
     - Hugging Face gave about 8 MB/s here, so the Whisper model takes 3 to 4 minutes.
+  - Recording without the models: it still records, since losing the meeting is worse.
+    - A notification says the models aren't downloaded, and clicking it opens Settings.
+    - Transcription then fails as before, but the audio is kept, because retention never deletes audio without a transcript.
+    - When a download finishes, every finished meeting with audio but no transcript is queued. A meeting counts as finished when `meta.json` has `stoppedAt`, so a `notes start` recording still running is left alone.
+    - The notes window shows **Transcribe and write notes** for any meeting with audio but no transcript, whatever made its transcription fail.

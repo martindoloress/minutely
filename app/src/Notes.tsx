@@ -18,6 +18,8 @@ type Detail = Meeting & {
   transcript: string | null;
   bullets: string | null;
   problem: Problem | null;
+  /** The audio is still there, so a missing transcript can be made again. */
+  hasAudio: boolean;
 };
 type Tab = "notes" | "transcript" | "bullets";
 /// A search result (crates/store). The snippet marks matches with \u0002 … \u0003.
@@ -685,7 +687,20 @@ export default function Notes() {
                       <p>{detail.problem.message}</p>
                     </div>
                   )}
-                  <p className="muted">This recording has no transcript, so there are no notes.</p>
+                  {detail.hasAudio ? (
+                    <>
+                      <p className="muted">This recording has no transcript yet, so there are no notes.</p>
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => act("transcribe_meeting", { id: detail.id }, "Transcribing…")}
+                      >
+                        Transcribe and write notes
+                      </button>
+                    </>
+                  ) : (
+                    <p className="muted">This recording has no transcript, and its audio has been deleted.</p>
+                  )}
                 </>
               )}
               {tab === "transcript" && detail.transcript !== null && <Transcript text={detail.transcript} />}

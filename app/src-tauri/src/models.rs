@@ -99,9 +99,11 @@ pub fn download_models(app: AppHandle) -> Result<(), String> {
         };
         eprintln!("minutely: model download: {end:?}");
         set(&app, end.clone());
-        // The checks again, so the tray stops asking to finish setup.
+        // The checks again, so the tray stops asking to finish setup; then the
+        // meetings recorded without the models.
         if end == Status::Done {
             let _ = crate::settings::checks(&app, false);
+            crate::jobs::retry_untranscribed(&app);
         }
     });
     Ok(())
