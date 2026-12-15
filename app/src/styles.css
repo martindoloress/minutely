@@ -662,3 +662,17 @@ h1 {
 .settings .checks > .row {
   margin-top: 8px;
 }
+
+.settings .download {
+  margin: 8px 0 0 26px;
+}
+
+.settings .download progress {
+  flex: 1;
+  height: 8px;
+  accent-color: #0a84ff;
+}
+
+.settings .download .error {
+  margin: 0 0 8px;
+}

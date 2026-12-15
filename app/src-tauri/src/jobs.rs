@@ -84,7 +84,7 @@ struct JobResult {
 }
 
 enum Outcome {
-    Notes { file: PathBuf, title: String },
+    Notes { title: String },
     Empty,
     Failed(Problem),
 }
@@ -182,6 +182,29 @@ pub fn enqueue(app: &AppHandle, job: Job) {
     crate::meetings::changed(app);
 }
 
+/// Queues every finished meeting (meta.json has `stoppedAt`, so not one `notes
+/// start` is still recording) that has audio but no transcript, and isn't
+/// recording in the app or already queued. Run when the models have just been downloaded, so meetings
+/// recorded without them get their notes.
+pub fn retry_untranscribed(app: &AppHandle) {
+    let store = crate::meetings::store();
+    for id in store.ids() {
+        let Ok(session) = store.session(&id) else { continue };
+        if session.join("transcript.txt").exists() || !store::has_audio(&session) {
+            continue;
+        }
+        let stopped = std::fs::read_to_string(session.join("meta.json")).ok().and_then(|m| {
+            serde_json::from_str::<serde_json::Value>(&m).ok().map(|v| v.get("stoppedAt").is_some_and(|t| !t.is_null()))
+        });
+        if stopped != Some(true) {
+            continue;
+        }
+        if crate::meetings::busy(app, &session).is_none() {
+            enqueue(app, Job::Recorded(session));
+        }
+    }
+}
+
 fn process(app: &AppHandle, job: &Job) -> Outcome {
     let session = job.session();
     let failed = |title: &str, message: String, copy_for_claude| {
@@ -211,7 +234,7 @@ fn process(app: &AppHandle, job: &Job) -> Outcome {
     match run("summarise", session, &args) {
         Ok(JobResult { ok: true, file: Some(file), title, .. }) => {
             let title = title.unwrap_or_else(|| file.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-            Outcome::Notes { file, title }
+            Outcome::Notes { title }
         }
         Ok(r) if r.ok => failed("Notes failed, transcript saved", "summarise reported success but no file".into(), true),
         Ok(r) => failed("Notes failed, transcript saved", r.error.unwrap_or_default(), r.fallback_helps),
@@ -239,8 +262,9 @@ fn run(command: &str, session: &Path, args: &[&str]) -> Result<JobResult, String
 /// Notification ids: `meeting:<session>` (notes ready), `problem:<session>`, `empty:`.
 fn report(app: &AppHandle, session: &Path, outcome: Outcome) {
     match outcome {
-        Outcome::Notes { file, title } => {
-            eprintln!("minutely: notes written to {}", file.display());
+        Outcome::Notes { title } => {
+            // The file name is the meeting's title: keep it out of the log.
+            eprintln!("minutely: notes written for {}", session.display());
             if !notify::post(&format!("meeting:{}", session.display()), &format!("Notes ready: {title}"), "Click to open them.") {
                 crate::meetings::open(app, Some(session));
             }
@@ -271,6 +295,8 @@ pub fn clicked(app: &AppHandle, id: &str) {
         crate::recorder::explain_silence(app);
     } else if id.starts_with("mic:") {
         crate::recorder::explain_mic(app);
+    } else if id.starts_with("models:") {
+        let _ = crate::settings::open_settings(app);
     }
 }
 

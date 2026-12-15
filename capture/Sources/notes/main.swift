@@ -28,6 +28,11 @@ usage: notes <command>
   check [--json] [--ask-microphone]
                          check permissions, whisper-cli, the models, Claude Code's
                          login and the notes folder, each with a hint to fix it
+  models [--download] [--events]
+                         show whether the Whisper and voice detection models are
+                         in place; --download fetches the missing ones (pinned URLs,
+                         SHA-256 checked). --events prints JSON lines, and closing
+                         stdin cancels.
   list-audio-procs       list processes known to Core Audio (Teams rows marked with *)
 """
 
@@ -267,6 +272,8 @@ do {
         print(Notes.templateNames().joined(separator: "\n"))
     case "check":
         Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"))
+    case "models":
+        Models.run(download: flags.contains("--download"), events: flags.contains("--events"))
     case "list-audio-procs":
         try listAudioProcs()
     default:

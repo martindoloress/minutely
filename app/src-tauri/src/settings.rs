@@ -27,6 +27,8 @@ pub const SETTINGS: &str = "settings";
 pub struct Prefs {
     current: Mutex<Settings>,
     setup_failing: Mutex<bool>,
+    /// The last checks found a model missing.
+    models_missing: Mutex<bool>,
 }
 
 impl Prefs {
@@ -37,11 +39,15 @@ impl Prefs {
     pub fn setup_failing(&self) -> bool {
         *self.setup_failing.lock().unwrap()
     }
+
+    pub fn models_missing(&self) -> bool {
+        *self.models_missing.lock().unwrap()
+    }
 }
 
 /// Loads the settings, before anything that reads them.
 pub fn init(app: &AppHandle) {
-    app.manage(Prefs { current: Mutex::new(Settings::load()), setup_failing: Mutex::new(false) });
+    app.manage(Prefs { current: Mutex::new(Settings::load()), setup_failing: Mutex::new(false), models_missing: Mutex::new(false) });
 }
 
 /// Once the tray is up: on the first run (no settings.json yet) opens the setup
@@ -191,6 +197,8 @@ pub struct CheckResult {
     detail: String,
     hint: Option<String>,
     action: Option<String>,
+    /// For `download-models`: the size of the download.
+    download_bytes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -204,7 +212,7 @@ pub async fn run_checks(app: AppHandle, ask_microphone: bool) -> Result<Vec<Chec
     tauri::async_runtime::spawn_blocking(move || checks(&app, ask_microphone)).await.map_err(|e| e.to_string())?
 }
 
-fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, String> {
+pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, String> {
     let mut command = Command::new(sidecar()?);
     command.args(["check", "--json"]);
     if ask_microphone {
@@ -225,6 +233,8 @@ fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, Str
         eprintln!("minutely: setup needs attention: {}", failing.join(", "));
     }
     *app.state::<Prefs>().setup_failing.lock().unwrap() = !failing.is_empty();
+    *app.state::<Prefs>().models_missing.lock().unwrap() =
+        results.iter().any(|c| c.action.as_deref() == Some("download-models"));
     crate::refresh_tray(app);
     Ok(results)
 }

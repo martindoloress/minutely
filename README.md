@@ -1,0 +1,72 @@
+# Minutely
+
+Meeting notes without a bot joining the call. Minutely sits in the macOS menu bar, records your mic and the call's sound on your Mac, transcribes them locally with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and has Claude write the notes through your own Claude Code.
+
+- **Audio never leaves your Mac.** It's kept for 7 days by default, then deleted.
+- **Only the transcript goes to Claude**, through `claude -p` on your signed-in account. There are no API keys anywhere.
+- **Notes are plain markdown files** in `~/Documents/Meeting Notes/`, searchable in the app and, if you want, from Claude Desktop or Claude Code.
+
+## Install
+
+Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.md](docs/beta-guide.md). In short:
+
+1. You need a Mac with Apple silicon on macOS 14.4 or later, about 2 GB free, and [Claude Code](https://claude.com/claude-code) signed in.
+2. The dmg isn't notarized yet, so macOS blocks it twice, once for the dmg and once for the app. Each time, click **Done**, then **Open Anyway** in System Settings → Privacy & Security.
+3. Drag Minutely to Applications and open it from there.
+4. In the Welcome window, click **Download the models** (about 1.6 GB), then **Start using Minutely**.
+
+## Use
+
+- **Start recording** from the menu bar, or press **⌘⇧R**. The first time, allow the microphone and system audio.
+- **Open scratchpad** to jot bullets during the call; the notes take them into account.
+- **Stop** (or **⌘⇧R** again) when the call ends. Minutely also stops by itself after 10 minutes of silence.
+- A **Notes ready** notification appears a minute or two later. **Open notes** lists, searches, renames, regenerates and deletes meetings.
+- **Settings → Claude → Add** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
+- If something fails, **Settings → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
+
+Tell people on the call that you're recording.
+
+## How it works
+
+The app is a [Tauri 2](https://tauri.app) tray app (Rust + React) with three sidecars bundled inside it:
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| `notes` CLI | `capture/` (Swift) | Records the mic and system audio (Core Audio taps), transcribes, writes notes with `claude -p`, runs the setup checks, downloads the models |
+| `whisper-cli` | built by `app/scripts/build-whisper.sh` | Speech to text, from a pinned whisper.cpp release, with Silero voice detection |
+| `minutely-mcp` | `crates/mcp` (Rust) | Read-only MCP server: `list_meetings`, `search_meetings`, `get_meeting` |
+
+`crates/store` holds the settings, meeting files, audio retention and the SQLite FTS5 search index, shared by the app and the MCP server. Note templates are in `templates/`.
+
+Data lives in `~/Library/Application Support/Minutely/`: `sessions/` (audio, transcript and bullets per meeting), `models/`, `settings.json` and `index.sqlite`.
+
+## Build from source
+
+You need Xcode 16 or later (Swift 6), Rust, Node and `brew install cmake`.
+
+```sh
+cd capture && swift build              # the notes CLI on its own
+cd app && npm install && npm run tauri dev   # the app, with all three sidecars
+cargo test --workspace                 # store and MCP tests
+```
+
+The models aren't in the repo. `notes models --download`, or Download in the app, fetches them into `~/Library/Application Support/Minutely/models/` and checks their SHA-256.
+
+The app is signed with an Apple Development certificate (`signingIdentity` in `app/src-tauri/tauri.conf.json`). Without a stable certificate, macOS asks for permissions again after every rebuild.
+
+## Release
+
+```sh
+scripts/set-version.sh 0.2.0     # set the version everywhere, then commit
+scripts/release.sh               # build, check and tag from a clean tree
+git push origin v0.2.0
+```
+
+`release.sh` builds the app and dmg, checks that every binary is signed by the same team, arm64, hardened, and links only system libraries, checks the copy inside the dmg too, then writes `target/releases/Minutely-<version>.dmg` and a local tag.
+
+## Docs
+
+- [docs/beta-guide.md](docs/beta-guide.md): the guide for testers.
+- [docs/scope.md](docs/scope.md): the MVP scope.
+- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-4.md](docs/milestone-4.md): how each milestone was planned and built, with the decisions made along the way.
+- `eval/`: synthetic transcripts and a checklist for testing note quality (`eval/run.sh`).

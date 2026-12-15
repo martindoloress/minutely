@@ -326,6 +326,13 @@ pub fn transcript(session: &Path, meeting_file: Option<&str>) -> Option<String> 
 }
 
 /// The user's own bullets, if they wrote any.
+/// Whether a session still has audio to transcribe: a WAV with more than its header.
+pub fn has_audio(session: &Path) -> bool {
+    retention::AUDIO_FILES
+        .iter()
+        .any(|f| std::fs::metadata(session.join(f)).is_ok_and(|m| m.len() > 8192))
+}
+
 pub fn bullets(session: &Path) -> Option<String> {
     read(&session.join("bullets.md")).filter(|b| !b.trim().is_empty())
 }

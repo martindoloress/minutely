@@ -10,6 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+
+# whisper.cpp source and build, from scripts/build-whisper.sh
+/build/
 *.local
 
 # Editor directories and files

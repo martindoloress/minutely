@@ -110,7 +110,12 @@ pub fn init(app: &AppHandle) {
 
 /// Shows a notification. False when notifications can't be shown here (`tauri dev`).
 pub fn post(id: &str, title: &str, body: &str) -> bool {
-    eprintln!("minutely: notify {title}: {body}");
+    // "Notes ready" names the meeting: keep its title out of the log.
+    if id.starts_with("meeting:") {
+        eprintln!("minutely: notify {id}: notes ready");
+    } else {
+        eprintln!("minutely: notify {title}: {body}");
+    }
     #[cfg(target_os = "macos")]
     if mac::available() {
         mac::post(id, title, body);

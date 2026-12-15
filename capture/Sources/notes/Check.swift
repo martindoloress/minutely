@@ -17,11 +17,14 @@ enum Check {
         var hint: String? = nil
         /// Something the app can do about it: allow-microphone, microphone-settings, audio-settings.
         var action: String? = nil
+        /// For `download-models`: how much there is to download.
+        var downloadBytes: Int64? = nil
 
         var json: [String: Any] {
             var d: [String: Any] = ["id": id, "name": name, "state": state, "detail": detail]
             if let hint { d["hint"] = hint }
             if let action { d["action"] = action }
+            if let downloadBytes { d["download_bytes"] = downloadBytes }
             return d
         }
     }
@@ -98,37 +101,36 @@ enum Check {
     static func whisper() -> Result {
         guard let url = Transcriber.findWhisperCLI() else {
             return Result(id: "whisper-cli", name: "whisper-cli", state: "problem", detail: "Not installed",
-                          hint: "Install it with Homebrew: brew install whisper-cpp")
+                          hint: "Reinstall Minutely, which includes it. From a terminal build: brew install whisper-cpp")
         }
-        return Result(id: "whisper-cli", name: "whisper-cli", state: "ok", detail: tilde(url.path))
+        let bundled = url.path == Transcriber.bundledWhisperCLI.path
+        return Result(id: "whisper-cli", name: "whisper-cli", state: "ok",
+                      detail: bundled ? "Bundled with Minutely" : tilde(url.path))
     }
 
-    static func model() -> Result {
-        modelFile(id: "whisper-model", name: "Whisper model", url: Paths.model, env: "MINUTELY_MODEL",
-                  download: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin")
-    }
+    static func model() -> Result { modelFile(Models.whisper) }
 
-    static func vadModel() -> Result {
-        modelFile(id: "vad-model", name: "Voice detection model", url: Paths.vadModel, env: "MINUTELY_VAD_MODEL",
-                  download: "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin")
-    }
+    static func vadModel() -> Result { modelFile(Models.vad) }
 
-    /// A model is a file of at least 100 KB; anything smaller is a failed download
-    /// (an error page or a Git LFS pointer).
-    static func modelFile(id: String, name: String, url: URL, env: String, download: String) -> Result {
-        let path = tilde(url.path)
-        let overridden = ProcessInfo.processInfo.environment[env] != nil
-        let fetch = overridden
-            ? "\(env) points here; fix or unset it."
-            : "Download it in Terminal: curl -L --create-dirs -o \"\(path.replacingOccurrences(of: "~/", with: "$HOME/"))\" \(download)"
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int else {
-            return Result(id: id, name: name, state: "problem", detail: "Missing: \(path)", hint: fetch)
+    /// In place and the pinned size (Models.swift). If not, the app offers to
+    /// download it (`download-models`); a file set by the env var it leaves alone.
+    static func modelFile(_ m: Models.Model) -> Result {
+        let path = tilde(m.file.path)
+        if m.present { return Result(id: m.id, name: m.name, state: "ok", detail: path) }
+        let detail: String
+        if let size = m.sizeOnDisk {
+            detail = size < 100_000 ? "Too small to be a model (\(size) bytes): \(path)" : "Not the expected file (\(Models.megabytes(size))): \(path)"
+        } else {
+            detail = "Not downloaded yet"
         }
-        guard size >= 100_000 else {
-            return Result(id: id, name: name, state: "problem", detail: "Too small to be a model (\(size) bytes): \(path)",
-                          hint: "The download probably failed. " + fetch)
+        if m.overridden {
+            return Result(id: m.id, name: m.name, state: "problem", detail: detail, hint: "\(m.env) points here; fix or unset it.")
         }
-        return Result(id: id, name: name, state: "ok", detail: path)
+        var r = Result(id: m.id, name: m.name, state: "problem", detail: detail,
+                       hint: "\(Models.megabytes(m.bytes)) from Hugging Face. In Terminal: notes models --download",
+                       action: "download-models")
+        r.downloadBytes = m.bytes
+        return r
     }
 
     // MARK: notes

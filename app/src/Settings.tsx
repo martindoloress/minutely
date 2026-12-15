@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 
@@ -32,7 +33,16 @@ type Check = {
   detail: string;
   hint?: string | null;
   action?: string | null;
+  /** For the download-models action: bytes to download. */
+  download_bytes?: number | null;
 };
+
+/** models.rs's Status: the model download, shared by every window. */
+type Download =
+  | { state: "idle" }
+  | { state: "running"; name: string; bytes: number; total: number }
+  | { state: "failed"; message: string }
+  | { state: "done" };
 
 const MODEL_NAMES: Record<string, string> = {
   sonnet: "Sonnet (recommended)",
@@ -152,6 +162,70 @@ function HotkeyField({ value, onChange }: { value: string; onChange: (hotkey: st
 
 const MARKS: Record<Check["state"], string> = { ok: "✓", problem: "✗", ask: "?", unknown: "–" };
 
+function size(bytes: number) {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6)).toLocaleString()} MB`;
+}
+
+/** Downloads the models the checks found missing, with progress and Cancel. */
+function ModelDownload({ checks, onDone }: { checks: Check[]; onDone: () => void }) {
+  const [download, setDownload] = useState<Download>({ state: "idle" });
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    invoke<Download>("model_download_status").then(setDownload, () => {});
+    const unlisten = listen<Download>("model-download", ({ payload }) => {
+      setDownload(payload);
+      if (payload.state === "done") onDone();
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [onDone]);
+
+  async function call(command: string) {
+    try {
+      await invoke(command);
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  const missing = checks.filter((c) => c.action === "download-models");
+  if (download.state !== "running" && missing.length === 0) return null;
+  if (download.state === "running") {
+    return (
+      <div className="download">
+        <div>
+          {download.total
+            ? `Downloading the ${download.name.startsWith("Whisper") ? download.name : download.name.toLowerCase()}: ${Math.round(download.bytes / 1e6).toLocaleString()} of ${Math.round(download.total / 1e6).toLocaleString()} MB`
+            : "Starting the download…"}
+        </div>
+        <div className="row">
+          <progress value={download.bytes} max={download.total || 1} />
+          <button onClick={() => call("cancel_model_download")}>Cancel</button>
+        </div>
+        <p className="hint">You can close this window; the download carries on while Minutely is open.</p>
+      </div>
+    );
+  }
+  const bytes = missing.reduce((n, c) => n + (c.download_bytes ?? 0), 0);
+  return (
+    <div className="download">
+      {download.state === "failed" && <p className="error selectable">{download.message}</p>}
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button className="primary" onClick={() => call("download_models")}>
+          {download.state === "failed" ? "Try again" : missing.length > 1 ? "Download the models" : "Download"}
+        </button>
+        <span className="hint">
+          {size(bytes)} from Hugging Face{bytes > 100e6 ? ", a few minutes on a fast connection" : ""}.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** The checks, run on show and whenever the window comes forward (e.g. back from System Settings). */
 function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
   const [checks, setChecks] = useState<Check[] | null>(null);
@@ -189,6 +263,8 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
     };
   }, [run]);
 
+  const rerun = useCallback(() => run(), [run]);
+
   async function act(action: string) {
     if (action === "allow-microphone") {
       run(true);
@@ -211,8 +287,10 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
             <div>
               <strong>{c.name}</strong> <span className="detail">{c.detail}</span>
             </div>
-            {c.state !== "ok" && c.hint && <div className="hint selectable">{c.hint}</div>}
-            {c.state !== "ok" && c.action && (
+            {c.state !== "ok" && c.hint && c.action !== "download-models" && (
+              <div className="hint selectable">{c.hint}</div>
+            )}
+            {c.state !== "ok" && c.action && c.action !== "download-models" && (
               <button className="small" onClick={() => act(c.action!)}>
                 {c.action === "allow-microphone" ? "Allow…" : "Open System Settings"}
               </button>
@@ -220,12 +298,105 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
           </div>
         </div>
       ))}
+      {checks && <ModelDownload checks={checks} onDone={rerun} />}
       {error && <p className="error">{error}</p>}
       <div className="row">
         <button onClick={() => run()} disabled={running}>
           {running ? "Checking…" : "Check again"}
         </button>
       </div>
+    </div>
+  );
+}
+
+// ---- Connect to Claude (connect.rs) ----
+
+type Client = { installed: boolean; connectedTo: string | null; problem: string | null };
+type Connections = { server: string; serverProblem: string | null; desktop: Client; code: Client };
+
+const CLIENTS = [
+  { id: "desktop", name: "Claude Desktop", after: "Quit Claude Desktop (⌘Q) and open it again to use it." },
+  { id: "code", name: "Claude Code", after: "Start a new Claude Code session to use it; sessions already open don't see it." },
+] as const;
+
+/** Registers minutely-mcp with Claude Desktop and Claude Code, so Claude can search your meetings. */
+function ClaudeConnections({ home }: { home: string }) {
+  const [view, setView] = useState<Connections | null>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(() => {
+    invoke<Connections>("claude_connections").then(setView, (e) => setError(String(e)));
+  }, []);
+
+  useEffect(() => {
+    load();
+    const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => focused && load());
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [load]);
+
+  async function connect(client: (typeof CLIENTS)[number]) {
+    setBusy(client.id);
+    try {
+      setView(await invoke<Connections>("connect_claude", { client: client.id }));
+      setError("");
+      setMessage(`Connected to ${client.name}. ${client.after}`);
+    } catch (e) {
+      setError(String(e));
+      setMessage("");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  if (!view) return error ? <p className="error">{error}</p> : <p className="muted">Checking…</p>;
+  return (
+    <div className="checks">
+      <p className="hint">
+        Lets Claude search and read your meetings when you ask it about them. Nothing leaves the laptop until you do.
+      </p>
+      {CLIENTS.map((client) => {
+        const c = view[client.id];
+        if (client.id === "code" && !c.installed && !c.connectedTo) return null;
+        const ours = c.connectedTo === view.server;
+        const state = c.problem ? "problem" : ours ? "ok" : c.connectedTo ? "ask" : "unknown";
+        const detail = c.problem
+          ? "Can't read its settings"
+          : ours
+            ? "Connected"
+            : c.connectedTo
+              ? "Connected to another copy of Minutely"
+              : !c.installed
+                ? "Not installed"
+                : "Not connected";
+        return (
+          <div key={client.id} className={`check ${state}`}>
+            <span className="mark">{ours ? "✓" : c.problem ? "✗" : "–"}</span>
+            <div>
+              <div>
+                <strong>{client.name}</strong> <span className="detail">{detail}</span>
+              </div>
+              {c.problem && <div className="hint selectable">{c.problem}</div>}
+              {c.connectedTo && !ours && <div className="hint selectable">{tilde(c.connectedTo, home)}</div>}
+              {!ours && !c.problem && c.installed && (
+                <button
+                  className="small"
+                  disabled={!!busy || !!view.serverProblem}
+                  onClick={() => connect(client)}
+                >
+                  {busy === client.id ? "Connecting…" : c.connectedTo ? "Update" : "Add"}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {view.serverProblem && <p className="hint">{view.serverProblem}</p>}
+      {error && <p className="error selectable">{error}</p>}
+      {message && <p className="message">{message}</p>}
     </div>
   );
 }
@@ -441,7 +612,49 @@ export default function Settings() {
 
       <h2>Setup</h2>
       <Checks />
+
+      <h2>Claude</h2>
+      <ClaudeConnections home={homeOf(view)} />
+
+      <h2>Logs</h2>
+      <CollectLogs home={homeOf(view)} />
     </main>
+  );
+}
+
+// ---- Logs to send with a problem report ----
+
+function CollectLogs({ home }: { home: string }) {
+  const [busy, setBusy] = useState(false);
+  const [folder, setFolder] = useState("");
+  const [error, setError] = useState("");
+
+  async function collect() {
+    setBusy(true);
+    setError("");
+    try {
+      setFolder(await invoke<string>("collect_logs"));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <p className="hint">
+        Copies the app's log and the logs of your last 5 meetings into one folder, to send with a problem report. It
+        leaves out the audio, transcripts, bullets and notes.
+      </p>
+      <div className="row">
+        <button onClick={collect} disabled={busy}>
+          {busy ? "Collecting…" : "Collect logs"}
+        </button>
+        {folder && <span className="hint">Saved in {tilde(folder, home)}</span>}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 
@@ -452,6 +665,7 @@ export function Setup() {
   const [draft, setDraft] = useState<Prefs | null>(null);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState(0);
+  const [login, setLogin] = useState(true);
 
   useEffect(() => {
     invoke<View>("get_settings").then(
@@ -467,6 +681,13 @@ export function Setup() {
 
   async function finish() {
     try {
+      // null: a development build, where launch at login isn't available.
+      if (view && view.launchAtLogin !== null && login !== view.launchAtLogin) {
+        const next = await invoke<View>("set_launch_at_login", { enabled: login });
+        setView(next);
+        // Turned off in System Settings: say so, and the next click finishes.
+        if (next.launchAtLoginNeedsApproval) return;
+      }
       await invoke("finish_setup", { settings: draft });
     } catch (e) {
       setError(String(e));
@@ -497,6 +718,27 @@ export function Setup() {
 
         <label>Notes folder</label>
         <FolderField view={view} value={draft.notesFolder} onChange={(f) => setDraft({ ...draft, notesFolder: f })} />
+
+        {view.launchAtLogin !== null && (
+          <>
+            <label>Launch at login</label>
+            <div>
+              <label className="toggle">
+                <input type="checkbox" checked={login} onChange={(e) => setLogin(e.target.checked)} /> Open Minutely
+                when you log in
+              </label>
+              <p className="hint">So it's in the menu bar, ready to record, whenever your Mac is on.</p>
+              {view.launchAtLoginNeedsApproval && (
+                <p className="hint">
+                  Turned off under System Settings → General → Login Items.{" "}
+                  <button className="small" onClick={() => invoke("open_system_settings", { action: "login-items" })}>
+                    Open Login Items
+                  </button>
+                </p>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       <h2>Checks</h2>

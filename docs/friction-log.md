@@ -12,3 +12,4 @@ Rules:
 
 | Date | What happened | How bad |
 |---|---|---|
+| 2026-12-15 | No issue: a 61-minute Teams call recorded cleanly with the mic fix (fadb130). Your own lines run right to the end, and none of your speech shows up on the call-audio track. Not tested yet: switching headsets mid-call. | none |

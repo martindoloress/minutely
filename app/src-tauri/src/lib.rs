@@ -1,5 +1,9 @@
+mod applog;
+mod connect;
+mod diagnostics;
 mod jobs;
 mod meetings;
+mod models;
 mod notify;
 mod recorder;
 mod retention;
@@ -228,6 +232,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    applog::init();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -242,6 +247,7 @@ pub fn run() {
             meetings::rename_meeting,
             meetings::list_templates,
             meetings::regenerate_meeting,
+            meetings::transcribe_meeting,
             meetings::copy_prompt,
             meetings::save_pasted_notes,
             meetings::delete_meetings,
@@ -252,6 +258,12 @@ pub fn run() {
             settings::set_launch_at_login,
             settings::run_checks,
             settings::open_system_settings,
+            models::download_models,
+            models::cancel_model_download,
+            models::model_download_status,
+            connect::claude_connections,
+            connect::connect_claude,
+            diagnostics::collect_logs,
             retention::audio_to_delete,
         ])
         .setup(|app| {
@@ -260,6 +272,7 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             eprintln!("minutely {} starting", app.package_info().version);
             settings::init(app.handle());
+            models::init(app.handle());
             build_tray(app.handle())?;
             meetings::init(app.handle());
             notify::init(app.handle());

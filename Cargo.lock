@@ -2038,9 +2038,10 @@ dependencies = [
 
 [[package]]
 name = "minutely"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "block2",
+ "libc",
  "notify-debouncer-mini",
  "objc2",
  "objc2-foundation",
@@ -2054,6 +2055,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
+ "tempfile",
 ]
 
 [[package]]
@@ -3147,6 +3149,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap 2.15.0",
  "itoa",
  "memchr",
  "serde",
