@@ -99,15 +99,15 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
      - On that account, a meeting goes from recording to notes.
      - `minutely-mcp` runs from Claude Desktop with no Gatekeeper prompt of its own.
      - Installing the next version over it keeps the permissions.
-6. **Tester guide and IT.**
+6. **Tester guide.**
    - `docs/beta-guide.md`, written for the testers:
      - What it does and what leaves the laptop (transcripts go to Claude through their own Claude Code; audio never leaves).
      - Install, Open Anyway, permissions, models and Claude Code.
      - Telling people on the call that you're recording.
      - How to send feedback and logs.
      - How to update.
-   - The IT heads-up that scope.md asks for. An unsigned app that captures audio can trip endpoint security. Send IT a short note on what the app does, its bundle ID (`app.minutely.desktop`) and the Team ID it's signed with, before the testers install it.
-   - Checkpoint: IT has replied or knows about it, and the guide covers every prompt from step 5.
+   - No note to IT: the beta is only shared with a coworker (decided 2026-12-15). If their Mac blocks the app, raise it with IT then.
+   - Checkpoint: the guide covers every prompt from step 5.
 7. **Hand it over (the done check).**
    - Release `0.2.0` and send it to both testers with the guide.
    - They keep their own notes on what gets in the way. You add those to the friction log, described in general terms without quoting their meetings.
@@ -117,7 +117,7 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 
 - **Gatekeeper and EDR.**
   - The beta isn't notarized, so the testers' Macs may refuse it outright, if company policy turns off Open Anyway or EDR quarantines it.
-  - Step 6 tells IT first. If it's still blocked, that's the case for a Developer ID account.
+  - IT isn't told up front (decided 2026-12-15). If a tester's Mac blocks it, ask IT then; if it stays blocked, that's the case for a Developer ID account.
 - **Sidecars under quarantine.** Once a tester approves the app, its nested binaries should run, `minutely-mcp` included, when Claude Desktop starts it. Step 5 checks this with a quarantined copy, not a local build.
 - **The certificate's owner and expiry.**
   - The Apple Development certificate belongs to your Apple ID and expires after a year. Releases signed with a new one count as a new app, so testers grant the permissions again.
@@ -142,7 +142,7 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 ## Open questions
 
 - [ ] Are both testers on Apple silicon Macs? (If not, step 1 needs a universal build.)
-- [ ] Does company policy allow Open Anyway, and does EDR flag the app? Step 6 asks IT.
+- [ ] Does company policy allow Open Anyway, and does EDR flag the app? Found out when the coworker installs it.
 - [ ] Is huggingface.co reachable on the company network and VPN?
 
 ## Progress
