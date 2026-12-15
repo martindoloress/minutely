@@ -1,3 +1,4 @@
+mod connect;
 mod jobs;
 mod meetings;
 mod models;
@@ -257,6 +258,8 @@ pub fn run() {
             models::download_models,
             models::cancel_model_download,
             models::model_download_status,
+            connect::claude_connections,
+            connect::connect_claude,
             retention::audio_to_delete,
         ])
         .setup(|app| {

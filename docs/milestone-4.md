@@ -53,13 +53,18 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
      - With the models folder moved away, setup downloads both models and the next recording transcribes.
      - Cancelling halfway leaves no file that looks like a model.
 3. **Connect to Claude.**
-   - A Settings section with two buttons:
-     - **Add to Claude Desktop** backs up `claude_desktop_config.json`, adds the `minutely` entry pointing at the running app's own `minutely-mcp`, and says to restart Claude.
-       - If the config isn't valid JSON, it changes nothing.
-       - If there's already a `minutely` entry, it only updates the path.
-     - **Add to Claude Code** runs `claude mcp add --scope user minutely -- <path>`, using the `claude` that setup found.
-   - Each shows whether it's already connected, and to which path.
-   - Nothing is edited until the user clicks.
+   - A "Claude" section in Settings with a row each for Claude Desktop and Claude Code. Each row shows "Connected", "Connected to another copy" (with the path and an **Update** button) or "Not connected" (with an **Add** button). The Claude Code row is hidden when Claude Code isn't installed. Nothing is edited until the user clicks.
+   - The path registered is the running app's own `minutely-mcp`, next to its executable. It refuses, with "Move Minutely to Applications first", when the app runs from the dmg (`/Volumes/…`) or from a translocated copy (a quarantined app opened from Downloads runs from a random read-only path that changes after a restart). A development build shows its path but can't connect.
+   - **Claude Desktop** (`claude_desktop_config.json`, which also holds Claude's preferences and other servers):
+     - If Claude Desktop isn't installed, it says so. If the file is missing, it's created with just the `minutely` entry.
+     - If the file isn't valid JSON, or `mcpServers` isn't an object, it changes nothing.
+     - Before writing, it copies the file to `claude_desktop_config.json.minutely-backup-<unix time>` next to it.
+     - It keeps the key order and two-space indent, writes a temporary file and renames it into place, and keeps the file's permissions.
+     - An existing `minutely` entry only gets its `command` changed. If that's already the path, the file isn't touched.
+     - Then it says to quit and reopen Claude. To test: whether Claude Desktop, if it's open, overwrites the change when it quits.
+   - **Claude Code**: the status is read from `mcpServers.minutely` in `~/.claude.json` (instant; `claude mcp get` takes a second). Add runs `claude mcp add --scope user minutely -- <path>`; Update runs `claude mcp remove --scope user minutely` first. `claude` is found the same way the CLI finds it (`MINUTELY_CLAUDE`, PATH, then `~/.local/bin`, `~/.claude/local` and Homebrew).
+   - No Disconnect button for now.
+   - Unit tests cover the config merge: missing file, invalid JSON, no `mcpServers`, the same path (unchanged), another path, and other servers and preferences kept.
    - Checkpoint: on a Mac without the entry, one click and a restart of Claude Desktop give the three tools. Clicking again changes nothing.
 4. **Beta polish.**
    - Fix what the step 11 friction log found that a new user would hit, and mark each one fixed in the log.
@@ -153,3 +158,9 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
     - Transcription then fails as before, but the audio is kept, because retention never deletes audio without a transcript.
     - When a download finishes, every finished meeting with audio but no transcript is queued. A meeting counts as finished when `meta.json` has `stoppedAt`, so a `notes start` recording still running is left alone.
     - The notes window shows **Transcribe and write notes** for any meeting with audio but no transcript, whatever made its transcription fail.
+- Step 3 built 2026-12-15:
+  - `app/src-tauri/src/connect.rs` and a Claude section at the bottom of Settings. `serde_json` now has `preserve_order`, so the config keeps its key order.
+  - Unit tests cover the config merge. Re-serializing a real Claude Desktop config (about 30 KB, with preferences and another server) gave back the same bytes.
+  - On this Mac, with the new build in `/Applications` and the `minutely` entry removed: Add, for each client, wrote the entry. The Desktop config differed from the original only in timestamps Claude Desktop had updated itself at launch, and it kept its permissions (0600). A backup was left next to it, and no temporary file. `claude mcp get minutely` showed the user-scope entry.
+  - Claude Desktop rewrites the file at launch, but not when it quits. With Add clicked while it was open, the entry survived a quit and reopen, and Claude Desktop started the new `minutely-mcp`. So there's no need to ask the user to quit Claude first.
+

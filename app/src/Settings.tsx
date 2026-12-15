@@ -309,6 +309,98 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
   );
 }
 
+// ---- Connect to Claude (connect.rs) ----
+
+type Client = { installed: boolean; connectedTo: string | null; problem: string | null };
+type Connections = { server: string; serverProblem: string | null; desktop: Client; code: Client };
+
+const CLIENTS = [
+  { id: "desktop", name: "Claude Desktop", after: "Quit Claude Desktop (⌘Q) and open it again to use it." },
+  { id: "code", name: "Claude Code", after: "New Claude Code sessions have it." },
+] as const;
+
+/** Registers minutely-mcp with Claude Desktop and Claude Code, so Claude can search your meetings. */
+function ClaudeConnections({ home }: { home: string }) {
+  const [view, setView] = useState<Connections | null>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(() => {
+    invoke<Connections>("claude_connections").then(setView, (e) => setError(String(e)));
+  }, []);
+
+  useEffect(() => {
+    load();
+    const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => focused && load());
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [load]);
+
+  async function connect(client: (typeof CLIENTS)[number]) {
+    setBusy(client.id);
+    try {
+      setView(await invoke<Connections>("connect_claude", { client: client.id }));
+      setError("");
+      setMessage(`Connected to ${client.name}. ${client.after}`);
+    } catch (e) {
+      setError(String(e));
+      setMessage("");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  if (!view) return error ? <p className="error">{error}</p> : <p className="muted">Checking…</p>;
+  return (
+    <div className="checks">
+      <p className="hint">
+        Lets Claude search and read your meetings when you ask it about them. Nothing leaves the laptop until you do.
+      </p>
+      {CLIENTS.map((client) => {
+        const c = view[client.id];
+        if (client.id === "code" && !c.installed && !c.connectedTo) return null;
+        const ours = c.connectedTo === view.server;
+        const state = c.problem ? "problem" : ours ? "ok" : c.connectedTo ? "ask" : "unknown";
+        const detail = c.problem
+          ? "Can't read its settings"
+          : ours
+            ? "Connected"
+            : c.connectedTo
+              ? "Connected to another copy of Minutely"
+              : !c.installed
+                ? "Not installed"
+                : "Not connected";
+        return (
+          <div key={client.id} className={`check ${state}`}>
+            <span className="mark">{ours ? "✓" : c.problem ? "✗" : "–"}</span>
+            <div>
+              <div>
+                <strong>{client.name}</strong> <span className="detail">{detail}</span>
+              </div>
+              {c.problem && <div className="hint selectable">{c.problem}</div>}
+              {c.connectedTo && !ours && <div className="hint selectable">{tilde(c.connectedTo, home)}</div>}
+              {!ours && !c.problem && c.installed && (
+                <button
+                  className="small"
+                  disabled={!!busy || !!view.serverProblem}
+                  onClick={() => connect(client)}
+                >
+                  {busy === client.id ? "Connecting…" : c.connectedTo ? "Update" : "Add"}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {view.serverProblem && <p className="hint">{view.serverProblem}</p>}
+      {error && <p className="error selectable">{error}</p>}
+      {message && <p className="message">{message}</p>}
+    </div>
+  );
+}
+
 // ---- Notes folder and name, shared by Settings and Setup ----
 
 function FolderField({
@@ -520,6 +612,9 @@ export default function Settings() {
 
       <h2>Setup</h2>
       <Checks />
+
+      <h2>Claude</h2>
+      <ClaudeConnections home={homeOf(view)} />
     </main>
   );
 }
