@@ -198,7 +198,7 @@ function ModelDownload({ checks, onDone }: { checks: Check[]; onDone: () => void
       <div className="download">
         <div>
           {download.total
-            ? `Downloading the ${download.name.toLowerCase()}: ${Math.round(download.bytes / 1e6).toLocaleString()} of ${Math.round(download.total / 1e6).toLocaleString()} MB`
+            ? `Downloading the ${download.name.startsWith("Whisper") ? download.name : download.name.toLowerCase()}: ${Math.round(download.bytes / 1e6).toLocaleString()} of ${Math.round(download.total / 1e6).toLocaleString()} MB`
             : "Starting the download…"}
         </div>
         <div className="row">

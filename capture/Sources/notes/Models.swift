@@ -130,7 +130,7 @@ enum Models {
             if events {
                 emit(["event": "progress", "id": m.id, "name": m.name, "bytes": bytes, "total": m.bytes])
             } else {
-                eprint("\rDownloading the \(m.name.lowercased()): \(megabytes(bytes)) of \(megabytes(m.bytes))   ")
+                eprint("\rDownloading the \(m.name.hasPrefix("Whisper") ? m.name : m.name.lowercased()): \(megabytes(bytes)) of \(megabytes(m.bytes))   ")
             }
         }
 
