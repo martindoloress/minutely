@@ -9,14 +9,15 @@ This is a beta, so a couple of things are rougher than a finished app: macOS war
 - A Mac with Apple silicon (M1 or later).
 - About 2 GB of free space, for the speech model.
 - Claude Code, signed in with your company account. If you don't have it, install it from https://claude.com/claude-code, then run `claude` in Terminal and log in with `/login`.
+- For meeting titles and names from your calendar (optional): Claude's **Microsoft 365** connector, connected in the same account. In claude.ai, open **Settings → Connectors** and connect Microsoft 365.
 
 ## What stays on your Mac
 
 - **Audio never leaves your Mac.** Recordings are kept for 7 days (you can change that in Settings), then deleted. Transcripts and notes are kept.
-- **The transcript goes to Claude**, through your own Claude Code, to write the notes. Nothing else is sent anywhere.
+- **The transcript goes to Claude**, through your own Claude Code, to write the notes. With the calendar on, Claude also reads your Outlook calendar through the Microsoft 365 connector, to find the meeting's title and who was invited. Nothing else is sent anywhere.
 - Notes are saved as files in `Documents/Meeting Notes`.
 
-**Tell people on the call that you're recording**, the same as you would with Teams' own recording.
+**Tell people on the call that you're recording**, the same as you would with Teams' own recording. That matters most with **Start automatically** on, when recording begins as soon as you join.
 
 ## Install
 
@@ -62,6 +63,17 @@ Minutely lives in the menu bar; it has no Dock icon.
 
 A minute or two later you get a **Notes ready** notification. Click it to open the notes.
 
+### Teams calls and your calendar
+
+With the Microsoft 365 connector connected, Minutely uses your Outlook calendar:
+
+- **When you join a Teams call**, a notification asks you to record it, named after the calendar meeting when there is one. Click **Record**. The first time, allow Minutely's notifications when macOS asks.
+- **The menu's Meetings** list shows today's meetings and who's invited. **Sync calendar** refreshes it.
+- **The notes** take the meeting's title and use the names of the people invited. The scratchpad shows which meeting it picked, with **Change** if it's the wrong one.
+- **Start automatically** (off unless you turn it on, in **Settings → Teams calls**): joining a Teams meeting that's on your calendar starts recording without asking, and a notification reminds you to tell everyone, with **Stop**. Stopping within 30 seconds keeps nothing. Calls that aren't on the calendar still ask.
+
+To turn the calendar off, untick **Use my calendar** in Settings. To stop the prompts, untick **Ask to record when I join a Teams call**.
+
 Things Minutely may tell you while recording:
 
 - **No call audio**: nothing is coming from the call. That's fine if the others are just quiet. Otherwise check that the call plays through this Mac, and that Minutely is allowed under **System Settings → Privacy & Security → Screen & System Audio Recording**, in **System Audio Recording Only**.
@@ -72,7 +84,7 @@ Things Minutely may tell you while recording:
 
 Choose **Open notes** in the menu to see every meeting. You can search them, rename a meeting, delete one, copy the notes (they paste nicely into Teams), or write them again with another template.
 
-Settings (**Settings…** in the menu) has the template, which Claude model writes the notes, the hotkey and how long audio is kept.
+Settings (**Settings…** in the menu) has the template, which Claude model writes the notes, the hotkey, the calendar and Teams call options, and how long audio is kept.
 
 ### Asking Claude about past meetings (optional)
 

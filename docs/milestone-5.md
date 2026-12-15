@@ -234,3 +234,4 @@ Teams knows who is talking, but the only ways to get that are its own transcript
   - Start automatically.
   
   The prompt worked in the dev app. The built app's notifications, and a day of calls (the checkpoint), are still to do.
+- 2026-12-16: the beta guide covers the connector, the prompt, the Meetings menu and Start automatically. **Milestone 5 is marked complete**, built but not yet tested in use: still open are step 5's checkpoint (a day of calls in the built app, and the recorder following Teams when you join after starting on the pre-join screen), the in-app checkpoints of steps 2 and 4, the testers' connectors, and step 6's week of use. They're carried into the testing that follows, with a release (a new version through `scripts/set-version.sh` and `scripts/release.sh`) to hand the calendar to the testers.
