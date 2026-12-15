@@ -92,7 +92,26 @@ pub(crate) fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64,
     window.show()?;
     window.unminimize()?;
     window.set_focus()?;
+    update_dock(app);
     Ok(())
+}
+
+/// Minutely lives in the menu bar, but while the notes, Settings or Setup
+/// window is open it also shows in the Dock and ⌘-Tab, so a window that's gone
+/// behind others (or been minimised) can be found again. The scratchpad floats
+/// above everything, so it doesn't count. Call after showing or hiding a window.
+pub(crate) fn update_dock(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let open = app.webview_windows().iter().any(|(label, window)| {
+            label != scratchpad::LABEL
+                && (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
+        });
+        let policy = if open { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
+        let _ = app.set_activation_policy(policy);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
 }
 
 /// Updates the menu, icon and tooltip from the recorder and the job queue. Called from any thread.
@@ -267,7 +286,7 @@ pub fn run() {
             retention::audio_to_delete,
         ])
         .setup(|app| {
-            // Menu-bar only: no Dock icon and no app menu.
+            // Menu-bar only until a window opens (see update_dock).
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             eprintln!("minutely {} starting", app.package_info().version);
@@ -290,14 +309,24 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
+                update_dock(window.app_handle());
             }
         })
         .build(tauri::generate_context!())
         .expect("error while building Minutely")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Keep running with no windows open. An explicit exit (Quit) has a code.
-            if let RunEvent::ExitRequested { api, code: None, .. } = event {
-                api.prevent_exit();
+            RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+            // The Dock icon was clicked: bring back any minimised windows.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => {
+                for (label, window) in app.webview_windows() {
+                    if label != scratchpad::LABEL && window.is_minimized().unwrap_or(false) {
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                    }
+                }
             }
+            _ => {}
         });
 }
