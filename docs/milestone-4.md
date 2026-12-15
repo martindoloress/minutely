@@ -198,3 +198,20 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - `.DS_Store` is now ignored, so Finder's files don't count as untracked.
   - 0.1.1 built: a 7 MB dmg, with no Finder prompt while the dmg was made. `spctl` rejects it, as expected for an app that isn't notarized, so testers need Open Anyway.
   - The signing certificate's name, which anyone can see in the signature, is the Apple ID's email address. The Team ID is in the signature as well.
+- Clean-install test 2026-12-15, on the developer's own account instead of a new one:
+  - Setup:
+    - The app was removed and its permissions reset with `tccutil reset All app.minutely.desktop`.
+    - The Application Support folder, models included, was moved aside.
+    - Each dmg got a Safari-style quarantine flag.
+  - **Gatekeeper blocks the dmg itself**, before the app: "“Minutely-0.1.1.dmg” Not Opened. Apple could not verify “Minutely-0.1.1.dmg” is free of malware that may harm your Mac or compromise your privacy." (Done / Move to Bin). Open Anyway in Privacy & Security gets past it. The app copied from it keeps the quarantine flag.
+  - Setup on the empty folder:
+    - whisper-cli showed as bundled.
+    - Claude Code showed as signed in.
+    - Both models downloaded in the app (1,625 MB in about 3 minutes).
+    - macOS asked for the microphone, and for system audio at the first recording.
+    - Launch at login was on afterwards.
+  - Two recordings went through capture and transcription with no speech, so "Nothing was heard" and no notes, as designed. The step from transcript to notes isn't new in this build and wasn't repeated.
+  - `whisper.log` held no transcript lines.
+  - `claude mcp list` started the quarantined, approved app's `minutely-mcp` (Connected), with no Gatekeeper prompt.
+  - Updating to 0.1.2 (dragged over 0.1.1 with Replace) needed Open Anyway again. The microphone and system-audio permissions and Launch at login were kept, and so were settings and meetings.
+  - Not covered without a new account: a Mac without Homebrew or an existing Claude Code setup. The release script's library check and the "Bundled" check cover the main risk there.
