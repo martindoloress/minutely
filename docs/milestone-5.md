@@ -102,6 +102,7 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - Checkpoint: searching a colleague's name in the app, and asking Claude Desktop about "my last meeting with X", both find the right meetings.
 5. **The prompt to record when you join a Teams call.**
    - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so most prompts never wait on Claude.
+   - **Sync calendar** (tray menu and Settings) runs that lookup now, for a meeting added or moved since the last one. Settings shows when the list was last synced, or why the last lookup failed. One click is one lookup; clicks while one is running don't start another.
    - It watches whether Teams is using the mic, all day, while nothing is recording. The Core Audio process objects the recorder already uses tell this without recording anything. The prompt fires when Teams goes from not using the mic to using it.
    - Then:
      1. A Teams meeting in the day's list, from 5 minutes before its start until its end: the notification says "‹title› has started. Record it?" at once.
@@ -119,6 +120,7 @@ Teams knows who is talking, but the only ways to get that are its own transcript
      - The recording stops as any other does: by hand, or after 10 minutes of silence once the call ends.
    - Checkpoint: over a day of calls:
      - each calendar Teams meeting you join gets its titled prompt within 30 seconds, including one created less than an hour before;
+     - after adding a meeting and clicking **Sync calendar**, Settings shows the new sync time and the meeting is in the list;
      - an unscheduled Teams call gets the untitled prompt;
      - no prompt for a meeting you skipped, a call you're already recording, or a device change mid-call;
      - with Start automatically on, each calendar Teams meeting starts recording when you join, an unscheduled call still prompts, and Stop within 30 seconds leaves nothing behind;
@@ -132,7 +134,7 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 - **Claude gets the JSON wrong.** It could drop an event, mangle a time or wrap the JSON in text. The code checks every reply and never fills gaps. If it happens often, ask Claude to return the tool's raw reply instead and parse that.
 - **Invite lists differ from who's on the call.** People forward invites, join without one, or skip, and declines aren't visible. The prompt says so; the 1:1 rule keeps an "unless the transcript shows otherwise" clause.
 - **Testers without the connector.** Each needs it connected in their own claude.ai account. Their beta guide needs a line on it.
-- **Cost and limits.** Each lookup is a small Claude call on the company account: about one per recording, about ten a day for step 5's list, and one per call that isn't in the list.
+- **Cost and limits.** Each lookup is a small Claude call on the company account: about one per recording, about ten a day for step 5's list plus any **Sync calendar** clicks, and one per call that isn't in the list.
 - **Recording without telling people.** With Start automatically on, recording begins before you've said anything. The notification reminds you, the setting is off by default, and the beta guide needs a line on telling people.
 - **Prompts for calls you don't want recorded.** Every Teams call brings a prompt, even a two-minute one. If that gets annoying, the setting turns it off; a later option could ask only for calendar meetings.
 
