@@ -142,7 +142,6 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 ## Open questions
 
 - [ ] Are both testers on Apple silicon Macs? (If not, step 1 needs a universal build.)
-- [ ] Does company policy allow Open Anyway, and does EDR flag the app? Found out when the coworker installs it.
 - [ ] Is huggingface.co reachable on the company network and VPN?
 
 ## Progress
