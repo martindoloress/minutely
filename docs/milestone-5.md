@@ -106,8 +106,11 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - Checkpoint: searching a colleague's name in the app, and asking Claude Desktop about "my last meeting with X", both find the right meetings. Sync with calendar on a meeting recorded before this milestone gives it the event's title, and regenerating names the other person in a 1:1.
 5. **The prompt to record when you join a Teams call.**
    - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so most prompts never wait on Claude.
-   - **Sync calendar** (tray menu and Settings) runs that lookup now, for a meeting added or moved since the last one. Settings shows when the list was last synced, or why the last lookup failed. One click is one lookup; clicks while one is running don't start another.
-   - **Today's meetings** in Settings, under Sync calendar, shows exactly what Minutely holds for the day: each event's time, title, organizer, attendee names, whether it counts as Teams, and whether it would prompt or is skipped and why (declined, cancelled, all-day). Nothing else is kept; the list is held in memory only and goes when the day or the app ends.
+   - A **Meetings** submenu in the tray menu, below Open scratchpad, shows exactly what Minutely holds for the day. The list is held in memory only and goes when the day or the app ends.
+     - One line per event: time, title, "Teams" when it counts as a Teams meeting, and the number of people. Declined, cancelled and all-day events are greyed with the reason, so you can see why one won't prompt.
+     - Hovering an event shows its organizer and attendee names.
+     - At the bottom: "Synced 10:42" (or why the last lookup failed) and **Sync calendar**, which runs the lookup now, for a meeting added or moved since the last one. One click is one lookup; clicks while one is running don't start another.
+     - With the calendar off or not connected, the submenu says so and links to Settings.
    - It watches whether Teams is using the mic, all day, while nothing is recording. The Core Audio process objects the recorder already uses tell this without recording anything. The prompt fires when Teams goes from not using the mic to using it.
    - Then:
      1. A Teams meeting in the day's list, from 5 minutes before its start until its end: the notification says "‹title› has started. Record it?" at once.
@@ -125,7 +128,7 @@ Teams knows who is talking, but the only ways to get that are its own transcript
      - The recording stops as any other does: by hand, or after 10 minutes of silence once the call ends.
    - Checkpoint: over a day of calls:
      - each calendar Teams meeting you join gets its titled prompt within 30 seconds, including one created less than an hour before;
-     - after adding a meeting and clicking **Sync calendar**, Settings shows the new sync time and the meeting is in Today's meetings, marked Teams or not as it should be;
+     - after adding a meeting and clicking **Sync calendar**, the Meetings submenu shows the new sync time and the meeting, marked Teams or not as it should be;
      - an unscheduled Teams call gets the untitled prompt;
      - no prompt for a meeting you skipped, a call you're already recording, or a device change mid-call;
      - with Start automatically on, each calendar Teams meeting starts recording when you join, an unscheduled call still prompts, and Stop within 30 seconds leaves nothing behind;
