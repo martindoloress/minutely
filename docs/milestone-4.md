@@ -141,8 +141,8 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 
 ## Open questions
 
-- [ ] Are both testers on Apple silicon Macs? (If not, step 1 needs a universal build.)
-- [ ] Is huggingface.co reachable on the company network and VPN?
+- [x] Are both testers on Apple silicon Macs? Yes (2026-12-15), so the arm64 build is enough.
+- [x] Is huggingface.co reachable on the company network and VPN? Yes: the models downloaded there (2026-12-15).
 
 ## Progress
 
