@@ -89,6 +89,8 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
      - Checks every binary in the bundle with `codesign --verify --deep --strict` and checks that all of them have the same Team ID.
      - Prints the dmg's path, size and SHA-256.
      - Tags the commit `v<version>` locally. Pushing the tag is a separate, manual step.
+   - `scripts/set-version.sh <x.y.z>` sets the version in every file that holds it.
+   - Test builds are 0.1.x (0.1.1, then 0.1.2 for the update test). 0.2.0 is kept for step 7.
    - Clean-Mac test, on a new macOS user account on your Mac (empty Application Support, no shell PATH):
      - Get the dmg through Teams or a browser download, so it carries the quarantine flag the way the testers' copies will.
      - Install it and approve it with Open Anyway. Download the models and grant both permissions. Record a test call and connect Claude Desktop.
@@ -178,3 +180,21 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - `app.log` fills in the installed app. Collect logs ran on the 5 latest real sessions: none of their 441 longer transcript, bullet and notes lines, and none of the 13 meeting titles, were in the folder (1,244 transcript lines left out of one old `whisper.log`).
   - First-run Setup with Launch at login unticked beforehand in Settings: after Start, `sfltool dumpbtm` shows Minutely enabled.
   - Still to check: the first run on a clean user account, in step 5.
+- Step 5 script built 2026-12-15. The clean-account test is still to do:
+  - `scripts/set-version.sh <x.y.z>` writes the version to `tauri.conf.json`, `app/package.json` and its lock file, and the app's `Cargo.toml` and `Cargo.lock`. It takes plain numbers only, since macOS wants them.
+  - `scripts/release.sh` builds `target/releases/Minutely-<version>.dmg` and tags `v<version>` locally.
+    - It refuses to run if:
+      - the tree has changes or untracked files (`templates/` is bundled whole);
+      - the version files disagree;
+      - the tag already exists.
+    - It checks both the built app and the copy inside the dmg:
+      - the version;
+      - every binary signed by the same Team ID with the hardened runtime;
+      - arm64 only, with only system libraries;
+      - the microphone entitlement;
+      - exactly the committed templates;
+      - an Applications link in the dmg.
+    - It prints the size, SHA-256, commit, Team ID and whisper.cpp version, for the release notes.
+  - `.DS_Store` is now ignored, so Finder's files don't count as untracked.
+  - 0.1.1 built: a 7 MB dmg, with no Finder prompt while the dmg was made. `spctl` rejects it, as expected for an app that isn't notarized, so testers need Open Anyway.
+  - The signing certificate's name, which anyone can see in the signature, is the Apple ID's email address. The Team ID is in the signature as well.
