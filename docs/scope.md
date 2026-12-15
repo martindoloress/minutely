@@ -134,7 +134,7 @@ The MVP is milestones 1 to 3: two short CLI spikes to de-risk the engine, then t
 3. **Tray app (Tauri + React): the MVP.** Menu-bar Start/Stop, scratchpad, notes list, automatic notes via Claude Code with a Copy for Claude fallback, SQLite search index. Then a local MCP server so Claude Desktop can search past meetings. Port the capture module to the second OS.
    - Done when: you use it daily for a week instead of the CLI.
    - You learn: Tauri, Rust, Swift interop, macOS permissions, building an MCP server.
-4. **Team beta.** GitHub Actions matrix build (`windows-latest`, `macos-latest`), code signing and macOS notarization, auto-update, a release pipeline. Hand it to your two colleagues.
+4. **Team beta.** GitHub Actions matrix build (`windows-latest`, `macos-latest`), code signing, auto-update, a release pipeline. Hand it to your two colleagues.
    - Done when: they install it without your help and keep using it.
    - You learn: CI/CD, signing, release and rollback for desktop apps.
 5. **Optional Azure backend.** ASP.NET Core API on Container Apps, Blob Storage for audio, Service Bus queue for transcription jobs, Key Vault and managed identity, Bicep for all of it, OpenTelemetry into App Insights. Only for meetings you're allowed to upload (personal calls, or once the company approves).

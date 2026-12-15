@@ -7,10 +7,10 @@ Plan for milestone 4 of [scope.md](scope.md). It builds on the tray app from [mi
 **Done when:** both testers get notes from a real Teams call. Their only setup is installing the app, approving it once, granting permissions, downloading the models in the app and having Claude Code signed in.
 
 This is smaller than scope.md's milestone 4 (decided 2026-12-15):
-- No Developer ID signing or notarization for now.
+- No Developer ID signing or notarization, ever: Minutely stays signed with the Apple Development certificate (decided 2026-12-15).
 - No CI, no auto-update and no Windows.
 
-Two testers on macOS don't need those yet. They're listed under "Later" below.
+Two testers on macOS don't need CI, auto-update or Windows yet. They're listed under "Later" below.
 
 ## Key decisions (2026-12-15)
 
@@ -18,7 +18,6 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - It isn't notarized, so the first time a tester opens it, macOS blocks it.
   - Each tester approves it once: Open Minutely, then System Settings → Privacy & Security → Open Anyway. On macOS 15 and later, right-click → Open no longer gets past this.
   - The certificate stays the same between releases, so the microphone and system-audio permissions survive updates.
-  - A Developer ID certificate needs a paid Apple Developer account, and only its account holder can create one. If that comes, signing and notarizing are a change to the release script, not to the app.
 - **Whisper is bundled.**
   - whisper.cpp is built from a pinned release as a third sidecar, `whisper-cli`. It's statically linked, with Metal and its shaders compiled into the binary, and it's signed with the app.
   - Testers don't need Homebrew.
@@ -117,7 +116,7 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 
 - **Gatekeeper and EDR.**
   - The beta isn't notarized, so the testers' Macs may refuse it outright, if company policy turns off Open Anyway or EDR quarantines it.
-  - IT isn't told up front (decided 2026-12-15). If a tester's Mac blocks it, ask IT then; if it stays blocked, that's the case for a Developer ID account.
+  - IT isn't told up front (decided 2026-12-15). If a tester's Mac blocks it, ask IT to allow it. Developer ID and notarization aren't an option (decided 2026-12-15).
 - **Sidecars under quarantine.** Once a tester approves the app, its nested binaries should run, `minutely-mcp` included, when Claude Desktop starts it. Step 5 checks this with a quarantined copy, not a local build.
 - **The certificate's owner and expiry.**
   - The Apple Development certificate belongs to your Apple ID and expires after a year. Releases signed with a new one count as a new app, so testers grant the permissions again.
@@ -129,14 +128,12 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
 
 ## Out of scope for this milestone
 
-- Developer ID signing, notarization and stapling.
 - CI builds (GitHub Actions) and auto-update. The repo is private, so the updater would need hosting.
 - Windows.
 - Resuming partial model downloads.
 
 ## Later
 
-- With a paid Apple Developer account: sign with Developer ID, notarize with `notarytool` and staple the dmg. These go in `release.sh`.
 - CI on tags and auto-update through Tauri's updater, once there are more testers than you can message.
 
 ## Open questions

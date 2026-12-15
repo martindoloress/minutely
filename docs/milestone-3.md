@@ -193,7 +193,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
 
 ## Out of scope for this milestone
 
-- Signing for other people, notarization, auto-update and installers. Those are milestone 4.
+- Signing for other people, auto-update and installers. Those are milestone 4.
 - In-app model downloads (milestone 4).
 - Live transcription, calendar integration and speaker names beyond Me and Others.
 - Editing notes inside the app. "Open in editor" covers it.

@@ -11,7 +11,7 @@ Meeting notes without a bot joining the call. Minutely sits in the macOS menu ba
 Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.md](docs/beta-guide.md). In short:
 
 1. You need a Mac with Apple silicon on macOS 14.4 or later, about 2 GB free, and [Claude Code](https://claude.com/claude-code) signed in.
-2. The dmg isn't notarized yet, so macOS blocks it twice, once for the dmg and once for the app. Each time, click **Done**, then **Open Anyway** in System Settings → Privacy & Security.
+2. The dmg isn't notarized, so macOS blocks it twice, once for the dmg and once for the app. Each time, click **Done**, then **Open Anyway** in System Settings → Privacy & Security.
 3. Drag Minutely to Applications and open it from there.
 4. In the Welcome window, click **Download the models** (about 1.6 GB), then **Start using Minutely**.
 
