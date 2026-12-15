@@ -24,10 +24,10 @@ The Others track is one stream: Teams mixes everyone else into the audio it play
    This is the same rule the notes already follow, but now names are spelled right and Claude knows who could have been there. The rest stays "Others". Wrong names do more harm than missing ones, since the notes get shared with the same people.
 3. **Telling the voices apart (later, its own milestone).** Speaker diarization on `others.wav` splits it into Speaker 1, 2, 3. That gives turns but not names. The names would come from clues as in way 2, or from you labelling a speaker once in the app, with Minutely keeping a voiceprint per person to recognise them next time.
    - whisper.cpp's own tinydiarize only works with a small English model, not large-v3-turbo, so it's out.
-   - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) can run a pyannote segmentation model plus a speaker-embedding model locally, from C, in about 30 MB. It's the likeliest route.
+   - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) can run a pyannote segmentation model plus a speaker-embedding model locally, from C, in about 30 MB. It was the likeliest route; [milestone 6](milestone-6.md) chose FluidAudio instead.
    - Voiceprints count as biometric data. They'd stay on the laptop, be opt-in, and be deletable per person.
 
-Teams knows who is talking, but the only ways to get that are its own transcription (visible to everyone, which is what "bot-free" avoids) or reading its window, which breaks with every Teams update. Neither is planned.
+Teams knows who is talking, but the only ways to get that are its own transcription (visible to everyone, which is what "bot-free" avoids) or reading its window, which breaks with every Teams update. Neither was planned here; [milestone 6](milestone-6.md) reads the window after all, as one source of names with fallbacks.
 
 ## Key decisions (2026-12-15)
 
