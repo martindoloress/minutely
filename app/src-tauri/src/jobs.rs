@@ -84,7 +84,7 @@ struct JobResult {
 }
 
 enum Outcome {
-    Notes { file: PathBuf, title: String },
+    Notes { title: String },
     Empty,
     Failed(Problem),
 }
@@ -234,7 +234,7 @@ fn process(app: &AppHandle, job: &Job) -> Outcome {
     match run("summarise", session, &args) {
         Ok(JobResult { ok: true, file: Some(file), title, .. }) => {
             let title = title.unwrap_or_else(|| file.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-            Outcome::Notes { file, title }
+            Outcome::Notes { title }
         }
         Ok(r) if r.ok => failed("Notes failed, transcript saved", "summarise reported success but no file".into(), true),
         Ok(r) => failed("Notes failed, transcript saved", r.error.unwrap_or_default(), r.fallback_helps),
@@ -262,8 +262,9 @@ fn run(command: &str, session: &Path, args: &[&str]) -> Result<JobResult, String
 /// Notification ids: `meeting:<session>` (notes ready), `problem:<session>`, `empty:`.
 fn report(app: &AppHandle, session: &Path, outcome: Outcome) {
     match outcome {
-        Outcome::Notes { file, title } => {
-            eprintln!("minutely: notes written to {}", file.display());
+        Outcome::Notes { title } => {
+            // The file name is the meeting's title: keep it out of the log.
+            eprintln!("minutely: notes written for {}", session.display());
             if !notify::post(&format!("meeting:{}", session.display()), &format!("Notes ready: {title}"), "Click to open them.") {
                 crate::meetings::open(app, Some(session));
             }

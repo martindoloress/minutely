@@ -2041,6 +2041,7 @@ name = "minutely"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "libc",
  "notify-debouncer-mini",
  "objc2",
  "objc2-foundation",
@@ -2054,6 +2055,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
+ "tempfile",
 ]
 
 [[package]]

@@ -1,4 +1,6 @@
+mod applog;
 mod connect;
+mod diagnostics;
 mod jobs;
 mod meetings;
 mod models;
@@ -230,6 +232,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    applog::init();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -260,6 +263,7 @@ pub fn run() {
             models::model_download_status,
             connect::claude_connections,
             connect::connect_claude,
+            diagnostics::collect_logs,
             retention::audio_to_delete,
         ])
         .setup(|app| {

@@ -104,7 +104,9 @@ enum Transcriber {
         if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
         let h = try FileHandle(forWritingTo: log)
         h.seekToEndOfFile()
-        p.standardOutput = h
+        // whisper-cli prints every transcribed line on stdout: keep that out of the log,
+        // which is meant to be safe to send. The results are in the -oj JSON.
+        p.standardOutput = FileHandle.nullDevice
         p.standardError = h
         try p.run()
         p.waitUntilExit()

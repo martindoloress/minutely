@@ -316,7 +316,7 @@ type Connections = { server: string; serverProblem: string | null; desktop: Clie
 
 const CLIENTS = [
   { id: "desktop", name: "Claude Desktop", after: "Quit Claude Desktop (⌘Q) and open it again to use it." },
-  { id: "code", name: "Claude Code", after: "New Claude Code sessions have it." },
+  { id: "code", name: "Claude Code", after: "Start a new Claude Code session to use it; sessions already open don't see it." },
 ] as const;
 
 /** Registers minutely-mcp with Claude Desktop and Claude Code, so Claude can search your meetings. */
@@ -615,7 +615,46 @@ export default function Settings() {
 
       <h2>Claude</h2>
       <ClaudeConnections home={homeOf(view)} />
+
+      <h2>Logs</h2>
+      <CollectLogs home={homeOf(view)} />
     </main>
+  );
+}
+
+// ---- Logs to send with a problem report ----
+
+function CollectLogs({ home }: { home: string }) {
+  const [busy, setBusy] = useState(false);
+  const [folder, setFolder] = useState("");
+  const [error, setError] = useState("");
+
+  async function collect() {
+    setBusy(true);
+    setError("");
+    try {
+      setFolder(await invoke<string>("collect_logs"));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <p className="hint">
+        Copies the app's log and the logs of your last 5 meetings into one folder, to send with a problem report. It
+        leaves out the audio, transcripts, bullets and notes.
+      </p>
+      <div className="row">
+        <button onClick={collect} disabled={busy}>
+          {busy ? "Collecting…" : "Collect logs"}
+        </button>
+        {folder && <span className="hint">Saved in {tilde(folder, home)}</span>}
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 
@@ -626,6 +665,7 @@ export function Setup() {
   const [draft, setDraft] = useState<Prefs | null>(null);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState(0);
+  const [login, setLogin] = useState(true);
 
   useEffect(() => {
     invoke<View>("get_settings").then(
@@ -641,6 +681,13 @@ export function Setup() {
 
   async function finish() {
     try {
+      // null: a development build, where launch at login isn't available.
+      if (view && view.launchAtLogin !== null && login !== view.launchAtLogin) {
+        const next = await invoke<View>("set_launch_at_login", { enabled: login });
+        setView(next);
+        // Turned off in System Settings: say so, and the next click finishes.
+        if (next.launchAtLoginNeedsApproval) return;
+      }
       await invoke("finish_setup", { settings: draft });
     } catch (e) {
       setError(String(e));
@@ -671,6 +718,27 @@ export function Setup() {
 
         <label>Notes folder</label>
         <FolderField view={view} value={draft.notesFolder} onChange={(f) => setDraft({ ...draft, notesFolder: f })} />
+
+        {view.launchAtLogin !== null && (
+          <>
+            <label>Launch at login</label>
+            <div>
+              <label className="toggle">
+                <input type="checkbox" checked={login} onChange={(e) => setLogin(e.target.checked)} /> Open Minutely
+                when you log in
+              </label>
+              <p className="hint">So it's in the menu bar, ready to record, whenever your Mac is on.</p>
+              {view.launchAtLoginNeedsApproval && (
+                <p className="hint">
+                  Turned off under System Settings → General → Login Items.{" "}
+                  <button className="small" onClick={() => invoke("open_system_settings", { action: "login-items" })}>
+                    Open Login Items
+                  </button>
+                </p>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       <h2>Checks</h2>

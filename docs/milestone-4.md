@@ -68,11 +68,19 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
    - Checkpoint: on a Mac without the entry, one click and a restart of Claude Desktop give the three tools. Clicking again changes nothing.
 4. **Beta polish.**
    - Fix what the step 11 friction log found that a new user would hit, and mark each one fixed in the log.
-   - **Diagnostics:** a "Reveal logs" item in Settings opens the folder holding `recorder.log` and the job logs.
-     - Testers can send logs without sending a transcript. Check that the logs hold no transcript text.
-     - Write down in the tester guide (step 6) which files are safe to send.
-   - Turn on Launch at login during first-run setup: a checkbox, ticked by default.
-   - Checkpoint: a first run on a clean user account (step 5) needs no explanation beyond the tester guide.
+   - **No transcript in the logs.** Each session's `whisper.log` held every transcribed line, because whisper-cli prints its results and the CLI saved its stdout there. The CLI now sends only whisper-cli's stderr to the log; the results are already in `me.json` and `others.json`. The app's own log lines name a meeting by its session folder, never by its title.
+   - **The app's log:** `~/Library/Logs/Minutely/app.log`. Everything the app writes to stderr (its own lines, the recorder's, the `notes` sidecar's) goes there with a timestamp, when stderr isn't a terminal (in `tauri dev` it stays in the terminal). At startup a log over 1 MB is renamed to `app.log.1`.
+   - **Diagnostics:** "Collect logs" in Settings (the plan said "Reveal logs", but the logs sat next to the transcripts) makes `~/Library/Logs/Minutely/minutely-logs-<date>/` and shows it in Finder. It holds:
+     - `app.log` (and `app.log.1`), and `checks.json` from `notes check --json`.
+     - For the 5 latest sessions, in a folder named after the session: `recorder.log`, `meta.json`, `whisper.log` with any transcript lines (`[hh:mm:ss.mmm --> …]`) dropped, for sessions recorded before the fix, and `claude.json` without the notes (`output` keeps only its error and timing fields, and `result` only when it's an error).
+     - Never the audio, transcript, `me.json`/`others.json`, bullets, `prompt.txt`, `notes.md` or the meeting file. A unit test checks a sample session's transcript and bullet text don't reach the collected folder.
+     - The tester guide (step 6) says that folder is safe to send. It does hold the Mac's username in paths, the mic's device name and the names of the apps that were tapped.
+   - Launch at login in first-run setup: a checkbox, ticked by default, applied when you click Start or Finish later. It's hidden in a development build, and Setup says so when macOS wants it approved in System Settings.
+   - The Claude Code row in Settings says "Start a new Claude Code session to use it; sessions already open don't see it."
+   - Checkpoint:
+     - A new recording's `whisper.log` holds no transcript lines, and the collected folder holds no meeting text.
+     - After a first run, Launch at login is on.
+     - A first run on a clean user account (step 5) needs no explanation beyond the tester guide.
 5. **Release script and a clean-Mac test.**
    - `scripts/release.sh`:
      - Refuses to run with a dirty tree.
@@ -164,3 +172,9 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - On this Mac, with the new build in `/Applications` and the `minutely` entry removed: Add, for each client, wrote the entry. The Desktop config differed from the original only in timestamps Claude Desktop had updated itself at launch, and it kept its permissions (0600). A backup was left next to it, and no temporary file. `claude mcp get minutely` showed the user-scope entry.
   - Claude Desktop rewrites the file at launch, but not when it quits. With Add clicked while it was open, the entry survived a quit and reopen, and Claude Desktop started the new `minutely-mcp`. So there's no need to ask the user to quit Claude first.
   - Checkpoint passed 2026-12-15: Claude Desktop and a new Claude Code session both list `minutely` with its three tools. Sessions already open when Add is clicked don't see it until restarted, as Settings says.
+- Step 4 built 2026-12-15:
+  - The friction log had no issues to fix yet (one clean hour-long call).
+  - A new transcription's `whisper.log` holds whisper's messages only, no transcript lines.
+  - `app.log` fills in the installed app. Collect logs ran on the 5 latest real sessions: none of their 441 longer transcript, bullet and notes lines, and none of the 13 meeting titles, were in the folder (1,244 transcript lines left out of one old `whisper.log`).
+  - First-run Setup with Launch at login unticked beforehand in Settings: after Start, `sfltool dumpbtm` shows Minutely enabled.
+  - Still to check: the first run on a clean user account, in step 5.
