@@ -253,11 +253,11 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - A recording can start while an earlier one is still being transcribed or summarised.
   - The failure path was checked by launching with a stand-in for `claude` that waits and then fails: `open --env MINUTELY_CLAUDE=<script> Minutely.app`.
   - `app/src-tauri/src/jobs.rs`: one worker thread takes sessions from a channel and runs `transcribe --json` and then `summarise --json` on each.
-  - Icon states, in priority order:
-    - Recording: red dot.
-    - A failure not looked at yet: amber triangle (`tray-warning.png`).
-    - Notes being written: the page with three dots (`tray-processing.png`, a template icon).
-    - Otherwise idle.
+  - Icon states, in priority order (the icons are drawn by `app/scripts/draw-icons.swift`):
+    - Recording: the waveform in red.
+    - A failure not looked at yet: a grey waveform with an amber triangle (`tray-warning.png`).
+    - Notes being written: the waveform with three dots (`tray-processing.png`, a template icon).
+    - Otherwise idle: the waveform (`tray.png`, a template icon).
     - The tooltip shows how many meetings are queued.
   - Notifications (`app/src-tauri/src/notify.rs`) use UNUserNotificationCenter through `objc2-user-notifications`, rather than the notification plugin, which can't handle clicks on macOS.
     - Each notification's identifier says what a click does.
@@ -283,7 +283,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - The mic counts as sound above -40 dBFS. A quiet room measured about -58 dBFS per second and typing up to about -36, while speech into a laptop mic is around -30 to -20. Loud typing can therefore keep a recording going.
     - Once a minute, `recorder.log` records the loudest level on each track, for tuning the threshold after real calls.
   - No call audio for 30 seconds: the sidecar sends `silence`.
-    - The tray shows a red dot with an amber triangle (`tray-recording-warning.png`), and the tooltip says "recording, but no call audio".
+    - The tray shows the red waveform with an amber triangle (`tray-recording-warning.png`), and the tooltip says "recording, but no call audio".
     - The notification "No call audio" appears. A click explains what to check: the others may just be quiet, the call must play through this Mac, and the System Audio Recording permission.
     - On `audio-back`, or when recording stops, the icon goes back to normal and the notification is removed.
     - In `tauri dev` there is no fallback dialog, because a dialog in the middle of a call would be worse than the icon alone.

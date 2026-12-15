@@ -109,9 +109,26 @@ pub(crate) fn update_dock(app: &AppHandle) {
         });
         let policy = if open { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
         let _ = app.set_activation_policy(policy);
+        // A dev build isn't an app bundle, so the Dock would show a generic icon.
+        #[cfg(debug_assertions)]
+        if open {
+            let _ = app.run_on_main_thread(dev_dock_icon);
+        }
     }
     #[cfg(not(target_os = "macos"))]
     let _ = app;
+}
+
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn dev_dock_icon() {
+    use objc2::{AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
+    if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
+        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
+    }
 }
 
 /// Updates the menu, icon and tooltip from the recorder and the job queue. Called from any thread.
@@ -148,7 +165,7 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id("main") {
         // Recording wins over everything (with a warning while there's no call audio or no mic);
         // then a failure or a failing setup check to look at; then work in progress.
-        // The red dot and the warning triangle are in colour, the rest are templates.
+        // Recording (red) and the warning icons are in colour, the rest are templates.
         let _ = match (phase, problems || setup_failing, pending) {
             (Phase::Recording, _, _) if no_call_audio || no_mic => {
                 tray.set_icon(Some(tauri::include_image!("icons/tray-recording-warning.png")))
