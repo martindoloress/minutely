@@ -213,5 +213,5 @@ Two testers on macOS don't need those yet. They're listed under "Later" below.
   - Two recordings went through capture and transcription with no speech, so "Nothing was heard" and no notes, as designed. The step from transcript to notes isn't new in this build and wasn't repeated.
   - `whisper.log` held no transcript lines.
   - `claude mcp list` started the quarantined, approved app's `minutely-mcp` (Connected), with no Gatekeeper prompt.
-  - Updating to 0.1.2 (dragged over 0.1.1 with Replace) needed Open Anyway again. The microphone and system-audio permissions and Launch at login were kept, and so were settings and meetings.
+  - Updating to 0.1.2 (dragged over 0.1.1 with Replace) needed Open Anyway twice again, once for the dmg and once for the app. That makes two approvals for every install and update. A zip would need only the app's approval, but the dmg stays because it looks more finished (decided 2026-12-15). The tester guide has to say to expect both. The microphone and system-audio permissions and Launch at login were kept, and so were settings and meetings.
   - Not covered without a new account: a Mac without Homebrew or an existing Claude Code setup. The release script's library check and the "Bundled" check cover the main risk there.
