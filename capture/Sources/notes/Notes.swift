@@ -133,6 +133,7 @@ enum Notes {
     /// Runs Claude Code on the session and writes notes.md, claude.json and the meeting file.
     @discardableResult
     static func summarise(session: URL, options: Options) throws -> Summary {
+        CalendarLookup.waitForLookup(session: session)
         let userPrompt = try prompt(session: session, template: options.template)
         let promptURL = session.appendingPathComponent("prompt.txt")
         try userPrompt.write(to: promptURL, atomically: true, encoding: .utf8)

@@ -9,6 +9,8 @@ struct Settings: Decodable {
     var userName: String?
     var template: String?
     var model: String?
+    /// "Use my calendar". Unset: on when Claude's Microsoft 365 connector is connected.
+    var useCalendar: Bool?
 
     static let file = Paths.root.appendingPathComponent("settings.json")
 

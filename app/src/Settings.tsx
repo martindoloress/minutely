@@ -12,6 +12,8 @@ type Prefs = {
   model: string;
   hotkey: string;
   keepAudioDays: number;
+  /** "Use my calendar". Absent: on when Microsoft 365 is connected. */
+  useCalendar?: boolean | null;
 };
 
 type View = {
@@ -24,6 +26,8 @@ type View = {
   models: string[];
   launchAtLogin: boolean | null;
   launchAtLoginNeedsApproval: boolean;
+  /** From the last setup checks; null before they've run. */
+  calendarConnected: boolean | null;
 };
 
 type Check = {
@@ -588,6 +592,24 @@ export default function Settings() {
           )}
         </div>
 
+        <label>Calendar</label>
+        <div>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={s.useCalendar ?? !!view.calendarConnected}
+              onChange={(e) => save({ useCalendar: e.target.checked }, "Calendar")}
+            />{" "}
+            Use my calendar
+          </label>
+          <p className="hint">
+            A recording takes the title of the calendar meeting it's in, found through Claude's Microsoft 365
+            connector. The scratchpad shows it, with Change if it's the wrong one.
+            {view.calendarConnected === false &&
+              " Microsoft 365 isn't connected in Claude yet: connect it in claude.ai, Settings → Connectors."}
+          </p>
+        </div>
+
         <label>Keep audio for</label>
         <div>
           <div className="row">
@@ -611,7 +633,7 @@ export default function Settings() {
       <p className={error ? "error" : "message"}>{error || saved || " "}</p>
 
       <h2>Setup</h2>
-      <Checks />
+      <Checks onResults={load} />
 
       <h2>Claude</h2>
       <ClaudeConnections home={homeOf(view)} />

@@ -27,6 +27,10 @@ pub struct Settings {
     pub hotkey: String,
     /// Days to keep a session's audio; 0 keeps it for ever. Step 9 uses it.
     pub keep_audio_days: u32,
+    /// "Use my calendar": recordings look up their calendar event through Claude's
+    /// Microsoft 365 connector. None: on when the connector is connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub use_calendar: Option<bool>,
 }
 
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
@@ -40,6 +44,7 @@ impl Default for Settings {
             model: "sonnet".into(),
             hotkey: "CmdOrCtrl+Shift+R".into(),
             keep_audio_days: 7,
+            use_calendar: None,
         }
     }
 }
@@ -132,6 +137,7 @@ mod tests {
         assert_eq!(settings.template, "default");
         assert_eq!(settings.keep_audio_days, 7);
         assert_eq!(settings.notes_folder, None);
+        assert_eq!(settings.use_calendar, None);
 
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(Settings::load_from(&path), None);
@@ -148,6 +154,7 @@ mod tests {
             model: "".into(),
             hotkey: "CmdOrCtrl+Alt+M".into(),
             keep_audio_days: 0,
+            use_calendar: Some(false),
         };
         settings.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -157,6 +164,7 @@ mod tests {
         assert_eq!(loaded.template, "brief");
         assert_eq!(loaded.model, "sonnet");
         assert_eq!(loaded.keep_audio_days, 0);
+        assert_eq!(loaded.use_calendar, Some(false));
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
     }
 }

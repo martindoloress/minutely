@@ -29,6 +29,8 @@ pub struct Prefs {
     setup_failing: Mutex<bool>,
     /// The last checks found a model missing.
     models_missing: Mutex<bool>,
+    /// Whether the last checks found the Microsoft 365 connector connected. None before they've run.
+    calendar_connected: Mutex<Option<bool>>,
 }
 
 impl Prefs {
@@ -47,7 +49,12 @@ impl Prefs {
 
 /// Loads the settings, before anything that reads them.
 pub fn init(app: &AppHandle) {
-    app.manage(Prefs { current: Mutex::new(Settings::load()), setup_failing: Mutex::new(false), models_missing: Mutex::new(false) });
+    app.manage(Prefs {
+        current: Mutex::new(Settings::load()),
+        setup_failing: Mutex::new(false),
+        models_missing: Mutex::new(false),
+        calendar_connected: Mutex::new(None),
+    });
 }
 
 /// Once the tray is up: on the first run (no settings.json yet) opens the setup
@@ -91,9 +98,11 @@ pub struct View {
     /// None when macOS can't do it for this copy of the app (a development build).
     launch_at_login: Option<bool>,
     launch_at_login_needs_approval: bool,
+    /// From the last checks: what "Use my calendar" means while it's unset.
+    calendar_connected: Option<bool>,
 }
 
-fn view(settings: Settings) -> View {
+fn view(app: &AppHandle, settings: Settings) -> View {
     let login = login_item::status();
     View {
         default_notes_folder: default_notes_folder().to_string_lossy().into_owned(),
@@ -104,6 +113,7 @@ fn view(settings: Settings) -> View {
         models: MODELS.to_vec(),
         launch_at_login: login.map(|s| s != login_item::Status::Off),
         launch_at_login_needs_approval: login == Some(login_item::Status::NeedsApproval),
+        calendar_connected: *app.state::<Prefs>().calendar_connected.lock().unwrap(),
         settings,
     }
 }
@@ -122,7 +132,7 @@ fn default_user_name() -> String {
 
 #[tauri::command]
 pub fn get_settings(app: AppHandle) -> View {
-    view(app.state::<Prefs>().get())
+    view(&app, app.state::<Prefs>().get())
 }
 
 /// Saves the settings and applies what changed. A hotkey another app holds is
@@ -168,7 +178,7 @@ fn save(app: &AppHandle, settings: Settings) -> Result<View, String> {
     if saved.keep_audio_days != old.keep_audio_days {
         crate::retention::run(app);
     }
-    Ok(view(saved))
+    Ok(view(app, saved))
 }
 
 /// First run: save what was chosen (which writes settings.json, so the window
@@ -186,7 +196,7 @@ pub async fn finish_setup(app: AppHandle, settings: Settings) -> Result<(), Stri
 #[tauri::command]
 pub fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<View, String> {
     login_item::set(enabled)?;
-    Ok(view(app.state::<Prefs>().get()))
+    Ok(view(&app, app.state::<Prefs>().get()))
 }
 
 /// One line of `notes check --json`.
@@ -236,6 +246,8 @@ pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckR
     *app.state::<Prefs>().setup_failing.lock().unwrap() = !failing.is_empty();
     *app.state::<Prefs>().models_missing.lock().unwrap() =
         results.iter().any(|c| c.action.as_deref() == Some("download-models"));
+    *app.state::<Prefs>().calendar_connected.lock().unwrap() =
+        results.iter().find(|c| c.id == "calendar").map(|c| c.state == "ok");
     crate::refresh_tray(app);
     Ok(results)
 }

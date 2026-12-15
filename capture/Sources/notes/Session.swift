@@ -67,7 +67,7 @@ func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
 /// finalises the WAV files and meta.json. `onStop` runs after that.
 ///
 /// With `events` (the app's sidecar mode) it also prints JSON lines on stdout
-/// (`started`, `silence`, `audio-back`, `auto-stop`, `stopped`) and stops when it reads `stop`
+/// (`started`, `calendar`, `silence`, `audio-back`, `auto-stop`, `stopped`) and stops when it reads `stop`
 /// on stdin or stdin closes, so the app never has to kill it.
 final class Recorder {
     let session: URL
@@ -86,6 +86,8 @@ final class Recorder {
     private var lastMicRestart: UInt64 = 0
     private var stopping = false
     private var autoStopped = false
+    /// The calendar lookup (`notes calendar --session`), while it runs.
+    private var lookup: Process?
 
     init(session: URL, all: Bool, events: Bool = false) {
         self.session = session
@@ -122,9 +124,10 @@ final class Recorder {
         try writeJSON(meta, to: session.appendingPathComponent("meta.json"))
         try RecorderInfo(pid: getpid(), session: session.path).save()
         log("recording → \(session.path)")
+        startEventLookup()
         if events {
             emit(["event": "started", "session": session.path, "pid": Int(getpid()),
-                  "mode": meta.mode, "tapped": meta.tappedProcesses])
+                  "mode": meta.mode, "tapped": meta.tappedProcesses, "calendar": lookup != nil])
         }
 
         let stop = { [self] in
@@ -152,6 +155,52 @@ final class Recorder {
         }
         startSilenceWatch(stop: stop)
         dispatchMain()
+    }
+
+    /// Looks up the meeting in its own process, so recording never waits for it and
+    /// stopping doesn't cut it short: event.json is written whenever it ends.
+    /// With `events`, its result is passed on as a `calendar` line.
+    private func startEventLookup() {
+        guard CalendarLookup.useCalendar != false else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
+        p.arguments = ["calendar", "--session", session.path, "--at", CalendarLookup.iso(meta.startedAt)]
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        p.terminationHandler = { [self] p in
+            let status = p.terminationStatus
+            DispatchQueue.main.async { self.lookupEnded(status: status) }
+        }
+        do {
+            try p.run()
+            try "\(p.processIdentifier)\n".write(to: CalendarLookup.markerFile(session), atomically: true, encoding: .utf8)
+            lookup = p
+            log("calendar: looking up the meeting")
+        } catch {
+            log("calendar: can't start the lookup: \(error.localizedDescription)")
+        }
+    }
+
+    /// Titles and names stay out of the log: only whether an event was found.
+    private func lookupEnded(status: Int32) {
+        lookup = nil
+        try? FileManager.default.removeItem(at: CalendarLookup.markerFile(session))
+        guard !stopping else { return }
+        let file = CalendarLookup.eventFile(session)
+        var document = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        if document == nil {
+            log("calendar: the lookup ended (status \(status)) without writing event.json")
+            document = CalendarLookup.document(error: "The calendar lookup failed", at: meta.startedAt)
+        } else if let error = document?["error"] as? String {
+            log("calendar: no event (\(error))")
+        } else {
+            let found = document?["event"] is [String: Any]
+            let choices = (document?["choices"] as? [Any])?.count ?? 0
+            let ambiguous = document?["ambiguous"] as? Bool == true
+            log("calendar: \(found ? "event found" : ambiguous ? "more than one event is on" : "no event on"), \(choices) to choose from")
+        }
+        if events, let document { emit(["event": "calendar", "calendar": document]) }
     }
 
     /// No call audio for this long: warn ("only my mic is being recorded").

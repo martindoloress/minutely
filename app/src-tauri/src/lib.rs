@@ -276,6 +276,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scratchpad::scratchpad_session,
             scratchpad::save_bullets,
+            scratchpad::choose_meeting,
             meetings::list_meetings,
             meetings::get_meeting,
             meetings::requested_meeting,

@@ -48,13 +48,55 @@ struct Running {
     mic_silent: bool,
     /// The recorder stopped itself after a long silence on both tracks.
     auto_stopped: bool,
+    /// The meeting in the calendar, for the scratchpad.
+    calendar: Calendar,
+}
+
+/// Where the recording's calendar lookup is.
+#[derive(Clone, Debug, Default)]
+pub enum Calendar {
+    /// "Use my calendar" is off.
+    #[default]
+    Off,
+    Looking,
+    /// What the recorder sent, or what Change wrote since.
+    Ready(EventFile),
+}
+
+/// The parts of the session's `event.json` the app uses (CalendarLookup.swift writes it).
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct EventFile {
+    pub event: Option<CalendarEvent>,
+    pub picked_by: Option<String>,
+    pub ambiguous: bool,
+    pub choices: Vec<CalendarEvent>,
+    pub error: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct CalendarEvent {
+    pub title: String,
+    /// ISO 8601 with an offset.
+    pub start: String,
+    pub end: String,
+    pub teams: bool,
+    pub attendees: Vec<serde_json::Value>,
 }
 
 /// One line of `notes record --events` output. Unknown fields are ignored.
 #[derive(Deserialize, Debug)]
 #[serde(tag = "event", rename_all = "kebab-case")]
 enum Event {
-    Started { session: PathBuf },
+    Started {
+        session: PathBuf,
+        /// A calendar lookup started too.
+        #[serde(default)]
+        calendar: bool,
+    },
+    /// The calendar lookup ended: the session's event.json.
+    Calendar { calendar: EventFile },
     Silence { track: String, seconds: u64 },
     AudioBack { track: String },
     AutoStop { seconds: u64 },
@@ -84,6 +126,14 @@ impl Recorder {
 
     /// The session being recorded and how long it has been going, once it has started.
     /// Still there while stopping, so the scratchpad's last words are saved.
+    pub fn calendar(&self) -> Calendar {
+        self.running.lock().unwrap().as_ref().map(|r| r.calendar.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn set_calendar(&self, calendar: Calendar) {
+        self.update(|r| r.calendar = calendar);
+    }
+
     pub fn session_clock(&self) -> Option<(PathBuf, Duration)> {
         let running = self.running.lock().unwrap();
         let r = running.as_ref()?;
@@ -134,6 +184,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         others_silent: false,
         mic_silent: false,
         auto_stopped: false,
+        calendar: Calendar::Off,
     });
     drop(running);
     crate::refresh_tray(app);
@@ -151,11 +202,12 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         let mut error = None;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             match serde_json::from_str::<Event>(&line) {
-                Ok(Event::Started { session }) => {
+                Ok(Event::Started { session, calendar }) => {
                     eprintln!("minutely: recording to {}", session.display());
                     app.state::<Recorder>().update(|r| {
                         r.session = Some(session);
                         r.started_at = Some(Instant::now());
+                        r.calendar = if calendar { Calendar::Looking } else { Calendar::Off };
                     });
                     crate::refresh_tray(&app);
                     crate::scratchpad::begin(&app);
@@ -168,6 +220,11 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                             "This meeting is transcribed once you download them. Click to open Settings.",
                         );
                     }
+                }
+                Ok(Event::Calendar { calendar }) => {
+                    // The recorder logs the outcome without the title.
+                    app.state::<Recorder>().set_calendar(Calendar::Ready(calendar));
+                    crate::scratchpad::update(&app);
                 }
                 Ok(Event::Silence { track, seconds }) if track == "me" => {
                     eprintln!("minutely: no audio from the mic for {seconds}s");

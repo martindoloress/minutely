@@ -98,6 +98,13 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - If the lookup is still running when the recording stops, `event.json` is written when it ends, and the notes job waits for it, up to the same 60 seconds.
    - Settings: "Use my calendar", on by default when the connector check passes.
    - Checkpoint: start a recording during a calendar meeting and see its title in the scratchpad within about 15 seconds. Change it, and `event.json` follows. Start one with the network off, and the recording is unaffected.
+   - Built 2026-12-15:
+     - The recorder starts `notes calendar --session <dir> --at <start>` as its own process, so stopping never waits for Claude and doesn't cut the lookup short. It holds its pid in `.event-lookup` while it runs, writes `event.json` when it ends (with an `error` when there's no calendar), then the recorder passes the file on as a `calendar` line (named so to keep it apart from the `event` key every line has). `started` says whether a lookup began. The log says only whether an event was found, never its title.
+     - `event.json`: `{"version": 1, "at", "event": {…} or null, "picked_by": "calendar" | "you" | null, "ambiguous", "choices": [{…}], "error"?}`, each event as `notes calendar --json` gives it (title, start, end, organizer, attendees with addresses, teams, …). The choices are the pick's candidates, then other events on within an hour of the start, never cancelled, declined or all-day ones.
+     - `summarise` waits while `.event-lookup` is there and its process is alive, up to the lookup's timeout plus 15 seconds from when it started.
+     - Scratchpad: "Finding the meeting in your calendar…", then the title with **Change**, "Which meeting is this?" with the choices when two are level, "Not a calendar meeting", or "No calendar for this recording" (the reason on hover). Change rewrites `event.json` (`picked_by` "you") through `.event.json.tmp` and a rename; only while still recording.
+     - Settings: **Calendar: Use my calendar** (`useCalendar` in settings.json). Unset means on when the setup check finds Microsoft 365 connected; the lookup checks that itself first (about 2 seconds, no tokens), so nobody without the connector pays for a lookup.
+   - Checked so far: the recorder in the app's mode (`record --events --all`) sends `started` with `calendar: true` and then `calendar`, and stopping 3 seconds in left the lookup running; `summarise` waited for it and `event.json` arrived 20 seconds later. The lookups took 20–34 seconds, slower than step 0's 11. Still to check in the app: the title in the scratchpad during a real meeting, Change, and the network off.
 3. **Notes use the event.**
    - The prompt gets a `<meeting>` block before the transcript: the title, and the attendees by name, marked as the invite list ("not everyone may have joined, and others may have joined").
    - 1:1 rule: when the invite has exactly one other person, the rules say "Others" is that person unless the transcript clearly shows someone else.
@@ -184,3 +191,4 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 
 - Planned 2026-12-15.
 - 2026-12-15: step 0 checked on this Mac (the testers' connectors still to check). Step 1 built: `notes calendar`, its tests and the optional calendar check.
+- 2026-12-15: step 2 built: the lookup as each recording starts, `event.json`, the meeting and Change in the scratchpad, and "Use my calendar". Its app checkpoint is still to do, during a real meeting.

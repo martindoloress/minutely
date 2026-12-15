@@ -173,6 +173,44 @@ import Testing
         #expect(p.candidates == [0, 1])
     }
 
+    // MARK: a recording's event
+
+    @Test func choicesAreCandidatesThenNearbyEvents() {
+        let events = [Self.ev("Early", Self.t(8, 0), Self.t(8, 30)),          // ended over an hour before
+                      Self.ev("Before", Self.t(9, 0), Self.t(9, 45)),         // ended 20 minutes before
+                      Self.ev("Now", Self.t(10, 0), Self.t(10, 30)),
+                      Self.ev("Cancelled", Self.t(10, 0), Self.t(10, 30), cancelled: true),
+                      Self.ev("Next", Self.t(10, 30), Self.t(11, 0)),
+                      Self.ev("Late", Self.t(12, 0), Self.t(12, 30))]         // starts over an hour after
+        #expect(CalendarLookup.choices(events, at: Self.t(10, 5)) == [2, 4, 1])
+    }
+
+    @Test func documentHasThePickAndHowItWasPicked() throws {
+        let events = [Self.ev("Now", Self.t(10, 0), Self.t(10, 30)), Self.ev("Next", Self.t(10, 30), Self.t(11, 0))]
+        let d = CalendarLookup.document(events: events, at: Self.t(10, 5))
+        #expect((d["event"] as? [String: Any])?["title"] as? String == "Now")
+        #expect(d["picked_by"] as? String == "calendar")
+        #expect(d["ambiguous"] as? Bool == false)
+        #expect((d["choices"] as? [[String: Any]])?.compactMap { $0["title"] as? String } == ["Now", "Next"])
+        #expect(d["error"] == nil)
+        // It goes through JSON (event.json).
+        _ = try JSONSerialization.data(withJSONObject: d)
+    }
+
+    @Test func documentWithNoMeetingOrATie() {
+        let none = CalendarLookup.document(events: [], at: Self.t(10, 5))
+        #expect(none["event"] is NSNull)
+        #expect(none["picked_by"] is NSNull)
+        let tie = CalendarLookup.document(events: [Self.ev("A", Self.t(10, 0), Self.t(10, 30)),
+                                                   Self.ev("B", Self.t(10, 0), Self.t(11, 0))], at: Self.t(10, 1))
+        #expect(tie["event"] is NSNull)
+        #expect(tie["ambiguous"] as? Bool == true)
+        #expect((tie["choices"] as? [Any])?.count == 2)
+        let failed = CalendarLookup.document(error: "no network", at: Self.t(10, 5))
+        #expect(failed["error"] as? String == "no network")
+        #expect((failed["choices"] as? [Any])?.isEmpty == true)
+    }
+
     // MARK: the window
 
     @Test func queryRangeIsWholeDays() {

@@ -1,9 +1,94 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /// What the app says about the recording (scratchpad.rs).
-type Session = { id: string; elapsedMs: number };
+type Session = { id: string; elapsedMs: number; meeting: Meeting | null };
+
+/// The calendar meeting; null when "Use my calendar" is off.
+type Meeting = {
+  looking: boolean;
+  title: string | null;
+  chosen: number | null;
+  byYou: boolean;
+  ambiguous: boolean;
+  error: string | null;
+  choices: Choice[];
+};
+type Choice = { title: string; start: string; end: string; teams: boolean; people: number };
+
+function hm(iso: string) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/// The meeting's title and Change, under the clock.
+function MeetingLine({ id, meeting, onDone }: { id: string; meeting: Meeting; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const asking = meeting.ambiguous && !meeting.byYou;
+
+  const choose = (choice: number | null) => {
+    invoke("choose_meeting", { id, choice }).then(
+      () => {
+        setOpen(false);
+        setError(null);
+        onDone();
+      },
+      (e) => setError(String(e)),
+    );
+  };
+
+  if (meeting.looking) return <p className="meeting muted">Finding the meeting in your calendar…</p>;
+  if (meeting.error && !meeting.choices.length && !meeting.byYou) {
+    return (
+      <p className="meeting muted" title={meeting.error}>
+        No calendar for this recording
+      </p>
+    );
+  }
+  const canChange = meeting.choices.length > 0 || meeting.title !== null;
+  return (
+    <div className="meeting">
+      <p>
+        {asking ? (
+          <span>Which meeting is this?</span>
+        ) : meeting.title !== null ? (
+          <span className="title" title={meeting.title}>
+            {meeting.title}
+          </span>
+        ) : (
+          <span className="muted">Not a calendar meeting</span>
+        )}
+        {canChange && !asking && (
+          <button className="link" onClick={() => setOpen(!open)}>
+            {open ? "Cancel" : "Change"}
+          </button>
+        )}
+      </p>
+      {(open || asking) && (
+        <ul className="choices">
+          {meeting.choices.map((c, i) => (
+            <li key={i}>
+              <button className={i === meeting.chosen ? "chosen" : ""} onClick={() => choose(i)}>
+                <span className="when">
+                  {hm(c.start)}–{hm(c.end)}
+                </span>{" "}
+                {c.title}
+              </button>
+            </li>
+          ))}
+          <li>
+            <button className={meeting.title === null && meeting.byYou ? "chosen" : ""} onClick={() => choose(null)}>
+              Not a calendar meeting
+            </button>
+          </li>
+        </ul>
+      )}
+      {error && <p className="error">Not changed: {error}</p>}
+    </div>
+  );
+}
 
 /// One bullet: seconds since the recording started, and what was typed.
 type Bullet = { at: number; text: string };
@@ -24,6 +109,7 @@ function markdown(bullets: Bullet[], draft: Bullet | null) {
 
 export default function Scratchpad() {
   const [session, setSession] = useState<{ id: string; startedAt: number } | null>(null);
+  const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [bullets, setBullets] = useState<Bullet[]>([]);
   const [draft, setDraft] = useState<Bullet | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -40,8 +126,10 @@ export default function Scratchpad() {
   // A new recording (or none) starts a fresh page.
   useEffect(() => {
     const begin = (s: Session | null) => {
-      input.current?.focus();
+      // The same recording announced again carries news of its meeting.
+      setMeeting(s?.meeting ?? null);
       if ((s?.id ?? null) === current.current) return;
+      input.current?.focus();
       current.current = s?.id ?? null;
       dirty.current = false;
       setBullets([]);
@@ -51,6 +139,16 @@ export default function Scratchpad() {
     };
     invoke<Session | null>("scratchpad_session").then(begin);
     const unlisten = listen<Session | null>("scratchpad-session", (e) => begin(e.payload));
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
+
+  // Opened from the menu again: back to typing, unless a bullet is being edited.
+  useEffect(() => {
+    const unlisten = getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+      if (focused && !(document.activeElement instanceof HTMLInputElement)) input.current?.focus();
+    });
     return () => {
       unlisten.then((f) => f());
     };
@@ -104,6 +202,7 @@ export default function Scratchpad() {
       <header>
         <span className="rec" aria-hidden /> Recording <span className="clock">{stamp(seconds)}</span>
       </header>
+      {meeting && <MeetingLine id={session.id} meeting={meeting} onDone={() => input.current?.focus()} />}
       <ol ref={list}>
         {bullets.map((b, i) => (
           <li key={i}>

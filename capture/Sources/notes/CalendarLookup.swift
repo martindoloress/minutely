@@ -299,6 +299,109 @@ enum CalendarLookup {
         return d
     }
 
+    // MARK: a recording's event (event.json)
+
+    /// `<session>/event.json`: the meeting a recording belongs to. Written by the
+    /// lookup when it ends, and rewritten by the app's scratchpad on Change.
+    /// `{"version": 1, "at", "event": {…} or null, "picked_by": "calendar" | "you" | null,
+    ///   "ambiguous", "choices": [{…}], "error"?}`. Event objects are `json(Event)`.
+    static func eventFile(_ session: URL) -> URL { session.appendingPathComponent("event.json") }
+    /// Holds the lookup's pid while it runs, so the notes can wait for it.
+    static func markerFile(_ session: URL) -> URL { session.appendingPathComponent(".event-lookup") }
+
+    /// Whether a recording looks up its event: "Use my calendar" in Settings. Unset
+    /// means on when the connector is connected (checked by the lookup itself).
+    static var useCalendar: Bool? { Settings.current.useCalendar }
+
+    /// What the scratchpad's Change list offers: the pick's candidates first, then
+    /// other events on within an hour of `at`, closest first. Never skipped ones.
+    static func choices(_ events: [Event], at: Date) -> [Int] {
+        let candidates = pick(events, at: at).candidates
+        let near = events.indices
+            .filter { i in
+                let e = events[i]
+                return e.skipReason == nil && !candidates.contains(i)
+                    && e.start <= at.addingTimeInterval(3600) && e.end >= at.addingTimeInterval(-3600)
+            }
+            .sorted { abs(events[$0].start.timeIntervalSince(at)) < abs(events[$1].start.timeIntervalSince(at)) }
+        return candidates + near
+    }
+
+    /// event.json for a lookup's result.
+    static func document(events: [Event], at: Date) -> [String: Any] {
+        let pick = pick(events, at: at)
+        let event = pick.index.map { json(events[$0]) }
+        return ["version": 1, "at": iso(at), "event": event ?? NSNull(),
+                "picked_by": event == nil ? NSNull() : "calendar", "ambiguous": pick.ambiguous,
+                "choices": choices(events, at: at).map { json(events[$0]) }]
+    }
+
+    static func document(error: String, at: Date) -> [String: Any] {
+        ["version": 1, "at": iso(at), "event": NSNull(), "picked_by": NSNull(), "ambiguous": false,
+         "choices": [Any](), "error": error]
+    }
+
+    static func write(_ document: [String: Any], to url: URL) throws {
+        let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: url, options: .atomic) // a temporary file and a rename
+    }
+
+    /// `notes calendar --session <dir> --at <time>`, started by the recorder in its
+    /// own process so a recording that stops never waits for Claude. Writes
+    /// event.json (with an error when there's no calendar) and removes the marker.
+    static func forSession(_ session: URL, at: String?) -> Never {
+        // A Ctrl-C meant for `notes start --fg` mustn't cut the lookup short.
+        signal(SIGINT, SIG_IGN)
+        signal(SIGHUP, SIG_IGN)
+        let marker = markerFile(session)
+        func finish(_ status: Int32) -> Never { // exit() skips defer
+            try? FileManager.default.removeItem(at: marker)
+            exit(status)
+        }
+        let now = at.flatMap { parseTime($0) } ?? Date()
+        let document: [String: Any]
+        if useCalendar == nil, Check.calendar().state != "ok" {
+            document = Self.document(error: "Microsoft 365 isn't connected in Claude", at: now)
+        } else {
+            do {
+                let result = try lookup(from: now, to: now.addingTimeInterval(60))
+                document = Self.document(events: result.events, at: now)
+            } catch {
+                document = Self.document(error: error.localizedDescription, at: now)
+            }
+        }
+        let file = eventFile(session)
+        // Already chosen by you: don't overwrite it.
+        if let old = try? Data(contentsOf: file),
+           let o = try? JSONSerialization.jsonObject(with: old) as? [String: Any], o["picked_by"] as? String == "you" {
+            finish(0)
+        }
+        do { try write(document, to: file) } catch {
+            eprint("notes: can't write \(file.path): \(error.localizedDescription)\n")
+            finish(1)
+        }
+        finish(0)
+    }
+
+    /// Before the notes are written: if the recording's lookup is still running,
+    /// wait for it, up to the lookup's own timeout from when it started.
+    static func waitForLookup(session: URL) {
+        let marker = markerFile(session)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: marker.path) else { return }
+        let started = attributes[.modificationDate] as? Date ?? Date()
+        let deadline = started.addingTimeInterval(timeout + 15)
+        let pid = (try? String(contentsOf: marker, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        var said = false
+        while FileManager.default.fileExists(atPath: marker.path), Date() < deadline {
+            if let pid, !isAlive(pid) { break }
+            if !said {
+                Notes.status("Waiting for the calendar…")
+                said = true
+            }
+            usleep(500_000)
+        }
+    }
+
     // MARK: `notes calendar`
 
     /// "10:30" (today), "2026-12-15 10:30", "2026-12-15" or ISO 8601.

@@ -61,6 +61,78 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* The calendar meeting under the clock, with Change. */
+.scratchpad .meeting {
+  font-size: 12px;
+  margin: 0;
+}
+
+.scratchpad .meeting p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.scratchpad .meeting .title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.scratchpad button.link {
+  font: inherit;
+  color: #0a84ff;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.scratchpad .choices {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.scratchpad .choices button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scratchpad .choices li + li {
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+}
+
+.scratchpad .choices button:hover {
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.scratchpad .choices button.chosen {
+  font-weight: 600;
+}
+
+.scratchpad .choices .when {
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
 .scratchpad ol {
   flex: 1;
   overflow-y: auto;

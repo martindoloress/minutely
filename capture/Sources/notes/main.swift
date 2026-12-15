@@ -29,7 +29,9 @@ usage: notes <command>
                          list your calendar events (today by default) through
                          Claude's Microsoft 365 connector, and mark the one a
                          recording started at --at (default now) would pick.
-                         Times: HH:mm, yyyy-MM-dd HH:mm or ISO 8601
+                         Times: HH:mm, yyyy-MM-dd HH:mm or ISO 8601.
+                         With --session <dir>, writes the pick to that session's
+                         event.json instead (the recorder does this as it starts)
   check [--json] [--ask-microphone]
                          check permissions, whisper-cli, the models, Claude Code's
                          login and the notes folder, each with a hint to fix it
@@ -276,6 +278,9 @@ do {
     case "templates":
         print(Notes.templateNames().joined(separator: "\n"))
     case "calendar":
+        if let session = value("--session") {
+            CalendarLookup.forSession(URL(fileURLWithPath: session, isDirectory: true), at: value("--at"))
+        }
         CalendarLookup.run(from: value("--from"), to: value("--to"), at: value("--at"), json: flags.contains("--json"))
     case "check":
         Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"))
