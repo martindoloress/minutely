@@ -1,0 +1,185 @@
+import Foundation
+import Testing
+@testable import notes
+
+/// Canned connector replies, shaped like what Claude returned on 2026-12-15 (see
+/// CalendarLookup's header). Names and addresses are made up.
+@Suite struct CalendarTests {
+    static let sydney = TimeZone(identifier: "Australia/Sydney")!
+    static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = sydney; return c }
+    /// 2026-12-15 at hh:mm in Sydney (AEDT, +11:00).
+    static func t(_ hh: Int, _ mm: Int, day: Int = 15) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hh, minute: mm))!
+    }
+    static let after = t(0, 0), before = t(0, 0, day: 16)
+
+    static func event(_ subject: String, _ start: String, _ end: String,
+                      zone: String = "AUS Eastern Standard Time", allDay: Bool = false, cancelled: Bool = false,
+                      response: String? = "accepted", location: String? = "Microsoft Teams Meeting",
+                      teamsLink: Bool = true, organizer: String? = #"{"name": "Avery Stone", "address": "avery.stone@example.com"}"#,
+                      attendees: String = #"[{"name": "Avery Stone", "address": "avery.stone@example.com"}, {"name": "Sam Me", "address": "Sam.Me@example.com"}]"#) -> String {
+        """
+        {"subject": "\(subject)", "start": {"dateTime": "2026-12-15T\(start):00.0000000", "timeZone": "\(zone)"},
+         "end": {"dateTime": "2026-12-15T\(end):00.0000000", "timeZone": "\(zone)"},
+         "organizer": \(organizer ?? "null"), "attendees": \(attendees), "isAllDay": \(allDay), "isCancelled": \(cancelled),
+         "response": \(response.map { "\"\($0)\"" } ?? "null"), "location": \(location.map { "\"\($0)\"" } ?? "null"),
+         "teamsLink": \(teamsLink)}
+        """
+    }
+
+    static func reply(_ events: String...) -> String {
+        #"{"me": "sam.me@example.com", "events": ["# + events.joined(separator: ",") + "]}"
+    }
+
+    static func parse(_ reply: String) throws -> [CalendarLookup.Event] {
+        try CalendarLookup.parse(reply: reply, after: after, before: before)
+    }
+
+    // MARK: parsing
+
+    @Test func readsWindowsZoneTimes() throws {
+        let events = try Self.parse(Self.reply(Self.event("Standup", "09:30", "09:45")))
+        #expect(events.count == 1)
+        #expect(events[0].start == Self.t(9, 30))
+        #expect(events[0].end == Self.t(9, 45))
+    }
+
+    @Test func readsUTCWithZ() throws {
+        let e = #"{"subject": "Late", "start": {"dateTime": "2026-12-15T03:30:00Z", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-15T04:00:00Z", "timeZone": "UTC"}, "organizer": null, "attendees": [], "isAllDay": false, "isCancelled": false, "response": null, "location": null, "teamsLink": false}"#
+        let events = try Self.parse(Self.reply(e))
+        #expect(events[0].start == Self.t(14, 30))
+    }
+
+    @Test func readsIANAZone() throws {
+        let events = try Self.parse(Self.reply(Self.event("Call", "10:00", "10:30", zone: "Australia/Sydney")))
+        #expect(events[0].start == Self.t(10, 0))
+    }
+
+    @Test func dropsYouAndDuplicatesFromAttendees() throws {
+        let events = try Self.parse(Self.reply(Self.event("1:1", "10:00", "10:30")))
+        #expect(events[0].attendees == [.init(name: "Avery Stone", address: "avery.stone@example.com")])
+    }
+
+    @Test func organizerCountsWhenNotInAttendees() throws {
+        // As the organizer you're not in the attendees; as an invitee, the organizer may not be either.
+        let events = try Self.parse(Self.reply(Self.event("Review", "10:00", "10:30",
+            attendees: #"[{"name": "Jo Park", "address": "jo.park@example.com"}]"#)))
+        #expect(events[0].attendees.map(\.name) == ["Avery Stone", "Jo Park"])
+    }
+
+    @Test func nullAttendeesAndOrganizer() throws {
+        let events = try Self.parse(Self.reply(Self.event("Reminder", "09:00", "09:15", location: nil, teamsLink: false,
+                                                          organizer: nil, attendees: "[]")))
+        #expect(events[0].attendees.isEmpty)
+        #expect(events[0].organizer == nil)
+        #expect(!events[0].teams)
+    }
+
+    @Test func teamsFromLocationOrLink() throws {
+        let events = try Self.parse(Self.reply(
+            Self.event("Location only", "09:00", "09:30", teamsLink: false),
+            Self.event("Link only", "10:00", "10:30", location: "Room 4"),
+            Self.event("Neither", "11:00", "11:30", location: "Cafe", teamsLink: false)))
+        #expect(events.map(\.teams) == [true, true, false])
+    }
+
+    @Test func extraTextAroundJSON() throws {
+        let events = try Self.parse("Here are your events:\n```json\n" + Self.reply(Self.event("Standup", "09:30", "09:45")) + "\n```\nDone.")
+        #expect(events.count == 1)
+    }
+
+    @Test func emptyDay() throws {
+        #expect(try Self.parse(Self.reply()).isEmpty)
+    }
+
+    @Test func rejectsBadJSON() {
+        #expect(throws: NotesError.self) { try Self.parse("I couldn't find the calendar tool.") }
+        #expect(throws: NotesError.self) { try Self.parse(#"{"me": "sam.me@example.com", "events": [{"subject": "x"}]}"#) }
+        #expect(throws: NotesError.self) { try Self.parse(#"{"events": []}"#) }
+        #expect(throws: NotesError.self) { try Self.parse(#"{"me": "nobody", "events": []}"#) }
+    }
+
+    @Test func rejectsWrongTypes() {
+        let e = Self.event("Standup", "09:30", "09:45").replacingOccurrences(of: #""isAllDay": false"#, with: #""isAllDay": "no""#)
+        #expect(throws: NotesError.self) { try Self.parse(Self.reply(e)) }
+    }
+
+    @Test func rejectsUnreadableTimes() {
+        #expect(throws: NotesError.self) { try Self.parse(Self.reply(Self.event("x", "9.30", "09:45"))) }
+        #expect(throws: NotesError.self) { try Self.parse(Self.reply(Self.event("x", "09:30", "09:45", zone: "Mars Standard Time"))) }
+        #expect(throws: NotesError.self) { try Self.parse(Self.reply(Self.event("x", "10:00", "09:00"))) }
+    }
+
+    @Test func rejectsTimesOutsideTheWindow() {
+        let tomorrow = Self.event("Tomorrow", "09:00", "09:30").replacingOccurrences(of: "2026-12-15", with: "2026-12-17")
+        // One bad event rejects the whole reply, good ones included.
+        #expect(throws: NotesError.self) { try Self.parse(Self.reply(Self.event("Today", "09:00", "09:30"), tomorrow)) }
+    }
+
+    @Test func acceptsAnEventStillOnAtTheWindowStart() throws {
+        let overnight = Self.event("Overnight", "23:00", "23:30").replacingOccurrences(of: #""dateTime": "2026-12-15T23:00"#, with: #""dateTime": "2026-12-14T23:00"#)
+            .replacingOccurrences(of: "2026-12-15T23:30", with: "2026-12-15T00:30")
+        #expect(try Self.parse(Self.reply(overnight)).count == 1)
+    }
+
+    // MARK: picking
+
+    static func ev(_ title: String, _ start: Date, _ end: Date, teams: Bool = true, allDay: Bool = false,
+                   cancelled: Bool = false, declined: Bool = false) -> CalendarLookup.Event {
+        .init(title: title, start: start, end: end, organizer: nil, attendees: [], teams: teams,
+              allDay: allDay, cancelled: cancelled, declined: declined)
+    }
+
+    @Test func picksTheMeetingOnNow() {
+        let events = [Self.ev("A", Self.t(9, 0), Self.t(9, 30)), Self.ev("B", Self.t(10, 0), Self.t(10, 30))]
+        #expect(CalendarLookup.pick(events, at: Self.t(10, 5)).index == 1)
+    }
+
+    @Test func picksOneStartingWithinTenMinutes() {
+        let events = [Self.ev("A", Self.t(10, 0), Self.t(10, 30))]
+        #expect(CalendarLookup.pick(events, at: Self.t(9, 52)).index == 0)
+        #expect(CalendarLookup.pick(events, at: Self.t(9, 49)).index == nil)
+        #expect(CalendarLookup.pick(events, at: Self.t(10, 30)).index == nil) // over
+    }
+
+    @Test func overlappingPrefersTheClosestStart() {
+        // A runs long; B has just started.
+        let events = [Self.ev("A", Self.t(9, 0), Self.t(11, 0)), Self.ev("B", Self.t(10, 0), Self.t(10, 30))]
+        let p = CalendarLookup.pick(events, at: Self.t(10, 2))
+        #expect(p.index == 1)
+        #expect(p.candidates == [1, 0])
+    }
+
+    @Test func teamsComesFirst() {
+        let events = [Self.ev("Room", Self.t(10, 0), Self.t(10, 30), teams: false),
+                      Self.ev("Teams", Self.t(9, 30), Self.t(11, 0))]
+        #expect(CalendarLookup.pick(events, at: Self.t(10, 0)).index == 1)
+    }
+
+    @Test func skipsCancelledDeclinedAndAllDay() {
+        let events = [Self.ev("Leave", Self.t(0, 0), Self.t(0, 0, day: 16), allDay: true),
+                      Self.ev("Cancelled", Self.t(10, 0), Self.t(10, 30), cancelled: true),
+                      Self.ev("Declined", Self.t(10, 0), Self.t(10, 30), declined: true)]
+        let p = CalendarLookup.pick(events, at: Self.t(10, 5))
+        #expect(p == .init(index: nil, candidates: [], ambiguous: false))
+        #expect(events.map(\.skipReason) == ["all day", "cancelled", "declined"])
+    }
+
+    @Test func aTieAsks() {
+        let events = [Self.ev("A", Self.t(10, 0), Self.t(10, 30)), Self.ev("B", Self.t(10, 0), Self.t(11, 0))]
+        let p = CalendarLookup.pick(events, at: Self.t(10, 1))
+        #expect(p.index == nil)
+        #expect(p.ambiguous)
+        #expect(p.candidates == [0, 1])
+    }
+
+    // MARK: the window
+
+    @Test func queryRangeIsWholeDays() {
+        let (a, b) = CalendarLookup.queryRange(from: Self.t(10, 0), to: Self.t(10, 10), calendar: Self.cal)
+        #expect(a == Self.t(0, 0))
+        #expect(b == Self.t(0, 0, day: 16))
+        let (_, b2) = CalendarLookup.queryRange(from: Self.t(0, 0), to: Self.t(0, 0, day: 16), calendar: Self.cal)
+        #expect(b2 == Self.t(0, 0, day: 16))
+    }
+}

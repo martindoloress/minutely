@@ -71,6 +71,16 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - For a day with a Teams meeting, a non-Teams meeting, an all-day event, a meeting room booking and a declined meeting, see what `outlook_calendar_search` returns. Check the time zone of `start` and `end`, what `location` and `summary` hold for a Teams invite, how rooms appear and what `calendarOwnerResponse` says for declined. Look at it yourself; nothing from it goes in the repo.
    - Check both testers have the Microsoft 365 connector connected in claude.ai, and that `claude mcp list` shows it as Connected for them.
    - Checkpoint: the fields this plan relies on are there, and the Teams check and room filter rules are written down.
+   - Found 2026-12-15, from a week of this Mac's calendar:
+     - **Times.** Asked with a date range and `order`, `start` and `end` are a wall-clock `dateTime` ("2026-12-15T09:30:00.0000000") with the mailbox's **Windows** time zone name ("AUS Eastern Standard Time"), not UTC. Foundation doesn't know Windows names; ICU's `ucal_getTimeZoneIDForWindowsID` in libicucore does ("Australia/Sydney"). The free-text search path (`query` without dates or `order`) returns UTC with a trailing Z and most fields null instead, so the prompt always asks for a range. A range given as ISO 8601 with an offset is read correctly.
+     - **Teams check.** Every Teams invite seen has `location` "Microsoft Teams Meeting". `summary` is cut at about 250 characters, so its teams.microsoft.com link can be cut off. Rule: Teams when `location` contains "Microsoft Teams" or the summary has a teams.microsoft.com link. Leave and away all-day events carry a Teams location too; they're skipped as all-day anyway.
+     - **You in the attendees.** You're listed when invited, but not when you organized it, and the organizer isn't always in the attendees. So the people in a meeting are the organizer plus the attendees, deduplicated by address, minus your own address, which comes from the connector's `get_me` in the same call.
+     - **Cancelled** events stay on the calendar with `isCancelled` true and "Canceled: " in the subject.
+     - **Declined:** none seen. Outlook removes declined meetings by default; `calendarOwnerResponse` "declined" is still skipped. Seen values: `accepted`, `notResponded`, `organizer`. `showAs` "tentative" is kept as a normal meeting.
+     - **Rooms:** no room resources appear in this calendar (a room named in an event's subject was an ordinary event), and the connector gives no attendee type. No room filter for now; revisit if one turns up as an attendee.
+     - `attendees`/`namedAttendees` are null, not empty, with no invitees. A day of 6 events took 18–21 seconds and about 1 cent with Haiku.
+     - **Flags.** `--tools ""` hides the connector's tools as well (they're deferred behind ToolSearch), so it can't be used. `--setting-sources ""` keeps the claude.ai connectors. Claude Code needs `USER` to find its login in the keychain, so `Notes.run` fills in `HOME`, `USER` and `LOGNAME` when the environment lacks them.
+     - Still to do: check both testers have the connector connected.
 1. **`notes calendar`.**
    - `notes calendar [--from <time>] [--to <time>] [--json]` runs `claude -p` with:
      - `--allowedTools=mcp__claude_ai_Microsoft_365__outlook_calendar_search` (with `=`: the flag takes several values and would swallow the prompt otherwise);
@@ -80,6 +90,8 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - Tests, with canned connector replies: overlapping events, all-day, cancelled, declined, Teams and not, a tie, bad JSON, times outside the window, a reply with extra text around the JSON.
    - `notes check` gets an optional check: is the Microsoft 365 connector connected (from `claude mcp list`, run only when the checks run).
    - Checkpoint: `notes calendar` lists today's meetings correctly, and the built app's `notes` does the same with an empty environment.
+   - Built 2026-12-15 (`capture/Sources/notes/CalendarLookup.swift`): `notes calendar [--from] [--to] [--at] [--json]`, where `--at` picks for another moment, so picking can be checked without a meeting on. Claude is asked for whole local days and copies fixed fields; the code reads the times, rejects the whole reply if one event is malformed or outside the days asked for, and picks. `MINUTELY_CALENDAR_TIMEOUT` (default 60 seconds). Tests in `capture/Tests/notesTests` (`cd capture && swift test`), all with made-up names. `notes check` has an optional "Calendar" check from `claude mcp get "claude.ai Microsoft 365"` (about 2 seconds, no tokens); not connected shows as "–", never as a problem.
+   - Checked: today's 6 events listed with the right times, Teams marks, cancelled and all-day skips and people counts, and the right pick at 09:31 and 11:05, from a terminal and with `env -i`. The built app's copy is still to check.
 2. **The event goes with the recording.**
    - When `notes record` starts, it starts the lookup in the background. When it ends, the recorder writes `event.json` and sends an `event` line in `--events` with the title and the other choices.
    - The scratchpad shows the title and **Change** (other events around now, or "Not a calendar meeting"). A change rewrites `event.json` through a temporary file and rename, like `bullets.md`.
@@ -170,4 +182,5 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 
 ## Progress
 
-- Planned 2026-12-15. Nothing built yet.
+- Planned 2026-12-15.
+- 2026-12-15: step 0 checked on this Mac (the testers' connectors still to check). Step 1 built: `notes calendar`, its tests and the optional calendar check.

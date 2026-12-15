@@ -25,6 +25,11 @@ usage: notes <command>
   save <session> [--json] write notes read from stdin (e.g. pasted from claude.ai)
                          as the session's meeting file
   templates              list the note templates, one name per line
+  calendar [--from <time>] [--to <time>] [--at <time>] [--json]
+                         list your calendar events (today by default) through
+                         Claude's Microsoft 365 connector, and mark the one a
+                         recording started at --at (default now) would pick.
+                         Times: HH:mm, yyyy-MM-dd HH:mm or ISO 8601
   check [--json] [--ask-microphone]
                          check permissions, whisper-cli, the models, Claude Code's
                          login and the notes folder, each with a hint to fix it
@@ -270,6 +275,8 @@ do {
         }
     case "templates":
         print(Notes.templateNames().joined(separator: "\n"))
+    case "calendar":
+        CalendarLookup.run(from: value("--from"), to: value("--to"), at: value("--at"), json: flags.contains("--json"))
     case "check":
         Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"))
     case "models":

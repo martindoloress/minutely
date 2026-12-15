@@ -30,7 +30,7 @@ enum Check {
     }
 
     static func all(askMicrophone: Bool) -> [Result] {
-        [microphone(ask: askMicrophone), systemAudio(), whisper(), model(), vadModel(), claude(), notesFolder()]
+        [microphone(ask: askMicrophone), systemAudio(), whisper(), model(), vadModel(), claude(), calendar(), notesFolder()]
     }
 
     static func run(json: Bool, askMicrophone: Bool) {
@@ -162,6 +162,29 @@ enum Check {
         if let org { detail += " to \(org)" }
         if method != "claude.ai" { detail += " (\(method))" }
         return Result(id: "claude", name: name, state: "ok", detail: detail)
+    }
+
+    /// Optional (milestone 5): Claude's Microsoft 365 connector, which gives meetings
+    /// their calendar titles and attendees. Never a problem: without it, everything
+    /// else works as before. Asks Claude Code's config, which spends no tokens.
+    static func calendar() -> Result {
+        let name = "Calendar (optional)"
+        let hint = "In claude.ai, open Settings > Connectors and connect Microsoft 365. Minutely then reads your calendar through it."
+        guard let claude = try? Notes.findClaude() else {
+            return Result(id: "calendar", name: name, state: "unknown", detail: "Needs Claude Code", hint: hint)
+        }
+        guard let out = try? Notes.run(claude, ["mcp", "get", "claude.ai Microsoft 365"], cwd: FileManager.default.temporaryDirectory,
+                                       stdin: nil, timeout: 20) else {
+            return Result(id: "calendar", name: name, state: "unknown", detail: "Can't tell whether Microsoft 365 is connected", hint: hint)
+        }
+        let status = out.stdout.split(separator: "\n").first { $0.contains("Status:") }
+            .map { $0.split(separator: ":", maxSplits: 1)[1].trimmingCharacters(in: .whitespaces) }
+        if out.status == 0, let status, status.contains("Connected") {
+            return Result(id: "calendar", name: name, state: "ok", detail: "Microsoft 365 connected")
+        }
+        let detail = out.status != 0 ? "Microsoft 365 isn't connected in Claude"
+            : "Microsoft 365: \(status.map { $0.drop { !$0.isLetter } }.map(String.init) ?? "not connected")"
+        return Result(id: "calendar", name: name, state: "unknown", detail: detail, hint: hint)
     }
 
     static func notesFolder() -> Result {

@@ -1,0 +1,373 @@
+import Foundation
+
+/// Milestone 5: the user's calendar events, read through Claude's Microsoft 365
+/// connector. Claude only fetches: it runs `outlook_calendar_search` and copies
+/// fixed fields into JSON. This code checks every field, turns the times into
+/// dates and picks the meeting, so a bad reply means "no calendar", never a guess.
+///
+/// What the connector returns (checked 2026-12-15, docs/milestone-5.md step 0):
+/// - With a date range and `order`, each event's start and end are a wall-clock
+///   `dateTime` ("2026-12-15T09:30:00.0000000") in the mailbox's Windows time zone
+///   ("AUS Eastern Standard Time"). Its free-text search path returns UTC with a
+///   trailing Z and most fields null instead, so the prompt always asks for a range.
+/// - There's no Teams flag: Teams invites have `location` "Microsoft Teams Meeting"
+///   and a teams.microsoft.com link in the (truncated) `summary`.
+/// - You're among the attendees when invited, but not when you're the organizer.
+enum CalendarLookup {
+    struct Person: Codable, Equatable {
+        var name: String
+        var address: String
+    }
+
+    struct Event: Codable, Equatable {
+        var title: String
+        var start: Date
+        var end: Date
+        var organizer: Person?
+        /// Everyone invited apart from you, the organizer included. Not who joined.
+        var attendees: [Person]
+        var teams: Bool
+        var allDay: Bool
+        var cancelled: Bool
+        var declined: Bool
+
+        /// Why this event can't be the meeting being recorded, if it can't.
+        var skipReason: String? {
+            if cancelled { return "cancelled" }
+            if declined { return "declined" }
+            if allDay { return "all day" }
+            return nil
+        }
+    }
+
+    struct Lookup {
+        var events: [Event]
+        var seconds: Double = 0
+        var costUSD: Double?
+    }
+
+    struct Pick: Equatable {
+        /// The event picked, or nil: nothing on, or `ambiguous`.
+        var index: Int?
+        /// The events that could be on, likeliest first: the scratchpad's Change list.
+        var candidates: [Int]
+        /// Two equally likely events: the scratchpad asks instead.
+        var ambiguous: Bool
+    }
+
+    static let tools = [
+        "mcp__claude_ai_Microsoft_365__outlook_calendar_search",
+        "mcp__claude_ai_Microsoft_365__get_me",
+    ]
+
+    /// How long to wait for Claude. Past it the meeting just has no event.
+    static var timeout: TimeInterval {
+        ProcessInfo.processInfo.environment["MINUTELY_CALENDAR_TIMEOUT"].flatMap(TimeInterval.init) ?? 60
+    }
+
+    // MARK: picking
+
+    /// Events that are on at `now` or start within the next 10 minutes, and that
+    /// aren't cancelled, declined or all day. Teams meetings first, then the one
+    /// whose start is closest. Two level at the top is ambiguous.
+    static func pick(_ events: [Event], at now: Date) -> Pick {
+        let soon = now.addingTimeInterval(10 * 60)
+        func key(_ e: Event) -> (Int, Double) { (e.teams ? 0 : 1, abs(e.start.timeIntervalSince(now))) }
+        let candidates = events.indices
+            .filter { let e = events[$0]; return e.skipReason == nil && e.start <= soon && e.end > now }
+            .sorted { key(events[$0]) < key(events[$1]) || (key(events[$0]) == key(events[$1]) && $0 < $1) }
+        guard let first = candidates.first else { return Pick(index: nil, candidates: [], ambiguous: false) }
+        if candidates.count > 1, key(events[candidates[1]]) == key(events[first]) {
+            return Pick(index: nil, candidates: candidates, ambiguous: true)
+        }
+        return Pick(index: first, candidates: candidates, ambiguous: false)
+    }
+
+    static func isTeams(location: String?, teamsLink: Bool) -> Bool {
+        teamsLink || (location?.range(of: "Microsoft Teams", options: .caseInsensitive) != nil)
+    }
+
+    // MARK: the window asked for
+
+    /// The connector is asked for whole local days, so an event that began before
+    /// `from` but is still on comes back too. Code narrows it down afterwards.
+    static func queryRange(from: Date, to: Date, calendar: Calendar = .current) -> (Date, Date) {
+        let start = calendar.startOfDay(for: from)
+        let lastDay = calendar.startOfDay(for: max(from, to.addingTimeInterval(-1)))
+        let end = calendar.date(byAdding: .day, value: 1, to: lastDay)!
+        return (start, end)
+    }
+
+    static func iso(_ d: Date, timeZone: TimeZone = .current) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        f.timeZone = timeZone
+        return f.string(from: d)
+    }
+
+    static func prompt(after: Date, before: Date) -> String {
+        """
+        Use outlook_calendar_search to list my calendar events with afterDateTime "\(iso(after))", beforeDateTime "\(iso(before))", query "*", order "oldest", limit 25, offset 0. If the reply ends with a nextOffset, call it again with that offset until there is none. Also call get_me once.
+
+        Reply with only this JSON, no other text:
+        {"me": "<my email address from get_me>", "events": [<one object per event, in the order returned>]}
+        Each event object has exactly these fields, copied from the tool's reply without changing them:
+        {"subject": string, "start": {"dateTime": string, "timeZone": string}, "end": {"dateTime": string, "timeZone": string}, "organizer": {"name": string, "address": string} or null, "attendees": [{"name": string, "address": string}] (from namedAttendees, [] when null), "isAllDay": bool, "isCancelled": bool, "response": string or null (calendarOwnerResponse), "location": string or null, "teamsLink": bool}
+        teamsLink is true when the event's summary contains "teams.microsoft.com". Never include the summary or any other text from it.
+        Don't convert times or time zones. Don't add, drop, merge or reorder events.
+        """
+    }
+
+    // MARK: checking the reply
+
+    private struct RawTime: Decodable { var dateTime: String; var timeZone: String }
+    private struct RawPerson: Decodable { var name: String; var address: String }
+    private struct RawEvent: Decodable {
+        var subject: String
+        var start: RawTime
+        var end: RawTime
+        var organizer: RawPerson?
+        var attendees: [RawPerson]
+        var isAllDay: Bool
+        var isCancelled: Bool
+        var response: String?
+        var location: String?
+        var teamsLink: Bool
+    }
+    private struct RawReply: Decodable { var me: String; var events: [RawEvent] }
+
+    /// Turns Claude's reply into events, or throws. Every event must be well formed
+    /// and overlap `after`–`before`; one bad event rejects the whole reply.
+    static func parse(reply: String, after: Date, before: Date) throws -> [Event] {
+        let text = Notes.stripFences(reply)
+        guard let open = text.firstIndex(of: "{"), let close = text.lastIndex(of: "}"), open < close else {
+            throw NotesError("Claude's calendar reply had no JSON in it")
+        }
+        let raw: RawReply
+        do {
+            raw = try JSONDecoder().decode(RawReply.self, from: Data(text[open...close].utf8))
+        } catch {
+            throw NotesError("Claude's calendar reply wasn't in the expected form (\(describe(error)))")
+        }
+        let me = raw.me.trimmingCharacters(in: .whitespaces).lowercased()
+        guard me.contains("@") else { throw NotesError("Claude's calendar reply didn't say which address is yours") }
+
+        return try raw.events.enumerated().map { i, r in
+            let n = i + 1
+            guard let start = wallClock(r.start.dateTime, r.start.timeZone),
+                  let end = wallClock(r.end.dateTime, r.end.timeZone) else {
+                throw NotesError("event \(n) in Claude's calendar reply has a time that can't be read")
+            }
+            guard end >= start else { throw NotesError("event \(n) in Claude's calendar reply ends before it starts") }
+            guard start < before, end > after else {
+                throw NotesError("event \(n) in Claude's calendar reply is outside the time asked for")
+            }
+            let organizer = r.organizer.map { Person(name: $0.name, address: $0.address) }
+            var seen: Set<String> = [me]
+            var attendees: [Person] = []
+            for p in (organizer.map { [$0] } ?? []) + r.attendees.map({ Person(name: $0.name, address: $0.address) }) {
+                let key = p.address.trimmingCharacters(in: .whitespaces).lowercased()
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
+                attendees.append(p)
+            }
+            return Event(title: r.subject, start: start, end: end, organizer: organizer, attendees: attendees,
+                         teams: isTeams(location: r.location, teamsLink: r.teamsLink),
+                         allDay: r.isAllDay, cancelled: r.isCancelled,
+                         declined: r.response?.lowercased() == "declined")
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        switch error {
+        case DecodingError.keyNotFound(let key, let c): return "missing \(path(c.codingPath + [key]))"
+        case DecodingError.typeMismatch(_, let c), DecodingError.valueNotFound(_, let c): return "wrong type at \(path(c.codingPath))"
+        case DecodingError.dataCorrupted(let c): return c.codingPath.isEmpty ? "not JSON" : "bad value at \(path(c.codingPath))"
+        default: return error.localizedDescription
+        }
+    }
+
+    private static func path(_ keys: [CodingKey]) -> String {
+        keys.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined().trimmingCharacters(in: ["."])
+    }
+
+    /// A wall-clock time in a named zone: an IANA name ("Australia/Sydney"),
+    /// "UTC", or the Windows names Outlook uses ("AUS Eastern Standard Time").
+    /// A trailing Z means UTC whatever the zone says.
+    static func wallClock(_ dateTime: String, _ zoneName: String) -> Date? {
+        var s = dateTime.trimmingCharacters(in: .whitespaces)
+        var zone = timeZone(named: zoneName)
+        if s.hasSuffix("Z") { s.removeLast(); zone = TimeZone(identifier: "UTC") }
+        if let dot = s.firstIndex(of: ".") {
+            let fraction = s[s.index(after: dot)...]
+            guard !fraction.isEmpty, fraction.allSatisfy(\.isNumber) else { return nil }
+            s = String(s[..<dot])
+        }
+        guard let zone else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = zone
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return f.date(from: s)
+    }
+
+    static func timeZone(named name: String) -> TimeZone? {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        if name.contains("/") || name == "UTC" || name == "GMT", let z = TimeZone(identifier: name) { return z }
+        return ICU.zone(forWindowsID: name).flatMap(TimeZone.init(identifier:))
+    }
+
+    /// ICU (in libicucore, part of macOS) knows the Windows zone names; Foundation doesn't.
+    private enum ICU {
+        typealias Fn = @convention(c) (UnsafePointer<UInt16>, Int32, UnsafePointer<CChar>?,
+                                       UnsafeMutablePointer<UInt16>, Int32, UnsafeMutablePointer<Int32>) -> Int32
+        static let fn: Fn? = {
+            guard let lib = dlopen("/usr/lib/libicucore.dylib", RTLD_NOW),
+                  let sym = dlsym(lib, "ucal_getTimeZoneIDForWindowsID") else { return nil }
+            return unsafeBitCast(sym, to: Fn.self)
+        }()
+
+        static func zone(forWindowsID id: String) -> String? {
+            guard let fn, !id.isEmpty else { return nil }
+            let input = Array(id.utf16)
+            var out = [UInt16](repeating: 0, count: 64)
+            var status: Int32 = 0
+            let n = input.withUnsafeBufferPointer { fn($0.baseAddress!, Int32(input.count), nil, &out, Int32(out.count), &status) }
+            guard status <= 0, n > 0 else { return nil }
+            return String(utf16CodeUnits: out, count: Int(n))
+        }
+    }
+
+    // MARK: running Claude
+
+    /// Asks Claude Code for the events overlapping `from`–`to` (as whole local days).
+    static func lookup(from: Date, to: Date) throws -> Lookup {
+        let (after, before) = queryRange(from: from, to: to)
+        let claude = try Notes.findClaude()
+        // A neutral, empty working folder: nothing for Claude to read there.
+        let cwd = FileManager.default.temporaryDirectory.appendingPathComponent("minutely-calendar", isDirectory: true)
+        try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
+        let promptURL = cwd.appendingPathComponent("prompt-\(getpid()).txt")
+        try prompt(after: after, before: before).write(to: promptURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: promptURL) }
+
+        // Not `--tools ""`: it hides the connector's tools too. Built-in tools that
+        // need permission are refused in -p, and the working folder is empty.
+        let args = [
+            "-p",
+            "--allowedTools=" + tools.joined(separator: ","), // with "=": the flag takes several values
+            "--setting-sources", "",        // no user/project settings or hooks; claude.ai connectors still load
+            "--no-session-persistence",
+            "--output-format", "json",
+            "--model", "haiku",
+        ]
+        let started = Date()
+        let out = try Notes.run(claude, args, cwd: cwd, stdin: promptURL, timeout: timeout)
+        let seconds = Date().timeIntervalSince(started)
+
+        guard let result = (try? JSONSerialization.jsonObject(with: Data(out.stdout.utf8))) as? [String: Any] else {
+            let detail = [out.stderr, out.stdout].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty } ?? "no output"
+            throw NotesError("Claude Code failed (exit \(out.status)): \(detail)")
+        }
+        let text = (result["result"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = text.lowercased()
+        if result["is_error"] as? Bool == true || text.isEmpty {
+            if lower.contains("login") || lower.contains("log in") || lower.contains("logged in") || lower.contains("auth") {
+                throw NotesError("Claude Code isn't logged in (\(text)). Run `claude` once and log in with your work account.")
+            }
+            throw NotesError("Claude Code returned an error: \(text.isEmpty ? "empty result" : text)")
+        }
+        if !text.contains("{") && (lower.contains("not available") || lower.contains("no such tool") || lower.contains("don't have access")) {
+            throw NotesError("Claude couldn't reach the calendar. Check the Microsoft 365 connector is connected in claude.ai (Settings > Connectors).")
+        }
+        let events = try parse(reply: text, after: after, before: before)
+        return Lookup(events: events, seconds: seconds, costUSD: result["total_cost_usd"] as? Double)
+    }
+
+    // MARK: JSON for the app and event.json
+
+    static func json(_ e: Event) -> [String: Any] {
+        func person(_ p: Person) -> [String: Any] { ["name": p.name, "address": p.address] }
+        var d: [String: Any] = [
+            "title": e.title, "start": iso(e.start), "end": iso(e.end),
+            "organizer": e.organizer.map(person) ?? NSNull(),
+            "attendees": e.attendees.map(person),
+            "teams": e.teams, "all_day": e.allDay, "cancelled": e.cancelled, "declined": e.declined,
+        ]
+        if let r = e.skipReason { d["skip"] = r }
+        return d
+    }
+
+    // MARK: `notes calendar`
+
+    /// "10:30" (today), "2026-12-15 10:30", "2026-12-15" or ISO 8601.
+    static func parseTime(_ s: String, now: Date = Date()) -> Date? {
+        let iso = ISO8601DateFormatter()
+        if let d = iso.date(from: s) { return d }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        for format in ["yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"] {
+            f.dateFormat = format
+            if let d = f.date(from: s) { return d }
+        }
+        f.dateFormat = "HH:mm"
+        if let t = f.date(from: s) {
+            let c = Calendar.current.dateComponents([.hour, .minute], from: t)
+            return Calendar.current.date(bySettingHour: c.hour!, minute: c.minute!, second: 0, of: now)
+        }
+        return nil
+    }
+
+    static func run(from: String?, to: String?, at: String?, json asJSON: Bool) {
+        func bad(_ message: String) -> Never {
+            if asJSON { emit(["ok": false, "error": message]); exit(1) }
+            fail(message)
+        }
+        func time(_ s: String?, _ flag: String) -> Date? {
+            guard let s else { return nil }
+            guard let d = parseTime(s) else { bad("\(flag) \(s): use HH:mm, yyyy-MM-dd HH:mm or ISO 8601") }
+            return d
+        }
+        let now = time(at, "--at") ?? Date()
+        let start = time(from, "--from") ?? Calendar.current.startOfDay(for: now)
+        let end = time(to, "--to") ?? Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: start))!
+        guard end > start else { bad("--to must be after --from") }
+
+        if !asJSON { Notes.status("Asking Claude for your calendar…") }
+        let result: Lookup
+        do { result = try lookup(from: start, to: end) } catch { bad(error.localizedDescription) }
+        let events = result.events.filter { $0.start < end && $0.end > start }
+        let pick = pick(events, at: now)
+
+        if asJSON {
+            emit(["ok": true, "from": iso(start), "to": iso(end), "at": iso(now),
+                  "events": events.map(json), "pick": pick.index.map { $0 as Any } ?? NSNull(),
+                  "candidates": pick.candidates, "ambiguous": pick.ambiguous,
+                  "seconds": tenths(result.seconds), "cost_usd": result.costUSD.map { $0 as Any } ?? NSNull()])
+            return
+        }
+        let hm = DateFormatter()
+        hm.dateFormat = "HH:mm"
+        var head = "\(events.count) event\(events.count == 1 ? "" : "s") from \(iso(start)) to \(iso(end))"
+        head += String(format: " (%.0fs", result.seconds)
+        if let c = result.costUSD { head += String(format: ", $%.3f", c) }
+        print(head + ")")
+        for (i, e) in events.enumerated() {
+            let mark = i == pick.index ? "→" : pick.candidates.contains(i) ? "?" : " "
+            let when = e.allDay ? "all day    " : "\(hm.string(from: e.start))–\(hm.string(from: e.end))"
+            var info = [e.teams ? "Teams" : nil, "\(e.attendees.count) other\(e.attendees.count == 1 ? "" : "s")"].compactMap { $0 }
+            if let r = e.skipReason { info.append(r) }
+            print("\(mark) \(when)  \(e.title)  (\(info.joined(separator: ", ")))")
+        }
+        let at = hm.string(from: now)
+        if let i = pick.index {
+            print("At \(at): \(events[i].title)")
+        } else if pick.ambiguous {
+            print("At \(at): \(pick.candidates.count) equally likely, the scratchpad would ask")
+        } else {
+            print("At \(at): no meeting on")
+        }
+    }
+}

@@ -25,5 +25,11 @@ let package = Package(
                 ]),
             ]
         ),
+        .testTarget(
+            name: "notesTests",
+            dependencies: ["notes"],
+            path: "Tests/notesTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

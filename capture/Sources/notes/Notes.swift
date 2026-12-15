@@ -310,6 +310,13 @@ enum Notes {
         p.executableURL = exe
         p.arguments = args
         p.currentDirectoryURL = cwd
+        // Claude Code finds its login in the keychain by user; started with a bare
+        // environment it would report "not logged in".
+        var env = ProcessInfo.processInfo.environment
+        for (k, v) in [("HOME", NSHomeDirectory()), ("USER", NSUserName()), ("LOGNAME", NSUserName())] where env[k, default: ""].isEmpty {
+            env[k] = v
+        }
+        p.environment = env
         p.standardInput = try stdin.map { try FileHandle(forReadingFrom: $0) } ?? FileHandle.nullDevice
         let outPipe = Pipe(), errPipe = Pipe()
         p.standardOutput = outPipe
