@@ -88,11 +88,14 @@ final class Recorder {
     private var autoStopped = false
     /// The calendar lookup (`notes calendar --session`), while it runs.
     private var lookup: Process?
+    /// event.json given by the app (it already knew the meeting), so there's no lookup.
+    private var preset: [String: Any]?
 
-    init(session: URL, all: Bool, events: Bool = false) {
+    init(session: URL, all: Bool, events: Bool = false, preset: [String: Any]? = nil) {
         self.session = session
         self.all = all
         self.events = events
+        self.preset = preset
         meta = SessionMeta(startedAt: Date(), mode: all ? "all" : "teams", tappedProcesses: [])
     }
 
@@ -124,10 +127,11 @@ final class Recorder {
         try writeJSON(meta, to: session.appendingPathComponent("meta.json"))
         try RecorderInfo(pid: getpid(), session: session.path).save()
         log("recording → \(session.path)")
-        startEventLookup()
+        if preset != nil { writePreset() } else { startEventLookup() }
         if events {
             emit(["event": "started", "session": session.path, "pid": Int(getpid()),
-                  "mode": meta.mode, "tapped": meta.tappedProcesses, "calendar": lookup != nil])
+                  "mode": meta.mode, "tapped": meta.tappedProcesses, "calendar": lookup != nil || preset != nil])
+            if let preset { emit(["event": "calendar", "calendar": preset]) }
         }
 
         let stop = { [self] in
@@ -154,6 +158,7 @@ final class Recorder {
             }
         }
         startSilenceWatch(stop: stop)
+        if !all { watchTeamsProcesses() }
         dispatchMain()
     }
 
@@ -179,6 +184,38 @@ final class Recorder {
             log("calendar: looking up the meeting")
         } catch {
             log("calendar: can't start the lookup: \(error.localizedDescription)")
+        }
+    }
+
+    /// Keeps the tap on every Teams process: joining a call starts a new one, and
+    /// that's the one playing the call. Core Audio says when its process list changes.
+    private func watchTeamsProcesses() {
+        var addr = address(kAudioHardwarePropertyProcessObjectList)
+        let status = AudioObjectAddPropertyListenerBlock(AudioObjectID.system, &addr, .main) { [self] _, _ in
+            guard !stopping, let teams = try? AudioProcess.teams(), !teams.isEmpty else { return }
+            let ids = teams.map(\.objectID)
+            guard Set(ids) != Set(tap.processes ?? []) else { return }
+            do {
+                try tap.retap(ids)
+                for p in teams where !meta.tappedProcesses.contains("\(p.pid) \(p.bundleID)") {
+                    meta.tappedProcesses.append("\(p.pid) \(p.bundleID)")
+                }
+                log("others: Teams processes changed, now tapping \(ids.count): \(teams.map { "\($0.pid)" }.joined(separator: ", "))")
+            } catch {
+                log("others: can't tap Teams' new processes: \(error)")
+            }
+        }
+        if status != noErr { log("others: can't watch for new Teams processes (\(status))") }
+    }
+
+    /// The app's event.json, written as is but for when the recording started.
+    private func writePreset() {
+        preset?["at"] = CalendarLookup.iso(meta.startedAt)
+        do {
+            try CalendarLookup.write(preset ?? [:], to: CalendarLookup.eventFile(session))
+            log("calendar: \(preset?["event"] is [String: Any] ? "event" : "no event") given by the app")
+        } catch {
+            log("calendar: can't write event.json: \(error.localizedDescription)")
         }
     }
 

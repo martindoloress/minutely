@@ -50,6 +50,8 @@ struct Running {
     auto_stopped: bool,
     /// The meeting in the calendar, for the scratchpad.
     calendar: Calendar,
+    /// Started on its own when you joined a Teams meeting ("Start automatically").
+    automatic: bool,
 }
 
 /// Where the recording's calendar lookup is.
@@ -161,14 +163,27 @@ pub(crate) fn sidecar() -> Result<PathBuf, String> {
     Ok(exe.with_file_name("notes"))
 }
 
+/// A recording stopped this soon after starting on its own, with no bullets, was a mistake.
+const MISTAKE: Duration = Duration::from_secs(30);
+
 pub fn start(app: &AppHandle) -> Result<(), String> {
+    start_with(app, None, false)
+}
+
+/// Starts recording. `event` is the session's event.json when the meeting is
+/// already known (from the prompt to record), so the recorder doesn't look it up.
+pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: bool) -> Result<(), String> {
     let state = app.state::<Recorder>();
     let mut running = state.running.lock().unwrap();
     if running.is_some() {
         return Ok(());
     }
-    let mut child = Command::new(sidecar()?)
-        .args(["record", "--events"])
+    let mut command = Command::new(sidecar()?);
+    command.args(["record", "--events"]);
+    if let Some(event) = event {
+        command.arg("--event-json").arg(event.to_string());
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -185,6 +200,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         mic_silent: false,
         auto_stopped: false,
         calendar: Calendar::Off,
+        automatic,
     });
     drop(running);
     crate::refresh_tray(app);
@@ -210,6 +226,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
                         r.calendar = if calendar { Calendar::Looking } else { Calendar::Off };
                     });
                     crate::refresh_tray(&app);
+                    crate::calls::recording_started(&app);
                     crate::scratchpad::begin(&app);
                     crate::meetings::changed(&app);
                     // Recording goes ahead (a lost meeting is worse); it's transcribed once they're downloaded.
@@ -286,14 +303,24 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         let ended = app.state::<Recorder>().running.lock().unwrap().take();
         let quitting = ended.as_ref().is_some_and(|r| r.quitting);
         let auto_stopped = ended.as_ref().is_some_and(|r| r.auto_stopped);
+        let mistake = ended.as_ref().is_some_and(|r| r.automatic && r.started_at.is_none_or(|t| t.elapsed() < MISTAKE));
         crate::refresh_tray(&app);
         crate::scratchpad::close(&app);
         crate::meetings::changed(&app);
         notify::remove(SILENCE_ID);
         notify::remove(MIC_ID);
+        crate::calls::recording_ended(&app);
 
         match (stopped, error) {
             (_, Some(message)) => show_error(&app, "Couldn't record", &message),
+            (Some(session), None) if mistake && !has_bullets(&session) => {
+                // Started on its own and stopped at once: as if it never happened.
+                eprintln!("minutely: discarded {}, stopped within {}s of starting on its own", session.display(), MISTAKE.as_secs());
+                if let Err(e) = std::fs::remove_dir_all(&session) {
+                    eprintln!("minutely: can't delete {}: {e}", session.display());
+                }
+                crate::meetings::changed(&app);
+            }
             (Some(session), None) => {
                 if !quitting {
                     jobs::enqueue(&app, jobs::Job::Recorded(session));
@@ -315,6 +342,11 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+/// Whether anything was typed in the scratchpad.
+fn has_bullets(session: &std::path::Path) -> bool {
+    std::fs::read_to_string(session.join("bullets.md")).is_ok_and(|t| t.chars().any(|c| c.is_alphanumeric()))
 }
 
 /// "10 minutes", for the auto-stop notification. The sidecar reads the same

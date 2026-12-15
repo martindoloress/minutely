@@ -45,6 +45,11 @@ impl Prefs {
     pub fn models_missing(&self) -> bool {
         *self.models_missing.lock().unwrap()
     }
+
+    /// Whether the last checks found the Microsoft 365 connector connected.
+    pub fn calendar_connected(&self) -> Option<bool> {
+        *self.calendar_connected.lock().unwrap()
+    }
 }
 
 /// Loads the settings, before anything that reads them.
@@ -178,6 +183,9 @@ fn save(app: &AppHandle, settings: Settings) -> Result<View, String> {
     if saved.keep_audio_days != old.keep_audio_days {
         crate::retention::run(app);
     }
+    if saved.use_calendar != old.use_calendar {
+        crate::calls::settings_changed(app);
+    }
     Ok(view(app, saved))
 }
 
@@ -246,9 +254,12 @@ pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckR
     *app.state::<Prefs>().setup_failing.lock().unwrap() = !failing.is_empty();
     *app.state::<Prefs>().models_missing.lock().unwrap() =
         results.iter().any(|c| c.action.as_deref() == Some("download-models"));
-    *app.state::<Prefs>().calendar_connected.lock().unwrap() =
-        results.iter().find(|c| c.id == "calendar").map(|c| c.state == "ok");
+    let connected = results.iter().find(|c| c.id == "calendar").map(|c| c.state == "ok");
+    let was = std::mem::replace(&mut *app.state::<Prefs>().calendar_connected.lock().unwrap(), connected);
     crate::refresh_tray(app);
+    if was != connected {
+        crate::calls::settings_changed(app);
+    }
     Ok(results)
 }
 

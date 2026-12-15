@@ -13,9 +13,11 @@ usage: notes <command>
   summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
-  record --events [--session dir] [--all]
+  record --events [--session dir] [--all] [--event-json doc]
                          used by the app: record in the foreground, print JSON events
-                         on stdout, stop on a "stop" line on stdin or when stdin closes
+                         on stdout, stop on a "stop" line on stdin or when stdin closes.
+                         --event-json is the session's event.json, already picked,
+                         so there's no calendar lookup
 
   --json ends the command with one JSON result line on stdout instead of the
   usual output: {"ok": true, ...} or {"ok": false, "error": "..."} (exit 1).
@@ -40,6 +42,9 @@ usage: notes <command>
                          in place; --download fetches the missing ones (pinned URLs,
                          SHA-256 checked). --events prints JSON lines, and closing
                          stdin cancels.
+  watch [--json]         report when Teams starts and stops using the microphone
+                         (nothing is recorded). --json prints JSON lines and
+                         exits when stdin closes.
   list-audio-procs       list processes known to Core Audio (Teams rows marked with *)
 """
 
@@ -150,11 +155,17 @@ func startDetached(all: Bool) throws {
 }
 
 /// `notes record --events`: everything, errors included, is reported as JSON lines on stdout.
-func recordWithEvents(session path: String?, all: Bool) -> Never {
+func recordWithEvents(session path: String?, all: Bool, eventJSON: String?) -> Never {
     func failEvent(_ message: String) -> Never {
         emit(["event": "error", "message": message])
         eprint("notes: \(message)\n")
         exit(1)
+    }
+    var preset: [String: Any]?
+    if let eventJSON {
+        guard let doc = (try? JSONSerialization.jsonObject(with: Data(eventJSON.utf8))) as? [String: Any],
+              doc["version"] as? Int == 1 else { failEvent("--event-json isn't an event.json document") }
+        preset = doc
     }
     if let info = RecorderInfo.load(), isAlive(info.pid) {
         failEvent("already recording (pid \(info.pid), \(info.session)). Stop that recording first.")
@@ -174,7 +185,7 @@ func recordWithEvents(session path: String?, all: Bool) -> Never {
     FileManager.default.createFile(atPath: logURL.path, contents: nil)
     logFile = try? FileHandle(forWritingTo: logURL)
     do {
-        try Recorder(session: session, all: all, events: true).run {}
+        try Recorder(session: session, all: all, events: true, preset: preset).run {}
     } catch {
         // Nothing was recorded, so don't leave an empty session behind.
         if path == nil { try? FileManager.default.removeItem(at: session) }
@@ -242,7 +253,7 @@ do {
             try startDetached(all: flags.contains("--all"))
         }
     case "record" where flags.contains("--events"): // the app's sidecar
-        recordWithEvents(session: value("--session"), all: flags.contains("--all"))
+        recordWithEvents(session: value("--session"), all: flags.contains("--all"), eventJSON: value("--event-json"))
     case "record": // internal: the detached recorder started by `notes start`
         if flags.contains("--detached") {
             setsid()
@@ -286,6 +297,8 @@ do {
         Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"))
     case "models":
         Models.run(download: flags.contains("--download"), events: flags.contains("--events"))
+    case "watch":
+        Watch.run(json: flags.contains("--json"))
     case "list-audio-procs":
         try listAudioProcs()
     default:

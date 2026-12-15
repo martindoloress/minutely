@@ -166,6 +166,24 @@ Teams knows who is talking, but the only ways to get that are its own transcript
      - no prompt for a meeting you skipped, a call you're already recording, or a device change mid-call;
      - with Start automatically on, each calendar Teams meeting starts recording when you join, an unscheduled call still prompts, and Stop within 30 seconds leaves nothing behind;
      - the lookups cost under 10 cents a day.
+   - Built (2026-12-16):
+     - Checked first with `notes watch` during a Meet now: Teams takes the mic on the pre-join screen (through `com.microsoft.teams2.modulehost`), not while idle. Joining drops it for about 16 seconds and a new modulehost process takes it. Mute doesn't change it, and leaving lets go.
+     - `notes watch --json`: a line whenever Teams starts or stops using the mic, read from Core Audio's process list once a second, so nothing is recorded. It exits when stdin closes.
+     - The recorder now follows Teams onto new processes: it listens for changes to Core Audio's process list and sets the tap's processes (`kAudioTapPropertyDescription`). Before this, a recording started before joining, by the prompt or with the hotkey on the pre-join screen, tapped only the old processes and probably got no call audio. Still to confirm on a real call.
+     - `notes record --events --event-json <doc>`: the app gives the recording its event.json, so there's no lookup.
+     - `notes calendar` accepts events that touch the edges of the range: the connector returns yesterday's all-day events, which end at midnight, and these used to reject the whole reply. They're dropped from the list.
+     - `app/src-tauri/src/calls.rs`:
+       - Holds the day's events: a lookup once the setup checks are in, hourly, on waking (a minute that took over 150 seconds), and 10 minutes after a failure.
+       - The Meetings submenu.
+       - The watcher.
+       - The 2-minute rule.
+       - The three cases. The fresh lookup waits up to 30 seconds, not 20, since lookups take 17–20 seconds here.
+       - The event.json given to the recorder: the pick first, then the other events within an hour.
+       - Its picking and time parsing are plain functions with tests.
+     - Notifications have buttons (categories in `notify.rs`): Record on the prompt (clicking it records too) and Stop on "Recording ‹title›". In `tauri dev`, where there are no notifications, the prompt is a dialog.
+     - Settings: "Ask to record when I join a Teams call" (`askToRecord`, on) and "Start automatically" (`startAutomatically`, off, shown when the calendar is on). An automatic recording stopped within 30 seconds with no bullets is deleted.
+     - Checked in the dev app: at launch during a Teams meeting, the fresh lookup found it (17 s), the prompt was titled with it, and Record started a recording with "event given by the app".
+     - Still to check in the built app: the notification buttons, Start automatically, and the checkpoint above over a day of calls.
 6. **A week of use (the done check).** Use it for every meeting, and keep the friction log. Check every named line in the notes against what you remember.
 
 ## Risks to watch
@@ -208,3 +226,11 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 - 2026-12-15: step 2 built: the lookup as each recording starts, `event.json`, the meeting and Change in the scratchpad, and "Use my calendar". Its app checkpoint is still to do, during a real meeting.
 - 2026-12-15: step 3 built: the event in the notes prompt, the 1:1 and group-call name rules, the event title as the heading, and evals 05–08.
 - 2026-12-16: step 4 built: the event in the list, viewer, search and `minutely-mcp`, renames kept in `title.txt`, and Sync with calendar. Its in-app checkpoint is still to do.
+- 2026-12-16: step 5 built:
+  - `notes watch`;
+  - the recorder following Teams onto new processes;
+  - the day's events and the Meetings submenu;
+  - the prompt to record, with a Record button;
+  - Start automatically.
+  
+  The prompt worked in the dev app. The built app's notifications, and a day of calls (the checkpoint), are still to do.

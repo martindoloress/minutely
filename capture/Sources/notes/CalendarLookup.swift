@@ -159,7 +159,9 @@ enum CalendarLookup {
                 throw NotesError("event \(n) in Claude's calendar reply has a time that can't be read")
             }
             guard end >= start else { throw NotesError("event \(n) in Claude's calendar reply ends before it starts") }
-            guard start < before, end > after else {
+            // Outlook counts the edges as in: yesterday's all-day event, ending at
+            // midnight, comes back for today. It's dropped later, not an error.
+            guard start <= before, end >= after else {
                 throw NotesError("event \(n) in Claude's calendar reply is outside the time asked for")
             }
             let organizer = r.organizer.map { Person(name: $0.name, address: $0.address) }

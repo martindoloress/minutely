@@ -1,4 +1,5 @@
 mod applog;
+mod calls;
 mod connect;
 mod diagnostics;
 mod jobs;
@@ -16,7 +17,7 @@ use std::sync::Mutex;
 use jobs::Jobs;
 use recorder::{Phase, Recorder};
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
 };
@@ -69,6 +70,8 @@ pub(crate) struct TrayItems {
     start: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     scratchpad: MenuItem<Wry>,
+    /// Today's calendar events (calls.rs fills it).
+    meetings: Submenu<Wry>,
     /// "Notes failed…", in the menu only while there's a failure to look at.
     problem: MenuItem<Wry>,
     problem_shown: Mutex<bool>,
@@ -205,6 +208,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let start = MenuItem::with_id(app, "start", "Start recording", true, Some(hotkey.as_str()))?;
     let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(hotkey.as_str()))?;
     let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
+    let meetings = Submenu::with_id(app, "meetings", "Meetings", true)?;
     let notes = MenuItem::with_id(app, "notes", "Open notes", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Minutely", true, None::<&str>)?;
@@ -216,6 +220,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &start,
             &stop,
             &scratchpad,
+            &meetings,
             &PredefinedMenuItem::separator(app)?,
             &notes,
             &settings,
@@ -243,7 +248,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "notes" => Ok(meetings::open(app, None)),
                 "settings" | "setup" => settings::open_settings(app),
                 "quit" => Ok(recorder::quit(app)),
-                _ => Ok(()),
+                id => {
+                    calls::menu_event(app, id);
+                    Ok(())
+                }
             };
             if let Err(err) = result {
                 eprintln!("minutely: menu action {:?} failed: {err}", event.id);
@@ -256,6 +264,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         start,
         stop,
         scratchpad,
+        meetings,
         problem,
         problem_shown: Mutex::new(false),
         setup,
@@ -317,6 +326,7 @@ pub fn run() {
             build_tray(app.handle())?;
             meetings::init(app.handle());
             notify::init(app.handle());
+            calls::init(app.handle());
             let hotkey = app.state::<settings::Prefs>().get().hotkey;
             if let Err(e) = register_hotkey(app.handle(), &hotkey) {
                 // The menu still works.

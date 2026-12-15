@@ -7,7 +7,8 @@ import Foundation
 /// device that contains the tap → IO proc → TrackWriter.
 final class SystemTap {
     /// nil = global tap (everything except us); otherwise the process objects to tap.
-    private let processes: [AudioObjectID]?
+    private(set) var processes: [AudioObjectID]?
+    private var description: CATapDescription?
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
@@ -31,6 +32,7 @@ final class SystemTap {
         desc.muteBehavior = .unmuted
 
         try check(AudioHardwareCreateProcessTap(desc, &tapID), "AudioHardwareCreateProcessTap")
+        description = desc
 
         let outputUID = try AudioObjectID.defaultOutputDevice().readString(kAudioDevicePropertyDeviceUID)
         let aggregate: [String: Any] = [
@@ -72,6 +74,19 @@ final class SystemTap {
             writer.write(buffer, hostTime: inputTime.pointee.mHostTime)
         }, "AudioDeviceCreateIOProcIDWithBlock")
         try check(AudioDeviceStart(aggregateID, procID), "AudioDeviceStart")
+    }
+
+    /// Taps these processes from now on, in place of the ones given at the start.
+    /// Teams starts a new process when you join a call, so a recording started on
+    /// the pre-join screen would otherwise get nothing from the call.
+    func retap(_ processes: [AudioObjectID]) throws {
+        guard self.processes != nil, let description, tapID != kAudioObjectUnknown else { return }
+        description.processes = processes
+        var addr = address(kAudioTapPropertyDescription)
+        var ref = Unmanaged.passUnretained(description).toOpaque()
+        try check(AudioObjectSetPropertyData(tapID, &addr, 0, nil, UInt32(MemoryLayout<UnsafeMutableRawPointer>.size), &ref),
+                  "set the tap's processes")
+        self.processes = processes
     }
 
     func stop() {

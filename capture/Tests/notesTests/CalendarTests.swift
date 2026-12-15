@@ -122,6 +122,16 @@ import Testing
         #expect(try Self.parse(Self.reply(overnight)).count == 1)
     }
 
+    /// The connector returns yesterday's all-day event, ending at midnight, for today.
+    @Test func acceptsAnEventEndingAtTheWindowStart() throws {
+        let yesterday = Self.event("Leave", "00:00", "23:59", allDay: true)
+            .replacingOccurrences(of: "2026-12-15T00:00", with: "2026-12-14T00:00")
+            .replacingOccurrences(of: "2026-12-15T23:59", with: "2026-12-15T00:00")
+        let events = try Self.parse(Self.reply(yesterday, Self.event("Standup", "09:30", "09:45")))
+        #expect(events.count == 2)
+        #expect(events[0].end == Self.after)
+    }
+
     // MARK: picking
 
     static func ev(_ title: String, _ start: Date, _ end: Date, teams: Bool = true, allDay: Bool = false,

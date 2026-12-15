@@ -14,6 +14,10 @@ type Prefs = {
   keepAudioDays: number;
   /** "Use my calendar". Absent: on when Microsoft 365 is connected. */
   useCalendar?: boolean | null;
+  /** Ask to record when I join a Teams call. */
+  askToRecord: boolean;
+  /** A Teams meeting on the calendar starts recording when you join. */
+  startAutomatically: boolean;
 };
 
 type View = {
@@ -608,6 +612,38 @@ export default function Settings() {
             {view.calendarConnected === false &&
               " Microsoft 365 isn't connected in Claude yet: connect it in claude.ai, Settings → Connectors."}
           </p>
+        </div>
+
+        <label>Teams calls</label>
+        <div>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={s.askToRecord}
+              onChange={(e) => save({ askToRecord: e.target.checked }, "Teams calls")}
+            />{" "}
+            Ask to record when I join a Teams call
+          </label>
+          <p className="hint">
+            A notification with Record when Teams starts using your mic, named after the calendar meeting when there
+            is one.
+          </p>
+          {(s.useCalendar ?? !!view.calendarConnected) && (
+            <>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={s.startAutomatically}
+                  onChange={(e) => save({ startAutomatically: e.target.checked }, "Start automatically")}
+                />{" "}
+                Start automatically
+              </label>
+              <p className="hint">
+                Joining a Teams meeting that's on your calendar starts recording without asking. A notification
+                reminds you to tell everyone, with Stop. Calls that aren't on the calendar still ask.
+              </p>
+            </>
+          )}
         </div>
 
         <label>Keep audio for</label>
