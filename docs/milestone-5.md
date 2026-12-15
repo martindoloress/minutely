@@ -2,13 +2,13 @@
 
 Plan for the calendar step listed under "Later" in [scope.md](scope.md). It builds on the tray app from [milestone 3](milestone-3.md) and the beta from [milestone 4](milestone-4.md).
 
-**Goal:** a meeting recorded during a calendar event takes the event's title and knows who was invited. Claude uses those names in the notes where it can tell who said what. Then Minutely offers to record when a calendar meeting starts.
+**Goal:** a meeting recorded during a calendar event takes the event's title and knows who was invited. Claude uses those names in the notes where it can tell who said what. Then Minutely offers to record whenever you join a Teams call.
 
 **Done when:** for a week of your own meetings:
 - every meeting that had a calendar event gets that event's title, with no renaming;
 - 1:1 notes name the other person throughout;
 - group-call notes name people only where the transcript makes it clear, and never put a name on the wrong person;
-- the "Record this meeting?" prompt shows up for Teams meetings, and doesn't for anything else.
+- joining any Teams call while nothing is recording brings up a prompt to record it, named after the calendar meeting when there is one, and nothing else does.
 
 ## Who said what: what's possible
 
@@ -54,7 +54,12 @@ Teams knows who is talking, but the only ways to get that are its own transcript
   - It always wins over Claude's title, even when it's generic ("Catch up", "Sync") (decided 2026-12-15).
   - Renaming in the app still works and wins.
 - **No connector is fine.** The calendar is optional: Setup lists it, but it's not a failing check. Without the connector, or with "Use my calendar" off in Settings, everything works as today.
-- **Auto-start asks; it doesn't start on its own.** At the start of a Teams meeting on the calendar, once Teams is using the mic, a notification asks "Record ‹title›?". A notification is enough; no window opens (decided 2026-12-15). Fully automatic start would record people before you've said you're recording.
+- **Joining a Teams call brings a prompt to record; it never starts on its own.**
+  - The sign you've joined is Teams starting to use the mic, which macOS reports without anything being recorded. The calendar only decides what the prompt says.
+  - A Teams meeting on the calendar gets "‹title› has started. Record it?". A call that isn't on the calendar (ad hoc, or someone rings you) gets "You're on a Teams call. Record it?" (decided 2026-12-15).
+  - A meeting missing from the day's list, because it was added in the last hour, triggers a fresh lookup before the prompt, so it still gets its title, about 10 seconds later (decided 2026-12-15).
+  - A notification with **Record** is enough; no window opens (decided 2026-12-15).
+  - Starting on its own is left out for now (decided 2026-12-15): it would record people before you've said you're recording.
 
 ## Steps, each with a checkpoint
 
@@ -91,12 +96,21 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - The search index includes the event title and attendee names, so searching a person's name finds the meetings they were invited to.
    - `minutely-mcp`: `get_meeting` returns the event, and `list_meetings` takes an optional `attendee` filter ("my meetings with Priya this month").
    - Checkpoint: searching a colleague's name in the app, and asking Claude Desktop about "my last meeting with X", both find the right meetings.
-5. **"Record this meeting?"**
-   - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so it never waits on Claude at a meeting's start.
-   - Around a Teams meeting's start time it watches whether Teams is using the mic. The Core Audio process objects the recorder already uses tell this without recording anything.
-   - When both are true, and nothing is recording, a notification says "‹title› has started. Record it?" with **Record**. Clicking it starts recording with that event already picked, and no new lookup.
-   - Asked once per event. Not shown for non-Teams events, or when "Ask to record calendar meetings" is off in Settings.
-   - Checkpoint: over a day of meetings, the prompt comes for each Teams meeting you join, within 30 seconds of joining, and never for a meeting you skipped. The hourly lookups cost under 10 cents a day.
+5. **The prompt to record when you join a Teams call.**
+   - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so most prompts never wait on Claude.
+   - It watches whether Teams is using the mic, all day, while nothing is recording. The Core Audio process objects the recorder already uses tell this without recording anything. The prompt fires when Teams goes from not using the mic to using it.
+   - Then:
+     1. A Teams meeting in the day's list, from 5 minutes before its start until its end: the notification says "‹title› has started. Record it?" at once.
+     2. None in the list: a fresh lookup for now. If it finds a Teams meeting, the notification names it, about 10 seconds after joining.
+     3. Still none, or the lookup fails or takes over 20 seconds, or the calendar is off: "You're on a Teams call. Record it?".
+   - Clicking **Record** starts recording with that event already picked (none for an unscheduled call), so recording start does no lookup of its own.
+   - Asked once per call: not again until Teams has let go of the mic for 2 minutes, since Teams briefly drops and retakes it when devices change (see the mic dropout in milestone 3). At most one fresh lookup per call.
+   - Settings: "Ask to record when I join a Teams call", on by default.
+   - Checkpoint: over a day of calls:
+     - each calendar Teams meeting you join gets its titled prompt within 30 seconds, including one created less than an hour before;
+     - an unscheduled Teams call gets the untitled prompt;
+     - no prompt for a meeting you skipped, a call you're already recording, or a device change mid-call;
+     - the lookups cost under 10 cents a day.
 6. **A week of use (the done check).** Use it for every meeting, and keep the friction log. Check every named line in the notes against what you remember.
 
 ## Risks to watch
@@ -106,18 +120,20 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 - **Claude gets the JSON wrong.** It could drop an event, mangle a time or wrap the JSON in text. The code checks every reply and never fills gaps. If it happens often, ask Claude to return the tool's raw reply instead and parse that.
 - **Invite lists differ from who's on the call.** People forward invites, join without one, or skip, and declines aren't visible. The prompt says so; the 1:1 rule keeps an "unless the transcript shows otherwise" clause.
 - **Testers without the connector.** Each needs it connected in their own claude.ai account. Their beta guide needs a line on it.
-- **Cost and limits.** Each lookup is a small Claude call on the company account: about one per recording plus about ten a day for step 5.
+- **Cost and limits.** Each lookup is a small Claude call on the company account: about one per recording, about ten a day for step 5's list, and one per call that isn't in the list.
+- **Prompts for calls you don't want recorded.** Every Teams call brings a prompt, even a two-minute one. If that gets annoying, the setting turns it off; a later option could ask only for calendar meetings.
 
 ## Out of scope for this milestone
 
 - Telling the voices apart (diarization) and voiceprints. That's way 3 above, its own milestone.
-- Starting a recording without asking.
+- Starting a recording without asking (left out for now, decided 2026-12-15).
 - Writing anything back to the calendar (for example, adding the notes to the event).
 - Microsoft Graph with an app registration of Minutely's own.
 - Keeping the event's description, or reading Teams chat.
 
 ## Later
 
+- An opt-in setting to start recording on its own when you join a calendar meeting, with a notification saying it has.
 - macOS Calendar (EventKit) as a fallback for anyone without the connector.
 - Graph directly, if IT ever registers Minutely in Entra ID: faster, free, with attendee responses and a real Teams flag.
 - Diarization with sherpa-onnx, then naming speakers from clues or a one-time label in the app, then opt-in voiceprints.
