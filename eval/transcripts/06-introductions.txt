@@ -1,0 +1,20 @@
+[00:00:02] Me: Hi everyone, thanks for joining. Since this is the first time this group's met, shall we do quick intros? I'll start. I look after the mobile app.
+[00:00:12] Others: Hi, I'm Mei, I run the data platform team.
+[00:00:16] Others: Carlos here, I'm on the payments side, mostly the Stripe integration.
+[00:00:21] Others: And I'm Jordan, product manager for checkout.
+[00:00:25] Me: Great. So the reason for the call: checkout conversions dropped about four percent after the November release, and we don't know why.
+[00:00:33] Others: From the data side, the drop is almost all on Android. iOS is flat.
+[00:00:39] Me: Interesting. Carlos, did anything change on payments in that release?
+[00:00:43] Others: We upgraded the Stripe SDK. I can check whether the Android version changed how the card form loads.
+[00:00:50] Me: That would be great. Can you look this week?
+[00:00:53] Others: Yep, I'll have a look by Wednesday.
+[00:00:56] Others: I can pull the funnel broken down by Android version, so we can see if it's one version.
+[00:01:02] Me: Yes please. Mei, is that a big job?
+[00:01:05] Others: No, a day. I'll share it tomorrow.
+[00:01:08] Others: Should we roll back the SDK in the meantime?
+[00:01:11] Me: Let's not roll back until we know it's the SDK. Agreed?
+[00:01:15] Others: Agreed.
+[00:01:16] Others: Fine with me.
+[00:01:18] Others: Do we need to tell the support team?
+[00:01:21] Me: Not yet, I think. Let's meet again Thursday with the data and Carlos's findings.
+[00:01:27] Others: Sounds good.

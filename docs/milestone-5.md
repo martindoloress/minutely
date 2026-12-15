@@ -113,6 +113,12 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - `save` sets the `# ` heading to the event title.
    - New synthetic eval transcripts: a 1:1 with an invite; a group call with self-introductions; a group call with no clues, where no names should appear; an invite where someone who's in the list never speaks. Add the checks to `eval/checklist.md`.
    - Checkpoint: `eval/run.sh` passes the new cases. No eval run puts a name on a line that isn't that person's.
+   - Built 2026-12-15:
+     - `Notes.meeting(session:)` reads event.json's picked event: the title, the organizer's name and the invitees' names (never addresses; an invitee with no name is counted, and stops a 1:1 being assumed). The prompt gets it as a `<meeting>` block after my bullets and before the transcript; above 25 invitees, only the title, organizer and a count.
+     - The rules about names (`Notes.nameRules`) depend on the meeting: without one they're as before. With one: the invite list isn't who joined; a 1:1 makes Others the one invitee unless the transcript shows someone else; a group call names someone only on an introduction, a greeting or question by name answered by the next Others line, or a task handed out by name and accepted, for that exchange only, and never because a line fits someone's job; a misheard name that sounds like an invitee is that invitee, spelled as the invite has it. The templates' owner line now defers to those rules.
+     - `summarise` and `save` set the notes' `# ` heading to the event title (`Notes.titled`), so the file name follows it.
+     - Evals 05–08 (`eval/transcripts/*.event.json`, made-up people) and their checks in `eval/checklist.md`. `eval/run.sh [model] [template] [name...]` now runs just the named ones.
+   - Checked: 32 unit tests pass. Sonnet, default template, across 1–7 runs each: 05 names Priya throughout, spelled from the invite, and 07 names nobody. 06 names Carlos and Mei only where they were asked by name, and never Hannah. 08 never names Ravi or Noor and gives Siobhan the write-up in 4 runs of 6 (the others leave it as Others, a miss rather than a wrong name). Before the last two rule changes, one run put "Siobhan's team" on a reply to a question asked of the whole call; none did after them. One soft miss remains: 06 sometimes credits a "from the data side" line to Mei from her role (1 run in 3). 01–04 come out as before, with titles following the events.
 4. **The app shows the event.**
    - The notes list shows the event title while transcription and notes are still running, not the date and time.
    - The viewer shows the attendees under the title.
@@ -192,3 +198,4 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 - Planned 2026-12-15.
 - 2026-12-15: step 0 checked on this Mac (the testers' connectors still to check). Step 1 built: `notes calendar`, its tests and the optional calendar check.
 - 2026-12-15: step 2 built: the lookup as each recording starts, `event.json`, the meeting and Change in the scratchpad, and "Use my calendar". Its app checkpoint is still to do, during a real meeting.
+- 2026-12-15: step 3 built: the event in the notes prompt, the 1:1 and group-call name rules, the event title as the heading, and evals 05–08.

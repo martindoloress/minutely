@@ -1,0 +1,16 @@
+[00:00:02] Me: Hey, how's it going? Good weekend?
+[00:00:05] Others: Yeah, not bad. Bit tired. We had the kids' swimming thing on Sunday.
+[00:00:10] Me: Ha, fair. Okay, I had a couple of things. First, the onboarding checklist. Where did you land with it?
+[00:00:17] Others: I've got a draft. It's about thirty items, which I think is too many. I want to cut it to fifteen before anyone sees it.
+[00:00:25] Me: Yeah, fifteen sounds better. Can you send it over when it's cut down?
+[00:00:29] Others: Sure, I'll send it Thursday.
+[00:00:32] Me: Great. Second thing, the support rota. Are you still okay doing Tuesdays?
+[00:00:37] Others: Tuesdays are getting hard with the release prep. Could I swap to Fridays from January?
+[00:00:43] Me: I think that's fine. Let's do Fridays from January. I'll update the rota.
+[00:00:48] Others: Thanks, that helps a lot.
+[00:00:51] Me: Anything from you?
+[00:00:53] Others: Just one. I'd like to do the AWS certification next year. Is there budget for the course?
+[00:01:00] Me: I don't know yet. Training budget gets set in February. I'll ask finance and let you know.
+[00:01:06] Others: Okay, no rush.
+[00:01:08] Me: Cool. Thanks, Pria. Talk next week.
+[00:01:11] Others: See you.

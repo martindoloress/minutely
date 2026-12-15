@@ -1,0 +1,15 @@
+[00:00:02] Me: Okay, I think everyone's here. Let's talk about the office move.
+[00:00:07] Others: So the lease ends in March, and the new place won't be ready until April.
+[00:00:13] Others: Which means a month with nowhere to go.
+[00:00:16] Me: Can we extend the old lease by a month?
+[00:00:19] Others: I asked. They'll do it, but at a higher rate. About twenty percent more.
+[00:00:25] Others: Or everyone works from home for April. Most people do two days at home anyway.
+[00:00:31] Me: What about the hardware lab? That can't go home.
+[00:00:35] Others: True. We could rent a small unit just for the lab.
+[00:00:39] Others: I'd rather extend. Moving the lab twice is asking for trouble.
+[00:00:44] Me: I agree with that. Let's extend the lease by a month.
+[00:00:48] Others: Okay. I'll tell the landlord this week.
+[00:00:52] Others: I'll let everyone know about the dates once it's signed.
+[00:00:56] Me: Great. Anything else on the move?
+[00:00:59] Others: Parking at the new place. Nobody's checked it.
+[00:01:03] Me: Let's leave that for next time. Thanks all.

@@ -1,0 +1,16 @@
+[00:00:01] Me: Morning. Shivon, are you on?
+[00:00:04] Others: Yep, I'm here. Morning.
+[00:00:06] Me: Great. So this is the security review for the new file upload feature. Shivon, you had some findings?
+[00:00:13] Others: Three things. First, we don't check file types on the server, only in the browser. That has to be fixed before launch.
+[00:00:21] Me: Agreed, that's a blocker. Who owns the upload service?
+[00:00:25] Others: That's my team. We'll add server-side checks.
+[00:00:29] Others: Second, uploaded files are public by default. They should be private with signed links.
+[00:00:36] Me: Makes sense. Is that a big change?
+[00:00:39] Others: A few days. I'd say it should also block launch.
+[00:00:43] Me: Okay, both block launch. What's the third?
+[00:00:47] Others: There's no virus scanning. I'd like it, but I don't think it should block launch.
+[00:00:53] Others: We could add it in the first month after.
+[00:00:56] Me: Fine. Virus scanning is after launch, not a blocker.
+[00:01:00] Me: Shivon, can you write the findings up in the ticket?
+[00:01:03] Others: Sure, today.
+[00:01:05] Me: Thanks, everyone.

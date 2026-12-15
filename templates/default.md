@@ -8,7 +8,7 @@ Use this layout:
 
 ## <Topic heading>
 Group what was discussed into 2 to 5 topics, each under its own `##` heading named after the topic (e.g. "## Flash notes", not "## Discussion"). Order them by importance, not by when they came up.
-Under each, 2 to 5 short bullets on what was said and where it landed. Say who said something only when it matters and the transcript makes it certain. Several people speak as "Others", so if in doubt leave the name out rather than guess.
+Under each, 2 to 5 short bullets on what was said and where it landed. Say who said something only when it matters and the rules about names allow it. If in doubt, leave the name out rather than guess.
 For a short call with only one topic, use a single topic section.
 
 ## Decisions
@@ -19,7 +19,7 @@ If nothing was decided, write "None".
 
 ## Action items
 One bullet per task someone took on, as `- [ ] **Owner**: task (due date) [timestamp]`.
-- Owner is my name, "Others", a name someone said out loud when it's clear the task is theirs, or "Unassigned". Never guess a name.
+- Owner is my name, a person's name when the rules about names allow it, "Others", or "Unassigned". Never guess a name.
 - Only include a due date if one was said. Keep relative dates as said ("Wednesday", "end of week").
 If there are none, write "None".
 

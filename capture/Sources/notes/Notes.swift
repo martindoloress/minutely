@@ -13,7 +13,8 @@ enum Notes {
 
     /// Rules that hold for every template. Sent as the system prompt to
     /// `claude -p`, and printed at the top of `notes prompt` for pasting.
-    static var rules: String {
+    /// With a calendar meeting the rules about names follow its invite list.
+    static func rules(meeting: Meeting? = nil) -> String {
         let me = userName
         return """
         You turn meeting transcripts into meeting notes.
@@ -34,12 +35,103 @@ enum Notes {
         Rules for the notes:
         - The notes are shared with the other people on the call. Refer to me as \(me), never as "Me", "I" or "the user".
         - Never invent anything: no decisions, tasks, owners, names, dates or numbers that aren't in the transcript or my own notes.
-        - Use another person's name only if it is said in the transcript and it's clear the line is theirs. Otherwise say "Others" or "Unassigned".
+        \(nameRules(meeting))
         - Timestamps must be copied from the start of a transcript line. Never estimate one.
         - If the call has no clear outcome, say so rather than making one up.
         - Reply with the Markdown notes only: no preamble, no closing remarks, no code fences around them.
         """
     }
+
+    /// The rules about naming people. Without a meeting, a name must be said in the
+    /// transcript. With one, the invite list adds spellings and, for a 1:1, who
+    /// "Others" is. These win over anything a template says about names.
+    static func nameRules(_ meeting: Meeting?) -> String {
+        guard let meeting else {
+            return #"- Use another person's name only if it is said in the transcript and it's clear the line is theirs. Otherwise say "Others" or "Unassigned"."#
+        }
+        var lines = [
+            #"- The recording was made during the calendar meeting in <meeting>. Its invite list is who was invited, not who joined: some may not have joined, and others may have joined."#,
+        ]
+        if let other = meeting.onlyOther {
+            lines += [
+                #"- This is a 1:1: \#(other) is the only other person invited. Everything "Others" says is \#(other)'s, and tasks "Others" takes on are \#(other)'s, unless the transcript clearly shows someone else speaking (they introduce themselves, are greeted, or \#(other) is talked about as not there). From then on, name a line only when it's clear whose it is, as in a group call."#,
+            ]
+        } else {
+            lines += [
+                #"- "Others" is several people. Name the person behind an Others line, or the owner of a task, only when the transcript settles it: they introduce themselves; they're greeted or asked something by name and the next Others line answers; or a task is handed to them by name and they accept it. When one of these settles it, do use the name, for that exchange only: the next Others lines may be someone else, above all when a question goes to the whole call. Otherwise say "Others" or "Unassigned"."#,
+                #"- A name may only be one in the invite list or said in the transcript. Being invited is never a reason to say someone spoke, agreed or took on a task, and neither is a line fitting someone's job or team (someone speaking "from the sales side" isn't necessarily the sales lead): several people may speak for the same area."#,
+            ]
+        }
+        lines += [
+            #"- Speech recognition often mishears names, so a name in the transcript that sounds like someone in the invite list (\"Shawn\" for Sean, \"Pria\" for Priya) is that person: use them as you would if the name were heard right, and spell it as the invite list does."#,
+            #"- A wrong name does more harm than a missing one, since these notes are shared with the people named. When in doubt, leave the name out."#,
+        ]
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: the calendar meeting
+
+    /// What the notes get from a recording's calendar event (event.json): the
+    /// title and the names of the people invited, never their addresses.
+    struct Meeting: Equatable {
+        var title: String
+        var organizer: String?
+        /// The names of everyone invited apart from me, the organizer included.
+        var invited: [String]
+        /// Invitees with only an address: counted, not named.
+        var unnamed = 0
+
+        /// Above this many invitees only the title and organizer are sent.
+        static let maxInvited = 25
+
+        var count: Int { invited.count + unnamed }
+
+        /// The other person in a 1:1: exactly one person invited apart from me.
+        var onlyOther: String? { count == 1 ? invited.first : nil }
+
+        /// The `<meeting>` block that goes before the transcript.
+        var block: String {
+            var lines = ["Title: \(title)"]
+            if let organizer { lines.append("Organizer: \(organizer)") }
+            if count > Meeting.maxInvited {
+                lines.append("Invited: \(count) people, too many to list")
+            } else if count == 0 {
+                lines.append("Invited: nobody apart from me")
+            } else {
+                var list = invited
+                if unnamed > 0 { list.append("\(unnamed) more with no name given") }
+                lines.append("Invited, apart from me: \(list.joined(separator: "; "))")
+            }
+            return "<meeting>\n" + lines.joined(separator: "\n") + "\n</meeting>"
+        }
+    }
+
+    /// The meeting in a session's event.json, or nil when there's none: no file,
+    /// no event picked, or "Not a calendar meeting".
+    static func meeting(session: URL) -> Meeting? {
+        guard let data = try? Data(contentsOf: CalendarLookup.eventFile(session)),
+              let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return meeting(document: doc)
+    }
+
+    static func meeting(document doc: [String: Any]) -> Meeting? {
+        guard let event = doc["event"] as? [String: Any],
+              let title = (event["title"] as? String).map(tidy), !title.isEmpty else { return nil }
+        func name(_ p: Any?) -> String? {
+            ((p as? [String: Any])?["name"] as? String).map(tidy).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        var m = Meeting(title: title, organizer: name(event["organizer"]), invited: [])
+        for p in (event["attendees"] as? [Any]) ?? [] {
+            if let n = name(p) {
+                if !m.invited.contains(n) { m.invited.append(n) }
+            } else {
+                m.unnamed += 1
+            }
+        }
+        return m
+    }
+
+    private static func tidy(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     static var timeout: TimeInterval {
         ProcessInfo.processInfo.environment["MINUTELY_CLAUDE_TIMEOUT"].flatMap(TimeInterval.init) ?? 300
@@ -53,7 +145,8 @@ enum Notes {
 
     // MARK: prompt
 
-    /// The user prompt: template body, then my bullets (if any), then the transcript.
+    /// The user prompt: template body, then my bullets (if any), the calendar
+    /// meeting (if any), then the transcript.
     static func prompt(session: URL, template: String) throws -> String {
         let transcriptURL = session.appendingPathComponent("transcript.txt")
         guard let transcript = try? String(contentsOf: transcriptURL, encoding: .utf8) else {
@@ -73,13 +166,16 @@ enum Notes {
             </my_notes>
             """)
         }
+        if let meeting = meeting(session: session) {
+            parts.append("The calendar meeting this was recorded during. Its title is used as the notes' title.\n\n" + meeting.block)
+        }
         parts.append("<transcript>\n\(transcript.trimmingCharacters(in: .whitespacesAndNewlines))\n</transcript>")
         return parts.joined(separator: "\n\n") + "\n"
     }
 
     /// What `notes prompt` prints: everything needed to paste into claude.ai.
     static func pastePrompt(session: URL, template: String) throws -> String {
-        rules + "\n\n" + (try prompt(session: session, template: template))
+        rules(meeting: meeting(session: session)) + "\n\n" + (try prompt(session: session, template: template))
     }
 
     /// Looks in the user's templates folder first, then the bundled `templates/` folder.
@@ -134,6 +230,7 @@ enum Notes {
     @discardableResult
     static func summarise(session: URL, options: Options) throws -> Summary {
         CalendarLookup.waitForLookup(session: session)
+        let meeting = meeting(session: session)
         let userPrompt = try prompt(session: session, template: options.template)
         let promptURL = session.appendingPathComponent("prompt.txt")
         try userPrompt.write(to: promptURL, atomically: true, encoding: .utf8)
@@ -149,7 +246,7 @@ enum Notes {
             "--no-session-persistence",
             "--output-format", "json",
             "--model", options.model,
-            "--append-system-prompt", rules,
+            "--append-system-prompt", rules(meeting: meeting),
         ]
         status("Writing notes with Claude Code (\(options.model))…")
         let started = Date()
@@ -185,7 +282,7 @@ enum Notes {
             throw NotesError("Claude Code returned an error: \(text.isEmpty ? "empty result" : text)")
         }
 
-        let notes = stripFences(text)
+        let notes = titled(stripFences(text), meeting?.title)
         try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
         let file = try writeMeetingFile(session: session, notes: notes, options: options,
                                         model: (result["modelUsage"] as? [String: Any])?.keys.first ?? options.model)
@@ -199,8 +296,9 @@ enum Notes {
     /// Saves notes written elsewhere (pasted from claude.ai) as the session's meeting file.
     @discardableResult
     static func save(session: URL, notes raw: String) throws -> Summary {
-        let notes = stripFences(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        var notes = stripFences(raw.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !notes.isEmpty else { throw NotesError("no notes to save", fallbackHelps: false) }
+        notes = titled(notes, meeting(session: session)?.title)
         try (notes + "\n").write(to: session.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
         let file = try writeMeetingFile(session: session, notes: notes, options: Options(template: "pasted"), model: "pasted")
         return Summary(file: file, title: title(of: notes), seconds: 0, costUSD: nil)
@@ -215,6 +313,18 @@ enum Notes {
         if let p = Settings.value(Settings.current.notesFolder) { return URL(fileURLWithPath: p, isDirectory: true) }
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/Meeting Notes", isDirectory: true)
+    }
+
+    /// The notes with their first `# ` heading set to the calendar event's title
+    /// (one added if there's none), so a recurring meeting always has the same name.
+    static func titled(_ notes: String, _ title: String?) -> String {
+        guard let title, !title.isEmpty else { return notes }
+        var lines = notes.components(separatedBy: "\n")
+        if let i = lines.firstIndex(where: { $0.hasPrefix("# ") }) {
+            lines[i] = "# \(title)"
+            return lines.joined(separator: "\n")
+        }
+        return "# \(title)\n\n" + notes
     }
 
     /// The first `# ` heading of the notes.

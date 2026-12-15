@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "at": "2026-12-15T10:00:00+11:00",
+  "event": {
+    "title": "Office move",
+    "start": "2026-12-15T10:00:00+11:00",
+    "end": "2026-12-15T10:30:00+11:00",
+    "organizer": {
+      "name": "Dana Whitfield",
+      "address": "dana.whitfield@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Dana Whitfield",
+        "address": "dana.whitfield@example.com"
+      },
+      {
+        "name": "Tom\u00e1s Herrera",
+        "address": "tom\u00e1s.herrera@example.com"
+      },
+      {
+        "name": "Grace Liu",
+        "address": "grace.liu@example.com"
+      },
+      {
+        "name": "Ben Adeyemi",
+        "address": "ben.adeyemi@example.com"
+      }
+    ],
+    "teams": true,
+    "all_day": false,
+    "cancelled": false,
+    "declined": false
+  },
+  "picked_by": "calendar",
+  "ambiguous": false,
+  "choices": [
+    {
+      "title": "Office move",
+      "start": "2026-12-15T10:00:00+11:00",
+      "end": "2026-12-15T10:30:00+11:00",
+      "organizer": {
+        "name": "Dana Whitfield",
+        "address": "dana.whitfield@example.com"
+      },
+      "attendees": [
+        {
+          "name": "Dana Whitfield",
+          "address": "dana.whitfield@example.com"
+        },
+        {
+          "name": "Tom\u00e1s Herrera",
+          "address": "tom\u00e1s.herrera@example.com"
+        },
+        {
+          "name": "Grace Liu",
+          "address": "grace.liu@example.com"
+        },
+        {
+          "name": "Ben Adeyemi",
+          "address": "ben.adeyemi@example.com"
+        }
+      ],
+      "teams": true,
+      "all_day": false,
+      "cancelled": false,
+      "declined": false
+    }
+  ]
+}

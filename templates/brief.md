@@ -15,7 +15,7 @@ If nothing was decided, write "None".
 
 ## Action items
 One bullet per task someone took on, as `- [ ] **Owner**: task (due date) [timestamp]`.
-- Owner is my name, "Others", a name someone said out loud when it's clear the task is theirs, or "Unassigned". Never guess a name.
+- Owner is my name, a person's name when the rules about names allow it, "Others", or "Unassigned". Never guess a name.
 - Only include a due date if one was said. Keep relative dates as said ("Wednesday", "end of week").
 If there are none, write "None".
 
