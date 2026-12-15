@@ -108,7 +108,7 @@ Teams knows who is talking, but the only ways to get that are its own transcript
    - The app keeps the day's events: one `notes calendar` lookup at launch and on waking, then once an hour, so most prompts never wait on Claude.
    - A **Meetings** submenu in the tray menu, below Open scratchpad, shows exactly what Minutely holds for the day. The list is held in memory only and goes when the day or the app ends.
      - One line per event: time, title, "Teams" when it counts as a Teams meeting, and the number of people. Declined, cancelled and all-day events are greyed with the reason, so you can see why one won't prompt.
-     - Hovering an event shows its organizer and attendee names.
+     - Each event has its own submenu with the organizer and attendee names (Tauri menu items have no tooltips).
      - At the bottom: "Synced 10:42" (or why the last lookup failed) and **Sync calendar**, which runs the lookup now, for a meeting added or moved since the last one. One click is one lookup; clicks while one is running don't start another.
      - With the calendar off or not connected, the submenu says so and links to Settings.
    - It watches whether Teams is using the mic, all day, while nothing is recording. The Core Audio process objects the recorder already uses tell this without recording anything. The prompt fires when Teams goes from not using the mic to using it.
