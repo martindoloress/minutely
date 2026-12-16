@@ -18,6 +18,8 @@ type Prefs = {
   askToRecord: boolean;
   /** A Teams meeting on the calendar starts recording when you join. */
   startAutomatically: boolean;
+  /** Tell speakers apart (milestone 6). No control for it yet. */
+  diarize: boolean;
 };
 
 type View = {

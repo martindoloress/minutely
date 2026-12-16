@@ -30,7 +30,7 @@ enum Check {
     }
 
     static func all(askMicrophone: Bool) -> [Result] {
-        [microphone(ask: askMicrophone), systemAudio(), whisper(), model(), vadModel(), claude(), calendar(), notesFolder()]
+        [microphone(ask: askMicrophone), systemAudio(), whisper(), model(), vadModel(), voicesModel(), claude(), calendar(), notesFolder()]
     }
 
     static func run(json: Bool, askMicrophone: Bool) {
@@ -112,6 +112,17 @@ enum Check {
 
     static func vadModel() -> Result { modelFile(Models.vad) }
 
+    /// Optional (milestone 6): without it, everyone else on the call stays "Others".
+    static func voicesModel() -> Result {
+        var r = modelFile(Models.voices)
+        r.name += " (optional)"
+        if r.state == "problem" {
+            r.state = "unknown"
+            r.detail += ". Without it, everyone else on a call is \"Others\""
+        }
+        return r
+    }
+
     /// In place and the pinned size (Models.swift). If not, the app offers to
     /// download it (`download-models`); a file set by the env var it leaves alone.
     static func modelFile(_ m: Models.Model) -> Result {
@@ -124,7 +135,7 @@ enum Check {
             detail = "Not downloaded yet"
         }
         if m.overridden {
-            return Result(id: m.id, name: m.name, state: "problem", detail: detail, hint: "\(m.env) points here; fix or unset it.")
+            return Result(id: m.id, name: m.name, state: "problem", detail: detail, hint: "\(m.env ?? "") points here; fix or unset it.")
         }
         var r = Result(id: m.id, name: m.name, state: "problem", detail: detail,
                        hint: "\(Models.megabytes(m.bytes)) from Hugging Face. In Terminal: notes models --download",

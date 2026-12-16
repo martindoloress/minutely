@@ -2,7 +2,8 @@ import Foundation
 
 struct Segment {
     let start: Double   // seconds from session start
-    let speaker: String
+    let end: Double
+    var speaker: String
     let text: String
 }
 
@@ -70,37 +71,71 @@ enum Transcriber {
             }
             let t0 = Date()
             eprint("Transcribing \(track).wav…")
-            try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"), vad: vad)
+            func transcribe(context: Bool) throws -> WhisperJSON {
+                try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"),
+                            vad: vad, context: context)
+                return try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: session.appendingPathComponent("\(track).json")))
+            }
+            var json = try transcribe(context: true)
+            // Not always without context: it gives fewer, longer segments, so it's
+            // less clear who spoke when.
+            if loops(json.transcription.map(\.text)) {
+                eprint(" it got stuck repeating itself, so again without context…")
+                json = try transcribe(context: false)
+            }
             eprint(String(format: " %.1fs\n", Date().timeIntervalSince(t0)))
-            let json = try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: session.appendingPathComponent("\(track).json")))
             for item in json.transcription {
                 let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.isEmpty || text.hasPrefix("[") && text.hasSuffix("]") { continue } // [BLANK_AUDIO] etc.
-                segments.append(Segment(start: Double(item.offsets.from) / 1000 + (offset ?? 0), speaker: speaker, text: text))
+                segments.append(Segment(start: Double(item.offsets.from) / 1000 + (offset ?? 0), end: Double(item.offsets.to) / 1000 + (offset ?? 0),
+                                        speaker: speaker, text: text))
             }
         }
 
-        segments.sort { $0.start < $1.start }
+        if let voices = Diarizer.voices(session: session, heard: segments.contains { $0.speaker == "Others" }) {
+            segments = voices.label(segments)
+        }
+        let transcript = lines(segments)
+        try transcript.write(to: session.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+        return transcript
+    }
+
+    /// The transcript: `[hh:mm:ss] Label: text` lines, by time.
+    static func lines(_ segments: [Segment]) -> String {
         // Join consecutive segments from the same speaker into one line, but start a
         // new line every ~30s so timestamps in the notes can point somewhere useful.
         var lines: [(Double, String, String)] = []
-        for s in segments {
+        for s in segments.sorted(by: { $0.start < $1.start }) {
             if let last = lines.last, last.1 == s.speaker, s.start - last.0 < 30 {
                 lines[lines.count - 1].2 += " " + s.text
             } else {
                 lines.append((s.start, s.speaker, s.text))
             }
         }
-        let transcript = lines.map { "[\(clock($0.0))] \($0.1): \($0.2)" }.joined(separator: "\n") + "\n"
-        try transcript.write(to: session.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
-        return transcript
+        return lines.map { "[\(clock($0.0))] \($0.1): \($0.2)" }.joined(separator: "\n") + "\n"
     }
 
-    private static func whisper(wav: URL, outBase: URL, log: URL, vad: Bool) throws {
+    /// Whether whisper got stuck: the same one or two sentences, four or more times in
+    /// a row. On poor audio it can feed on its own last words for minutes, making up
+    /// text over real speech. Short ones ("Yeah.") do repeat in real calls.
+    static func loops(_ texts: [String]) -> Bool {
+        let texts = texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        for period in 1...2 {
+            var same = 0
+            for i in texts.indices.dropFirst(period) {
+                same = texts[i] == texts[i - period] && texts[i].count > 12 ? same + 1 : 0
+                if same >= 3 * period { return true }
+            }
+        }
+        return false
+    }
+
+    /// `context`: whether whisper reads on from the text before (its default).
+    private static func whisper(wav: URL, outBase: URL, log: URL, vad: Bool, context: Bool) throws {
         let p = Process()
         p.executableURL = try whisperCLI()
         p.arguments = ["-m", Paths.model.path, "-f", wav.path, "-l", "en", "-oj", "-of", outBase.path, "-np", "-sns"]
-            + (vad ? ["--vad", "-vm", Paths.vadModel.path] : [])
+            + (vad ? ["--vad", "-vm", Paths.vadModel.path] : []) + (context ? [] : ["-mc", "0"])
         if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
         let h = try FileHandle(forWritingTo: log)
         h.seekToEndOfFile()

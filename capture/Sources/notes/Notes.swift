@@ -498,7 +498,8 @@ enum Notes {
 
     struct Output { var status: Int32; var stdout: String; var stderr: String }
 
-    static func run(_ exe: URL, _ args: [String], cwd: URL, stdin: URL?, timeout: TimeInterval) throws -> Output {
+    static func run(_ exe: URL, _ args: [String], cwd: URL, stdin: URL?, timeout: TimeInterval,
+                    name: String = "Claude Code") throws -> Output {
         let p = Process()
         p.executableURL = exe
         p.arguments = args
@@ -533,7 +534,7 @@ enum Notes {
             p.terminate()
             usleep(2_000_000)
             if p.isRunning { kill(p.processIdentifier, SIGKILL) }
-            throw NotesError("Claude Code didn't finish within \(Int(timeout)) seconds and was stopped")
+            throw NotesError("\(name) didn't finish within \(Int(timeout)) seconds and was stopped")
         }
         p.waitUntilExit()
         group.wait()

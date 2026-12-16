@@ -253,7 +253,7 @@ pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckR
     }
     *app.state::<Prefs>().setup_failing.lock().unwrap() = !failing.is_empty();
     *app.state::<Prefs>().models_missing.lock().unwrap() =
-        results.iter().any(|c| c.action.as_deref() == Some("download-models"));
+        results.iter().any(|c| c.state == "problem" && c.action.as_deref() == Some("download-models"));
     let connected = results.iter().find(|c| c.id == "calendar").map(|c| c.state == "ok");
     let was = std::mem::replace(&mut *app.state::<Prefs>().calendar_connected.lock().unwrap(), connected);
     crate::refresh_tray(app);

@@ -36,6 +36,8 @@ pub struct Settings {
     /// "Start automatically": a Teams meeting on the calendar starts recording
     /// when you join, instead of asking. Off by default: it records before you've told anyone.
     pub start_automatically: bool,
+    /// "Tell speakers apart": the other side of a call is sorted into voices.
+    pub diarize: bool,
 }
 
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
@@ -52,6 +54,7 @@ impl Default for Settings {
             use_calendar: None,
             ask_to_record: true,
             start_automatically: false,
+            diarize: true,
         }
     }
 }
@@ -147,6 +150,7 @@ mod tests {
         assert_eq!(settings.use_calendar, None);
         assert!(settings.ask_to_record);
         assert!(!settings.start_automatically);
+        assert!(settings.diarize);
 
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(Settings::load_from(&path), None);
@@ -166,6 +170,7 @@ mod tests {
             use_calendar: Some(false),
             ask_to_record: false,
             start_automatically: true,
+            diarize: false,
         };
         settings.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -178,6 +183,7 @@ mod tests {
         assert_eq!(loaded.use_calendar, Some(false));
         assert!(!loaded.ask_to_record);
         assert!(loaded.start_automatically);
+        assert!(!loaded.diarize);
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
     }
 }

@@ -47,6 +47,7 @@ Under **Checks**, each item should end up with a tick:
 | System audio | Nothing yet. macOS asks the first time you record. |
 | whisper-cli | Nothing. It comes with Minutely. |
 | Whisper model and Voice detection model | Click **Download the models**. It's about 1.6 GB and takes a few minutes. You can close the window while it downloads. |
+| Speaker separation model (optional) | The same button downloads it (21 MB). With it, a group call's transcript says `Speaker 1`, `Speaker 2` instead of `Others` for everyone. |
 | Claude Code | It should say **Logged in**. If not, see "What you need" above. |
 | Notes folder | Nothing, unless you chose a folder Minutely can't write to. |
 

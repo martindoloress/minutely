@@ -10,6 +10,11 @@ usage: notes <command>
                          then write meeting notes with Claude Code
   transcribe <session> [--json]
                          (re)transcribe a session folder
+  diarize <session> [--json]
+                         tell the voices on the other side apart and write them to
+                         the session's speakers.json. transcribe does this itself
+                         when the speaker separation model is there (turn it off
+                         with MINUTELY_DIARIZE=0)
   summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
@@ -38,8 +43,8 @@ usage: notes <command>
                          check permissions, whisper-cli, the models, Claude Code's
                          login and the notes folder, each with a hint to fix it
   models [--download] [--events]
-                         show whether the Whisper and voice detection models are
-                         in place; --download fetches the missing ones (pinned URLs,
+                         show whether the Whisper, voice detection and speaker
+                         separation models are in place; --download fetches the missing ones (pinned URLs,
                          SHA-256 checked). --events prints JSON lines, and closing
                          stdin cancels.
   watch [--json]         report when Teams starts and stops using the microphone
@@ -265,6 +270,8 @@ do {
         stop(notes: flags.contains("--no-notes") ? nil : notesOptions)
     case "transcribe":
         transcribeAndPrint(sessionArg("transcribe"), json: flags.contains("--json"))
+    case "diarize":
+        Diarizer.command(sessionArg("diarize"), json: flags.contains("--json"))
     case "summarise", "summarize":
         summarise(sessionArg("summarise"), options: notesOptions, soft: false, json: flags.contains("--json"))
     case "prompt":

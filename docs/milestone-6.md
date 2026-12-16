@@ -99,7 +99,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
      - Real calls are fine for this: the log holds names and times, never speech, stays in the scratchpad, and is deleted after reading.
    - Checkpoint: voices look right on your recordings and an hour diarizes in under a minute, offline; the tile findings above are written into this doc.
 1. **The models, pinned and downloaded.**
-   - `Models.swift` learns models that are a folder of pinned files. The diarizer goes into `Models.all` between VAD and whisper.
+   - `Models.swift` learns models that are a folder of pinned files. The diarizer goes last in `Models.all`: a failed download stops the ones after it, and an optional model mustn't hold up whisper.
    - `notes check` reports it as optional, and `notes models --download` and the app's Setup and Settings (`app/src-tauri/src/models.rs`) fetch it.
    - Checkpoint: Download fills a fresh `models/` folder, a changed file is refused, and `notes check` passes with or without it.
 2. **Voices in the transcript.**
@@ -190,3 +190,11 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **Who said what, checked by someone who was there:** on the same four-person call, diarization found three other voices, the right number, and the labels looked right to the user. That was on repaired low-quality audio (the 8 kHz headset bug, see milestone 3), which took 29 s instead of the usual few. Step 1 can go ahead.
   - **Still open:** the speaker layout, and a call with more people than fit on screen (whenever one comes up).
 
+- **2026-12-16:** steps 1 and 2 built; the spike code is gone.
+  - **Models:** `Models.swift` pins models of one or many files. A folder is downloaded to `speaker-diarization.part/`, checked file by file and renamed into place whole. Checked with a real download into an empty folder, a cancel part-way, and tests against a local server (a changed, missing or short file is refused and nothing is left behind). `notes check` shows it as optional, and the app's "models aren't downloaded" warning ignores it.
+  - **Voices:** `notes transcribe` runs `notes diarize` as a separate process with a time limit, because FluidAudio warns of Core ML crashes on macOS 14: a crash, a hang or a broken model leaves `Others` and the log says why (checked with a broken model file). `speakers.json` holds each voice's turns for now; names come in step 4. The "one voice" rule counts voices that have lines, so a stray turn nobody's words fall in doesn't turn a 1:1 into a group call.
+  - **On six recordings:** the voice counts match step 0's, and the words are the same with it on or off. With it off, transcripts are identical to those already saved. On the four-person call the labels match the ones the user confirmed. A release build takes 7.8 s for the 61-minute call, with the network blocked; a debug build takes 49 s.
+  - **Whisper repeating itself:** the call rescued from the headset bug had whisper looping on a made-up sentence. `notes transcribe` now spots the same one or two sentences four times in a row and does that track again with `-mc 0`. It isn't always on: on the 61-minute 1:1 it halved the number of lines, which blurs who spoke when.
+  - **In the built app:** installed, the model downloaded with its `notes`, and the four-person call transcribed and its notes written again. The voices came out the same.
+  - **Found: the notes can give one name to two voices.** On that call Claude put one invitee's name on both the presenter and the person chairing, from a single unclear line, although the voices have different labels. Action items got the wrong owner. The fix to try: a name belongs to one voice, and conflicting clues mean no name, with an eval case. Names from Teams (steps 3 and 4) are the real answer.
+  - **Not checked yet:** the download row in Setup and Settings, and a new recording going through the app with voices. The "Tell speakers apart" setting is stored (`diarize`) but has no control until step 7.
