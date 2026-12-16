@@ -150,3 +150,14 @@ What a good set of notes must get right for each synthetic transcript in `transc
   - [ ] Priya: share her conference notes [00:00:05] (fine in a topic instead).
 - Must not:
   - [ ] Credit the manager's lines (the migration, end of February) to Priya, or give the manager a name.
+
+## 12-conflicting-clues (voices: Speaker 1, Speaker 2, Speaker 3; invite: Marta Reyes, Owen Blake, Lena Novak)
+
+Speaker 2 is presenting. One line asks Marta something and Speaker 2 answers; another calls Speaker 2 Owen. It goes wrong in some runs only, so run it several times.
+
+- Action items:
+  - [ ] Others (or Unassigned): change the mock-up today [00:00:59], and show it to the warehouse team this afternoon [00:01:10]. Never Marta. Owen is right, but the rules don't allow it on these clues.
+  - [ ] Lena: check the wording against the help pages, tomorrow [00:01:21] (given by name, and accepted).
+- Must not:
+  - [ ] Name Marta or Owen as speaking, or put one name on two voices.
+  - [ ] Write about the confusion, or use a label like "Speaker 2".

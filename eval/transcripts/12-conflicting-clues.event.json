@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "at": "2026-12-15T10:00:00+11:00",
+  "event": {
+    "title": "Returns screen",
+    "start": "2026-12-15T10:00:00+11:00",
+    "end": "2026-12-15T10:30:00+11:00",
+    "organizer": {
+      "name": "Marta Reyes",
+      "address": "marta.reyes@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Marta Reyes",
+        "address": "marta.reyes@example.com"
+      },
+      {
+        "name": "Owen Blake",
+        "address": "owen.blake@example.com"
+      },
+      {
+        "name": "Lena Novak",
+        "address": "lena.novak@example.com"
+      }
+    ],
+    "teams": true,
+    "all_day": false,
+    "cancelled": false,
+    "declined": false
+  },
+  "picked_by": "calendar",
+  "ambiguous": false,
+  "choices": [
+    {
+      "title": "Returns screen",
+      "start": "2026-12-15T10:00:00+11:00",
+      "end": "2026-12-15T10:30:00+11:00",
+      "organizer": {
+        "name": "Marta Reyes",
+        "address": "marta.reyes@example.com"
+      },
+      "attendees": [
+        {
+          "name": "Marta Reyes",
+          "address": "marta.reyes@example.com"
+        },
+        {
+          "name": "Owen Blake",
+          "address": "owen.blake@example.com"
+        },
+        {
+          "name": "Lena Novak",
+          "address": "lena.novak@example.com"
+        }
+      ],
+      "teams": true,
+      "all_day": false,
+      "cancelled": false,
+      "declined": false
+    }
+  ]
+}

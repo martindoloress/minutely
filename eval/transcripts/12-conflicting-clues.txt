@@ -1,0 +1,19 @@
+[00:00:02] Speaker 1: Morning all. We've got twenty minutes before the customer joins, so let's use it for the returns screen.
+[00:00:09] Speaker 2: Yeah, I've got a mock-up to show. Can everyone see it?
+[00:00:13] Me: Yep, we can see it.
+[00:00:15] Speaker 2: So when a customer sends back part of an order, the screen now lists what's left and works out the refund for just those items.
+[00:00:26] Speaker 1: Marta, did you want to say what happens with the shipping fee? I haven't seen this before.
+[00:00:32] Speaker 3: Sorry, I was on mute.
+[00:00:34] Speaker 2: Sure. The shipping fee is only refunded when the whole order comes back.
+[00:00:41] Speaker 1: Okay. I'd put the refund total at the top, since that's the first thing they look for.
+[00:00:48] Speaker 2: You mean a line that says what you get back, then the items under it?
+[00:00:53] Speaker 1: Yes. The way you put it, Owen, is clearer than what's on the screen now.
+[00:00:59] Speaker 2: Great, I'll change the mock-up to that today.
+[00:01:04] Me: From the build side it looks fine. The refund sums are the risky bit.
+[00:01:10] Speaker 2: I'll show it to the warehouse team this afternoon too, and let you all know what they say.
+[00:01:17] Speaker 2: Lena, can you check the wording against the help pages?
+[00:01:21] Speaker 3: Yes, I'll do that tomorrow.
+[00:01:25] Speaker 1: Good. Then for the customer call, I'll open it and explain why we're there. We only listen, no promises on dates.
+[00:01:34] Me: And if they ask when it's coming?
+[00:01:37] Speaker 1: Say we're aiming for spring. I'm happy to take that question myself.
+[00:01:42] Me: Great, thanks.

@@ -35,10 +35,12 @@ import Testing
         let rules = Notes.rules(voices: ["Priya Shah", "Speaker 2"])
         #expect(rules.contains("sorted by voice"))
         #expect(rules.contains("(here: Priya Shah) is that person's"))
-        #expect(rules.contains(#"Never write a voice label like "Speaker 2" in the notes"#))
+        #expect(rules.contains(#"Never write a voice label like "Speaker 2" anywhere in the notes"#))
         #expect(rules.contains("use the name that labels the line"))
         #expect(rules.contains("one that labels a voice or one said in the transcript"))
         #expect(!rules.contains("mixed together"))
+        #expect(rules.contains("lines stay unnamed, with two exceptions"))
+        #expect(!Notes.rules().contains("stay unnamed"))
     }
 
     @Test func onlyUnnamedVoicesListNoNames() {

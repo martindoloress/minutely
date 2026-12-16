@@ -125,8 +125,10 @@ enum Notes {
             lines.append(#"- When it matters who said something, decided something or took on a task, use the name that labels the line."#)
         }
         lines += [
-            #"- Never write a voice label like "Speaker 2" in the notes. A voice with no name is "Others" there, and a task it takes on is owned by "Others" or "Unassigned"."#,
-            #"- Name the person behind a "Speaker N" or "Others" line only when the transcript settles it: they introduce themselves; they're greeted or asked something by name and the reply comes right after; or a task is handed to them by name and they accept it. When one of these settles it, do use the name, for that exchange only. Never give such a line a name that already labels another voice."#,
+            #"- Never write a voice label like "Speaker 2" anywhere in the notes, the summary included. A voice with no name is "Others" there, or leave out who said it; a task it takes on is owned by "Others" or "Unassigned"."#,
+            #"- "Speaker N" and "Others" lines stay unnamed, with two exceptions: the speaker introduces themselves by name (then use it for what they say in that exchange), or a task is handed to someone by name and the very next line accepts it (then that person owns that task, and nothing more). Nothing else is enough: not being greeted, asked something or thanked by name, not who was invited, not who's left over. Never give such a line a name that already labels another voice."#,
+            #"- One voice is one person, so a task accepted with "I" or "I'll" belongs to the voice that says it, not to whoever was named earlier in the call. If the only reason for an owner's name is a line from another part of the call, the owner is "Others"."#,
+            #"- Don't write about who a voice might be, or that it's unclear. People who are only talked about keep their names ("send it to Priya")."#,
             #"- A line fitting someone's job or team is never a reason to name it: several people may speak for the same area."#,
         ]
         if let meeting {
