@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.2
 import Foundation
 import PackageDescription
 
@@ -11,9 +11,15 @@ let infoPlist = URL(fileURLWithPath: #filePath)
 let package = Package(
     name: "notes",
     platforms: [.macOS("14.4")],
+    dependencies: [
+        // Speaker diarization (milestone 6). Exact version, and only the
+        // Diarizer trait: no TTS, no NeMo text engine.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["Diarizer"]),
+    ],
     targets: [
         .executableTarget(
             name: "notes",
+            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
             path: "Sources/notes",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [

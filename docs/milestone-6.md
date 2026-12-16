@@ -76,8 +76,9 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 - **No voiceprints.** Speaker embeddings live in memory only while the diarizer runs. `speakers.json` and `teams.jsonl` hold names and times, nothing that identifies a voice. Recognising people across meetings isn't planned (see "Later").
 - **Pinned and downloaded by us, never by FluidAudio.**
   - The model files are pinned in `Models.swift` like the whisper and VAD models: a fixed Hugging Face commit, plus each file's size and SHA-256.
-  - They go in `models/speaker-diarization-coreml/` (the folder name FluidAudio expects), and `notes models --download` and Download in Setup and Settings fetch them.
-  - The CLI sets `ModelHub.offlineMode = true` and loads with `prepareModels(directory:)`, so FluidAudio never touches the network. The pinned commit must be one the pinned FluidAudio version loads (its default, `df2625ac…`, differs from the repo's latest, `7eab74f3…`); step 0 settles it.
+  - They go in `models/speaker-diarization/` (the folder FluidAudio 0.18.7 looks in, without `-coreml`), with a `.fluidaudio-revision` file holding the commit, which offline loading requires. `notes models --download` and Download in Setup and Settings fetch them and write that file.
+  - The CLI sets `ModelHub.offlineMode = true` and loads with `OfflineDiarizerModels.load(from:)` then `initialize(models:)`, so FluidAudio never touches the network. Not `prepareModels(directory:)`: when loading fails it deletes the model folder and downloads again.
+  - The pinned commit is `df2625ac79a7ac6b65ad868fee6d80f320da4232`, FluidAudio 0.18.7's own (step 0).
 - **Everything here is optional and can't break a meeting.** No model, diarization off, no Accessibility, Teams not running, or anything throwing: the transcript comes out as today, with `Others`, and the log says why. Neither the model nor the permission is a failing check in Setup.
 - **Windows, if it happens, gets its own diarizer and tile reader.** That would be sherpa-onnx and UI Automation. Both would write the same `speakers.json` and `teams.jsonl`, so matching, transcript, prompt and panel are shared. Wispr reports Teams' tiles on Windows are anonymous, so names there may have to come from clues and the panel.
 
@@ -149,7 +150,6 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 - **Conference rooms.** Several people on one room mic come out as one voice, under the room's tile name. That's the audio, not a bug: a room name is shown as is, and the notes rules already allow a "speaker" to be several people.
 - **Short replies and cross-talk.** "Yeah", "mm" and overlapping speech are where the diarizer goes wrong most. The overlap rule gives short lines to whoever is speaking around them, which is usually right.
 - **Package and model drift.** FluidAudio releases often, and its file layout can change. Both the package version and the model commit are pinned, and they only move together after re-running step 0's recordings.
-- **Permission attribution.** If macOS gives the `notes` sidecar its own Accessibility entry instead of Minutely's, Setup must explain it. Step 0 checks.
 - **Recording consent.** Nothing in this milestone alerts anyone in Teams. Victoria allows recording a conversation you're part of, but the Surveillance Devices Act limits passing on a record or report of it without consent, and callers in other states (such as NSW) fall under stricter laws. The beta guide should tell testers to mention they take notes with a local tool.
 - **Licence credit.** CC-BY needs credit wherever the models are passed on. The app passes them on through Download, so the credit must be in the app (step 8), not only in the repo.
 
@@ -170,7 +170,6 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 
 ## Open questions
 
-- What does Teams show when someone else shares? (Step 0.)
 - A 1:1 where two voices are heard (someone joined): names or `Speaker N` as in a group call. Decided that way for now, since it's what milestone 5's 1:1 rule guesses at.
 - Should the Teams name win over a differently spelled invitee? Decided: the invite list's spelling, when the tile name matches it; the tile name otherwise.
 
@@ -178,3 +177,16 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 
 - **2026-12-16:** research done and the plan written. A read-only Teams tile watcher was tested on a Meet now call with guest browsers and a phone: names and the speaking highlight are readable in gallery view, not while you share or with Teams minimised. Nothing is built yet.
 - **2026-12-16:** step 6 built ahead of steps 0–5, since it only needs the transcript format. One Sonnet run (default template) passed all 11 eval cases; no wrong names. The model did carry Ana's name to her voice's later lines in `10-voice-clues` (right, but past "that exchange only"; noted as soft in the checklist).
+- **2026-12-16:** step 0, mostly done.
+  - **Diarization:** FluidAudio 0.18.7 with only the `Diarizer` trait, models at commit `df2625ac…` (22 files, 21 MB), run by a throwaway `notes diarize-spike` with the network blocked by `sandbox-exec`. On four recordings: a 61-minute 1:1 came out as one voice in 7.8 s; a 3-minute three-person call as two voices (the greeting by name matches); a 10-minute 1:1 as one voice; a podcast as two. Model load 0.5 s the first time, 0.1 s after; peak memory 530 MB on the hour. Whisper lines spanning two voices are rare (6 of 258 on the podcast, none in meetings), so splitting by word timestamps stays in "Later". Lines no turn overlaps are short replies ("Yeah", "Okay"; 47 of 599 on the hour, median 9 characters): step 2's nearest-turn rule is for them. `notes` grows from 0.8 MB to 9.2 MB (5.7 MB stripped), the dmg from 7.4 MB to about 11.2 MB; the TTS code and the NeMo engine stay out.
+  - **Corrections to the plan:** the model folder is `speaker-diarization/` with a `.fluidaudio-revision` marker, and loading avoids `prepareModels` (see Key decisions).
+  - **Accessibility:** granted to Minutely.app covers its `notes` sidecar: the System Settings entry is "Minutely", and the sidecar read Teams' window. Setup only needs "Allow Minutely".
+  - **Teams, a real four-person call (29 minutes), read-only watcher shaped like step 3's:**
+    - **When someone else shares, the tiles stay readable and the speaking highlight keeps working**, the sharer's included: a 23-minute share had 118 speaking stretches across all three people. A "Content shared by <name>" menu item marks the share. Your own tile disappears while someone else shares.
+    - Your own tile is labelled `Myself video, <your name>, …, Has context menu` (not "Context menu is available"), so the tile pattern already skips it.
+    - Labels can carry role text ("Has control of production tools"); the name is still the part before the first comma. "muted" in the label tracked muting.
+    - Speaking stretches: median 2–5 s per person, very few under a second, so the 3-second overlap threshold is reachable for anyone who talks.
+    - CPU: 1.2–1.4% of one core, re-walking every 3 s (about 1,500 nodes, 125 ms a walk) and re-reading tiles 4× a second (3 ms). With no tiles, re-walking every second cost 2.4%, so step 3 should back off when there's no call.
+  - **Who said what, checked by someone who was there:** on the same four-person call, diarization found three other voices, the right number, and the labels looked right to the user. That was on repaired low-quality audio (the 8 kHz headset bug, see milestone 3), which took 29 s instead of the usual few. Step 1 can go ahead.
+  - **Still open:** the speaker layout, and a call with more people than fit on screen (whenever one comes up).
+
