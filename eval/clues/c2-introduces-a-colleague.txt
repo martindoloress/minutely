@@ -1,0 +1,9 @@
+[00:00:00] Speaker 1: Hi, thanks for making the time. I've brought someone along. This is Nadia from our security team, she'll cover the audit part.
+[00:00:13] Me: Welcome Nadia.
+[00:00:18] Speaker 2: Thanks, good to be here.
+[00:00:24] Speaker 1: So the audit starts on the third. Nadia has the list of systems.
+[00:00:33] Speaker 2: Yes, there are eleven, and two of them are yours.
+[00:00:41] Me: Which two?
+[00:00:45] Speaker 2: The billing export and the staff directory.
+[00:00:52] Speaker 1: We'd need an owner for each by next week.
+[00:00:59] Me: I'll find out and send them over.

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Dev Anand",
+      "address": "dev.anand@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Dev Anand",
+        "address": "dev.anand@example.com"
+      },
+      {
+        "name": "Holly Marsh",
+        "address": "holly.marsh@example.com"
+      },
+      {
+        "name": "Grace Kim",
+        "address": "grace.kim@example.com"
+      }
+    ]
+  }
+}

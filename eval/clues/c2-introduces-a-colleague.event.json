@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Nadia Haddad",
+      "address": "nadia.haddad@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Nadia Haddad",
+        "address": "nadia.haddad@example.com"
+      },
+      {
+        "name": "Peter Lang",
+        "address": "peter.lang@example.com"
+      }
+    ]
+  }
+}

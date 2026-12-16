@@ -58,9 +58,10 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - It never performs an Accessibility action, only reads.
 - **Accessibility is an optional permission.** Setup lists "Read names from Teams" with an Allow button. Without it, or with it off in Settings, everything works except Teams names. The Teams label text is English: other Teams languages may give no names until their patterns are added.
 - **Claude's clues are a separate, small pass with structured output.**
-  - After matching, if voices are still unnamed, a `claude -p` call (Haiku) reads the transcript and the invite list and returns, per voice, a name and the transcript lines that prove it, or nothing.
-  - Code keeps a name only if it's on the invite list, a Teams tile, or said in the transcript, and the quoted lines really are in the transcript with that voice's label.
-  - The same clues that milestone 5's rules accept count: an introduction, a greeting and reply, a question by name and its answer, a task given by name and accepted.
+  - After matching, if voices are still unnamed, a `claude -p` call (Haiku) reads the transcript and the names invited or seen in Teams, and points at lines: someone introducing themselves, or someone being asked or given something by name and replying. It doesn't say who a voice is: code works that out.
+  - An introduction is enough for a name. Answering to a name has to happen in two separate exchanges, because one short reply under the wrong voice would put a wrong name on the whole call. Greetings, thanks, jobs and who's left over never count. (Changed 2026-12-17, from one exchange and greetings being enough.)
+  - Code checks that the quoted words are in that line and that the reply is the next one and that voice's. There's no name when clues point to two people, when two voices claim one name, when another voice has it already, or when two invitees fit.
+  - It runs at the start of `notes summarise`, so transcribing still needs no Claude. `speakers.json` remembers it was done, and it's only done again after a retranscription or when the names it's given change.
 - **`speakers.json` holds it all.** It records, per voice, its turns, its name if any, where the name came from (`you`, `teams`, `clues`), and the evidence (overlap seconds, or the quoted lines). Picks made in the who's-who panel go in there too and survive retranscription.
 - **The transcript uses names.**
   - Labels are the name when a voice has one, else `Speaker 1`, `Speaker 2`, … in order of first speech, and `Me` for you.
@@ -122,7 +123,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
    - Checkpoint: on the test call and on two real group calls, every automatic name is right, and the thresholds are written down here.
 5. **Claude's clues for the rest.**
    - The Haiku pass with JSON output and the code checks, only when unnamed voices remain and there's more than one voice.
-   - Its prompt follows milestone 5's clue rules.
+   - Its clue rules are the ones in Key decisions, stricter than milestone 5's: a name here goes on a whole voice.
    - Checkpoint: new synthetic eval transcripts (introductions; a task given by name and accepted; a merged voice with contradicting clues; no clues at all) name exactly who they should and no one else.
 6. **The notes.**
    - The system prompt and name rules in `Notes.swift` explain names from Minutely, `Speaker N` and the diarizer's limits. The templates' owner rule mentions them.
@@ -231,3 +232,10 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **Simulated:** the real four-person call's voice timings with made-up names and highlights (late, missed, listeners' "mm"s, tiles frozen for up to 5 minutes, people off screen). 420 runs: no wrong names; everyone in view was named, everyone off screen wasn't.
   - **1:1s:** the notes now get the person's name instead of `Others`. Eval case `13-one-on-one-named` (case 05 with the name) passes, one Sonnet run.
   - **To check:** two real group calls, every automatic name right. Then settle the limits here.
+- **2026-12-17:** step 5 built (`VoiceClues.swift`), still to be seen naming someone on a real call.
+  - `notes clues <session>` shows who it would name, the lines that prove it and every clue Claude gave, without saving. `MINUTELY_CLUES=0` turns the pass off. If it fails or takes over 60 s, the notes are written without it.
+  - Misheard names go to an invitee when the consonants are the same and only one invitee fits ("Pria" is Priya, "Maria" isn't Marta).
+  - **Made-up calls:** `eval/clues.sh` runs ten (`eval/clues/`, with cases 10 and 12) and checks the names itself. Haiku, ten runs each: all 100 as expected, no wrong names. In the merged-voice call, the one reply looked at had clues for both people, and the code refused them.
+  - **The real four-person call, labels unnamed:** no names, right or wrong, in five runs, 12–16 s each. It has one usable exchange, a task handed over by a misheard name, where two are needed. One would have named that voice correctly: worth another look if real calls leave many voices unnamed.
+  - The notes prompt says names can also come from what was said. Cases 09–13 run once each with Sonnet: no wrong owners.
+  - Collect logs leaves `speakers.json` out, now that it can hold quotes (there's a test).

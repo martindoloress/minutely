@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Tom Beck",
+      "address": "tom.beck@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Tom Beck",
+        "address": "tom.beck@example.com"
+      },
+      {
+        "name": "Priya Shah",
+        "address": "priya.shah@example.com"
+      },
+      {
+        "name": "Ana Ruiz",
+        "address": "ana.ruiz@example.com"
+      }
+    ]
+  }
+}

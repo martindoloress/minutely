@@ -184,6 +184,7 @@ mod tests {
         fs::write(s.join("me.wav"), SAID).unwrap();
         fs::write(s.join("meta.json"), r#"{"startedAt":"2026-12-15T10:00:00Z","tappedProcesses":["Microsoft Teams"]}"#).unwrap();
         fs::write(s.join("teams.jsonl"), "{\"t\":1,\"tile\":\"Priya Shah\"}\n").unwrap();
+        fs::write(s.join("speakers.json"), format!(r#"{{"voices":[{{"clues":["{SAID}"]}}]}}"#)).unwrap();
         fs::write(s.join("recorder.log"), "[10:00:00] recording\n[10:30:00] stopping…\n").unwrap();
         fs::write(
             s.join("whisper.log"),
@@ -251,7 +252,7 @@ mod tests {
         assert_eq!(claude["exit_status"], 0);
         assert_eq!(claude["output"]["num_turns"], 1);
         assert!(out.join("app.log").is_file() && out.join("checks.json").is_file());
-        for name in ["transcript.txt", "me.json", "others.json", "bullets.md", "prompt.txt", "notes.md", "me.wav", "teams.jsonl"] {
+        for name in ["transcript.txt", "me.json", "others.json", "bullets.md", "prompt.txt", "notes.md", "me.wav", "teams.jsonl", "speakers.json"] {
             assert!(!s.join(name).exists(), "{name} was collected");
         }
     }

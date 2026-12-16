@@ -1,0 +1,12 @@
+[00:00:00] Me: Let's start with the warehouse move.
+[00:00:06] Speaker 1: The racks arrive on Monday.
+[00:00:12] Me: Dev, can you be there to sign for them?
+[00:00:18] Speaker 1: Yes, I'll be in from seven.
+[00:00:24] Speaker 2: And the old site closes on the Friday.
+[00:00:31] Me: Holly, have we told the couriers?
+[00:00:37] Speaker 1: Not yet, I'll call them today.
+[00:00:43] Me: Dev, do we still need the second truck?
+[00:00:49] Speaker 1: Only for the cold storage.
+[00:00:55] Me: Holly, can you book it?
+[00:01:00] Speaker 1: Booked already, for Tuesday.
+[00:01:06] Speaker 2: Then we're set.

@@ -54,7 +54,7 @@ enum Notes {
         let names = voices.filter { !isUnnamedVoice($0) }
         var lines = [meLine + " Everyone else's lines were sorted by voice before you got them:"]
         if !names.isEmpty {
-            lines.append(#"  - A line labelled with a name (here: \#(names.joined(separator: "; "))) is that person's: the voice was matched to them from the meeting app, or by me. Trust these names."#)
+            lines.append(#"  - A line labelled with a name (here: \#(names.joined(separator: "; "))) is that person's: the voice was matched to them from the meeting app, from what was said, or by me. Trust these names."#)
         }
         lines += [
             #"  - "Speaker 1", "Speaker 2" and so on are voices whose name isn't known. The same label is the same voice all through the call."#,
@@ -309,6 +309,7 @@ enum Notes {
     @discardableResult
     static func summarise(session: URL, options: Options) throws -> Summary {
         CalendarLookup.waitForLookup(session: session)
+        VoiceClues.apply(session: session)
         let meeting = meeting(session: session)
         let userPrompt = try prompt(session: session, template: options.template)
         let promptURL = session.appendingPathComponent("prompt.txt")

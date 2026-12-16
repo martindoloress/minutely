@@ -1,0 +1,8 @@
+[00:00:00] Me: Let's go through the launch list.
+[00:00:06] Speaker 1: The help pages are done apart from the pricing one.
+[00:00:14] Speaker 2: And the banner is ready to go.
+[00:00:20] Me: Tom, can you finish the pricing page by Thursday?
+[00:00:27] Speaker 1: Yes, Thursday works.
+[00:00:33] Speaker 2: I'll switch the banner on once that's live.
+[00:00:40] Me: Good. Anything else?
+[00:00:45] Speaker 1: No, that's it from me.

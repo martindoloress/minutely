@@ -1,0 +1,9 @@
+[00:00:00] Me: Morning. Shall we look at the survey results?
+[00:00:07] Speaker 1: Sure. Response rate was sixty percent, up from last year.
+[00:00:15] Speaker 2: Most complaints were about the parking.
+[00:00:22] Me: Thanks, that's useful. Ravi had the same from his team.
+[00:00:29] Speaker 1: From the facilities side, we can open the second level from March.
+[00:00:38] Speaker 2: Good. Can you put that in the summary?
+[00:00:45] Speaker 1: Will do. Ravi should see it before it goes out.
+[00:00:52] Me: Agreed. I'll send it to Ravi and Ellen tomorrow.
+[00:00:59] Speaker 2: Great, thanks.

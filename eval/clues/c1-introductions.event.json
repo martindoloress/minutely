@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Mei Tanaka",
+      "address": "mei.tanaka@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Mei Tanaka",
+        "address": "mei.tanaka@example.com"
+      },
+      {
+        "name": "Carlos Vega",
+        "address": "carlos.vega@example.com"
+      },
+      {
+        "name": "Jordan Pike",
+        "address": "jordan.pike@example.com"
+      }
+    ]
+  }
+}

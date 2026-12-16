@@ -1,0 +1,13 @@
+[00:00:00] Me: Let's go through the launch list.
+[00:00:06] Speaker 1: The help pages are done apart from the pricing one.
+[00:00:14] Me: Tom, can you finish the pricing page by Thursday?
+[00:00:21] Speaker 1: Yes, Thursday works.
+[00:00:27] Speaker 2: I'll switch the banner on once that's live.
+[00:00:34] Me: And Pria, how long does the banner take to show up?
+[00:00:41] Speaker 2: About ten minutes, sometimes less.
+[00:00:48] Speaker 1: We should warn support before it goes up.
+[00:00:55] Speaker 2: Tom, do you have the text for that?
+[00:01:02] Speaker 1: I do, I'll send it to them this afternoon.
+[00:01:09] Me: Pria, could you check it on a phone as well?
+[00:01:16] Speaker 2: Sure, I'll do that right after.
+[00:01:22] Me: Great, thanks both.

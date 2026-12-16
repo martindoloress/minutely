@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Ravi Menon",
+      "address": "ravi.menon@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Ravi Menon",
+        "address": "ravi.menon@example.com"
+      },
+      {
+        "name": "Ellen Cole",
+        "address": "ellen.cole@example.com"
+      },
+      {
+        "name": "Joan Price",
+        "address": "joan.price@example.com"
+      }
+    ]
+  }
+}

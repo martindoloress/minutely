@@ -1,0 +1,9 @@
+[00:00:00] Me: Hi all, we haven't met before, so quick intros? I look after the mobile app.
+[00:00:09] Speaker 1: Hi, I'm Mei, I run the data platform team.
+[00:00:16] Speaker 2: Carlos here, I'm on the payments side.
+[00:00:23] Speaker 3: Morning. I do product for checkout.
+[00:00:30] Me: Great. Conversions dropped four percent after the November release.
+[00:00:38] Speaker 1: From the data side it's almost all on Android.
+[00:00:45] Speaker 2: We upgraded the card form in that release. I can check it by Wednesday.
+[00:00:54] Speaker 3: Do we need to tell support?
+[00:01:00] Me: Not yet. Thanks everyone.

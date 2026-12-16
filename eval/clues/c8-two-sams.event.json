@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Sam Ito",
+      "address": "sam.ito@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Sam Ito",
+        "address": "sam.ito@example.com"
+      },
+      {
+        "name": "Sam Cole",
+        "address": "sam.cole@example.com"
+      },
+      {
+        "name": "Olivia Stone",
+        "address": "olivia.stone@example.com"
+      }
+    ]
+  }
+}

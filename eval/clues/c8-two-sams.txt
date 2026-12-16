@@ -1,0 +1,6 @@
+[00:00:00] Me: Quick round of names for the notes?
+[00:00:06] Speaker 1: Sure, I'm Sam.
+[00:00:11] Speaker 2: Olivia here.
+[00:00:16] Me: Thanks. The test lab is booked from the ninth.
+[00:00:23] Speaker 1: Then I'll ship the units on the sixth.
+[00:00:30] Speaker 2: I'll let the lab know to expect them.

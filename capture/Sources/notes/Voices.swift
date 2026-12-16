@@ -19,11 +19,13 @@ struct Voices: Codable, Equatable {
         var source: Source?
         /// Whose Teams tile was lit while it talked, named or not: why it has its name, or hasn't.
         var teams: [Evidence]?
+        /// The transcript lines that gave it its name, when `clues` did.
+        var clues: [String]?
         var seconds: Double { turns.reduce(0) { $0 + $1.end - $1.start } }
     }
 
     /// Where a name came from. One you picked always wins.
-    enum Source: String, Codable { case you, teams }
+    enum Source: String, Codable { case you, teams, clues }
 
     /// One person's Teams highlight against one voice. See VoiceNames for the limits.
     struct Evidence: Codable, Equatable {
@@ -46,6 +48,9 @@ struct Voices: Codable, Equatable {
     var voices: [Voice]
     /// Everyone whose Teams tile was seen, or nil without a timeline.
     var teamsNames: [String]?
+    /// The people Claude was told of when it last looked for clues, or nil if it hasn't.
+    /// Asked again only when they change.
+    var cluesFrom: [String]?
 
     static func file(_ session: URL) -> URL { session.appendingPathComponent("speakers.json") }
 

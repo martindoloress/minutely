@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Made-up call",
+    "organizer": {
+      "name": "Sofia Lund",
+      "address": "sofia.lund@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Sofia Lund",
+        "address": "sofia.lund@example.com"
+      },
+      {
+        "name": "Ben Archer",
+        "address": "ben.archer@example.com"
+      }
+    ]
+  }
+}

@@ -19,6 +19,11 @@ usage: notes <command>
                          name those voices again from the session's teams.jsonl and
                          rebuild the transcript, without whisper or the audio.
                          transcribe does this itself too
+  clues <session> [--model name] [--json]
+                         show which unnamed voices Claude can name from what was
+                         said, and the lines that prove it, without saving.
+                         summarise does this itself, and saves it (turn it off
+                         with MINUTELY_CLUES=0)
   summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
@@ -281,6 +286,8 @@ do {
         Diarizer.command(sessionArg("diarize"), json: flags.contains("--json"))
     case "names":
         VoiceNames.command(sessionArg("names"), json: flags.contains("--json"))
+    case "clues":
+        VoiceClues.command(sessionArg("clues"), model: value("--model") ?? "haiku", json: flags.contains("--json"))
     case "summarise", "summarize":
         summarise(sessionArg("summarise"), options: notesOptions, soft: false, json: flags.contains("--json"))
     case "prompt":

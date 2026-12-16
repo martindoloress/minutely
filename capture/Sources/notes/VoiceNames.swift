@@ -203,7 +203,8 @@ enum VoiceNames {
 
     // MARK: a session
 
-    /// Names `voices` from what Teams showed. A name you picked is never touched.
+    /// Names `voices` from what Teams showed. A name you picked is never touched. One
+    /// from what was said stays unless Teams names that voice, or puts the name on another.
     static func apply(_ voices: inout Voices, timeline: Timeline?, invited: [String]) {
         let found = timeline.map { evidence(voices.voices, $0) } ?? [:]
         let names = match(found)
@@ -213,8 +214,16 @@ enum VoiceNames {
             voices.voices[i].teams = found[id]
             if voices.voices[i].source == .you { continue }
             let name = names[id].flatMap { usable(spelled($0, invited: invited)) }
+            if name == nil, voices.voices[i].source == .clues { continue }
             voices.voices[i].name = name
             voices.voices[i].source = name == nil ? nil : .teams
+            voices.voices[i].clues = nil
+        }
+        let sure = Set(voices.voices.filter { $0.source != .clues }.compactMap(\.name))
+        for i in voices.voices.indices where voices.voices[i].source == .clues && sure.contains(voices.voices[i].name ?? "") {
+            voices.voices[i].name = nil
+            voices.voices[i].source = nil
+            voices.voices[i].clues = nil
         }
     }
 
