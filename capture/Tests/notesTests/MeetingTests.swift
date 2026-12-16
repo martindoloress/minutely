@@ -99,4 +99,11 @@ import Testing
         #expect(meeting.lowerBound < transcript.lowerBound)
         #expect(!prompt.contains("avery@example.com"))
     }
+
+    @Test func anUntitledEventDoesNotTitleTheNotes() {
+        let meeting = Notes.Meeting(title: CalendarLookup.untitled, organizer: "Avery Stone", invited: ["Avery Stone"])
+        #expect(Notes.heading(session: URL(fileURLWithPath: "/nonexistent"), meeting: meeting) == nil)
+        #expect(!meeting.block.contains("Title:"))
+        #expect(meeting.block.contains("Avery Stone"))
+    }
 }

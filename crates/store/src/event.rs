@@ -28,7 +28,15 @@ pub struct Event {
     pub by_you: bool,
 }
 
+/// What the CLI calls an event without a title (CalendarLookup.swift).
+const UNTITLED: &str = "(no title)";
+
 impl Event {
+    /// Without a title of its own, an event never renames a meeting.
+    pub fn untitled(&self) -> bool {
+        self.title == UNTITLED
+    }
+
     /// The organizer, then everyone invited.
     pub fn people(&self) -> Vec<String> {
         self.organizer.iter().chain(&self.invited).cloned().collect()

@@ -14,6 +14,9 @@ import Foundation
 ///   and a teams.microsoft.com link in the (truncated) `summary`.
 /// - You're among the attendees when invited, but not when you're the organizer.
 enum CalendarLookup {
+    /// What an event without a title is called, as in Outlook. Never the notes' title.
+    static let untitled = "(no title)"
+
     struct Person: Codable, Equatable {
         var name: String
         var address: String
@@ -112,7 +115,7 @@ enum CalendarLookup {
         Reply with only this JSON, no other text:
         {"me": "<my email address from get_me>", "events": [<one object per event, in the order returned>]}
         Each event object has exactly these fields, copied from the tool's reply without changing them:
-        {"subject": string, "start": {"dateTime": string, "timeZone": string}, "end": {"dateTime": string, "timeZone": string}, "organizer": {"name": string, "address": string} or null, "attendees": [{"name": string, "address": string}] (from namedAttendees, [] when null), "isAllDay": bool, "isCancelled": bool, "response": string or null (calendarOwnerResponse), "location": string or null, "teamsLink": bool}
+        {"subject": string or null, "start": {"dateTime": string, "timeZone": string}, "end": {"dateTime": string, "timeZone": string}, "organizer": {"name": string, "address": string} or null, "attendees": [{"name": string, "address": string}] (from namedAttendees, [] when null), "isAllDay": bool, "isCancelled": bool, "response": string or null (calendarOwnerResponse), "location": string or null, "teamsLink": bool}
         teamsLink is true when the event's summary contains "teams.microsoft.com". Never include the summary or any other text from it.
         Don't convert times or time zones. Don't add, drop, merge or reorder events.
         """
@@ -121,13 +124,19 @@ enum CalendarLookup {
     // MARK: checking the reply
 
     private struct RawTime: Decodable { var dateTime: String; var timeZone: String }
-    private struct RawPerson: Decodable { var name: String; var address: String }
+    /// Outlook leaves out what wasn't filled in: a title, a guest's name. Those come
+    /// as null and are fine; the times and flags the pick depends on must be there.
+    private struct RawPerson: Decodable {
+        var name: String?
+        var address: String?
+        var person: Person { Person(name: name ?? "", address: address ?? "") }
+    }
     private struct RawEvent: Decodable {
-        var subject: String
+        var subject: String?
         var start: RawTime
         var end: RawTime
         var organizer: RawPerson?
-        var attendees: [RawPerson]
+        var attendees: [RawPerson]?
         var isAllDay: Bool
         var isCancelled: Bool
         var response: String?
@@ -164,15 +173,16 @@ enum CalendarLookup {
             guard start <= before, end >= after else {
                 throw NotesError("event \(n) in Claude's calendar reply is outside the time asked for")
             }
-            let organizer = r.organizer.map { Person(name: $0.name, address: $0.address) }
+            let organizer = r.organizer.map(\.person)
             var seen: Set<String> = [me]
             var attendees: [Person] = []
-            for p in (organizer.map { [$0] } ?? []) + r.attendees.map({ Person(name: $0.name, address: $0.address) }) {
+            for p in (organizer.map { [$0] } ?? []) + (r.attendees ?? []).map(\.person) {
                 let key = p.address.trimmingCharacters(in: .whitespaces).lowercased()
                 guard !key.isEmpty, seen.insert(key).inserted else { continue }
                 attendees.append(p)
             }
-            return Event(title: r.subject, start: start, end: end, organizer: organizer, attendees: attendees,
+            let subject = (r.subject ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return Event(title: subject.isEmpty ? untitled : subject, start: start, end: end, organizer: organizer, attendees: attendees,
                          teams: isTeams(location: r.location, teamsLink: r.teamsLink),
                          allDay: r.isAllDay, cancelled: r.isCancelled,
                          declined: r.response?.lowercased() == "declined")

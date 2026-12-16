@@ -75,6 +75,22 @@ import Testing
         #expect(!events[0].teams)
     }
 
+    /// Outlook sends null for what wasn't filled in; it mustn't cost the day's other events.
+    @Test func anUntitledEventKeepsTheRest() throws {
+        let untitled = Self.event("x", "09:00", "09:30", location: nil, teamsLink: false, attendees: "null")
+            .replacingOccurrences(of: #""subject": "x""#, with: #""subject": null"#)
+        let events = try Self.parse(Self.reply(untitled, Self.event(" ", "09:30", "09:45"), Self.event("Standup", "10:00", "10:15")))
+        #expect(events.map(\.title) == ["(no title)", "(no title)", "Standup"])
+        #expect(events[0].start == Self.t(9, 0))
+    }
+
+    @Test func aGuestWithoutANameIsKept() throws {
+        let events = try Self.parse(Self.reply(Self.event("Review", "10:00", "10:30",
+            attendees: #"[{"name": null, "address": "guest@example.com"}, {"name": "No Address", "address": null}]"#)))
+        #expect(events[0].attendees.map(\.address) == ["avery.stone@example.com", "guest@example.com"])
+        #expect(events[0].attendees[1].name == "")
+    }
+
     @Test func teamsFromLocationOrLink() throws {
         let events = try Self.parse(Self.reply(
             Self.event("Location only", "09:00", "09:30", teamsLink: false),

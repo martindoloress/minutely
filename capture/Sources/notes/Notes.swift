@@ -161,12 +161,15 @@ enum Notes {
 
         var count: Int { invited.count + unnamed }
 
+        /// The event had no title, so Claude's own stays on the notes.
+        var untitled: Bool { title == CalendarLookup.untitled }
+
         /// The other person in a 1:1: exactly one person invited apart from me.
         var onlyOther: String? { count == 1 ? invited.first : nil }
 
         /// The `<meeting>` block that goes before the transcript.
         var block: String {
-            var lines = ["Title: \(title)"]
+            var lines = untitled ? [] : ["Title: \(title)"]
             if let organizer { lines.append("Organizer: \(organizer)") }
             if count > Meeting.maxInvited {
                 lines.append("Invited: \(count) people, too many to list")
@@ -242,7 +245,8 @@ enum Notes {
             """)
         }
         if let meeting = meeting(session: session) {
-            parts.append("The calendar meeting this was recorded during. Its title is used as the notes' title.\n\n" + meeting.block)
+            let title = meeting.untitled ? "" : " Its title is used as the notes' title."
+            parts.append("The calendar meeting this was recorded during.\(title)\n\n" + meeting.block)
         }
         parts.append("<transcript>\n\(transcript.trimmingCharacters(in: .whitespacesAndNewlines))\n</transcript>")
         return parts.joined(separator: "\n\n") + "\n"
@@ -396,7 +400,7 @@ enum Notes {
         let renamed = (try? String(contentsOf: session.appendingPathComponent("title.txt"), encoding: .utf8))?
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if let renamed, !renamed.isEmpty { return renamed }
-        return meeting?.title
+        return meeting.flatMap { $0.untitled ? nil : $0.title }
     }
 
     /// The notes with their first `# ` heading set to the calendar event's title

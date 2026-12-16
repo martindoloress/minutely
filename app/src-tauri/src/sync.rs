@@ -153,7 +153,8 @@ pub fn sync_meeting(app: AppHandle, id: String, choice: Option<usize>) -> Result
     store::event::write(&session, &document).inspect_err(|e| eprintln!("minutely: {e}"))?;
 
     let mut synced = Synced { retitled: None, kept_rename: false, problem: None, can_regenerate: false };
-    if let (Some(event), Some(_)) = (store::event::read(&session), store.meeting_file(&id)) {
+    let titled = store::event::read(&session).filter(|e| !e.untitled());
+    if let (Some(event), Some(_)) = (titled, store.meeting_file(&id)) {
         let title = store.meeting(&id, store.meeting_file(&id).as_deref()).title;
         if store.renamed(&id).is_some() {
             synced.kept_rename = title.as_deref() != Some(event.title.as_str());
