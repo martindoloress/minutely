@@ -101,6 +101,8 @@ enum Event {
     Calendar { calendar: EventFile },
     Silence { track: String, seconds: u64 },
     AudioBack { track: String },
+    /// A track's length doesn't match the time it covers: it's being saved at the wrong speed.
+    OutOfStep { track: String, seconds: u64 },
     AutoStop { seconds: u64 },
     Stopped { session: PathBuf, me_seconds: f64, others_seconds: f64 },
     Error { message: String },
@@ -153,6 +155,8 @@ impl Recorder {
 const SILENCE_ID: &str = "silence:";
 /// The same for the mic.
 const MIC_ID: &str = "mic:";
+/// A track being saved at the wrong speed.
+const SPEED_ID: &str = "speed:";
 /// Recording without the models.
 const MODELS_ID: &str = "models:";
 
@@ -282,6 +286,15 @@ pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: 
                     crate::refresh_tray(&app);
                     notify::remove(SILENCE_ID);
                 }
+                Ok(Event::OutOfStep { track, seconds }) => {
+                    eprintln!("minutely: {track} is {seconds}s out of step with the clock");
+                    let whose = if track == "me" { "Your mic" } else { "The call" };
+                    notify::post(
+                        SPEED_ID,
+                        "This recording may not be usable",
+                        &format!("{whose} is being recorded at the wrong speed. Click for what to do."),
+                    );
+                }
                 Ok(Event::AutoStop { seconds }) => {
                     eprintln!("minutely: silent for {seconds}s, the recorder is stopping itself");
                     // Dropping stdin shows "stopping" until the files are finished.
@@ -309,6 +322,7 @@ pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: 
         crate::meetings::changed(&app);
         notify::remove(SILENCE_ID);
         notify::remove(MIC_ID);
+        notify::remove(SPEED_ID);
         crate::calls::recording_ended(&app);
 
         match (stopped, error) {
@@ -396,6 +410,19 @@ pub fn explain_mic(app: &AppHandle) {
          • Check that an input is selected in System Settings → Sound → Input.\n\
          • If you just plugged in or unplugged a headset, give it a few seconds.\n\
          • If it doesn't come back, stop and start the recording again.",
+    );
+}
+
+/// Clicking the "This recording may not be usable" notification.
+pub fn explain_speed(app: &AppHandle) {
+    show_info(
+        app,
+        "This recording may not be usable",
+        "The sound is being saved at the wrong speed, so it may not be transcribed. \
+         This can happen with a headset that changes its audio quality during calls.\n\n\
+         • Switch to another speaker or headset in Teams and in System Settings → Sound.\n\
+         • Then stop this recording and start a new one.\n\
+         • Keep the recording you stopped: it can often be repaired.",
     );
 }
 

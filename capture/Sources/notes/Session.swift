@@ -67,7 +67,7 @@ func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
 /// finalises the WAV files and meta.json. `onStop` runs after that.
 ///
 /// With `events` (the app's sidecar mode) it also prints JSON lines on stdout
-/// (`started`, `calendar`, `silence`, `audio-back`, `auto-stop`, `stopped`) and stops when it reads `stop`
+/// (`started`, `calendar`, `silence`, `audio-back`, `out-of-step`, `auto-stop`, `stopped`) and stops when it reads `stop`
 /// on stdin or stdin closes, so the app never has to kill it.
 final class Recorder {
     let session: URL
@@ -83,6 +83,8 @@ final class Recorder {
     private var silenceTimer: DispatchSourceTimer?
     private var warnedSilent = false
     private var warnedMic = false
+    /// Tracks already reported as out of step with the clock.
+    private var warnedDrift: Set<String> = []
     private var lastMicRestart: UInt64 = 0
     private var stopping = false
     private var autoStopped = false
@@ -247,6 +249,9 @@ final class Recorder {
     static let micRetry: Double = 15
     /// Still nothing from the mic after this long: warn that you aren't being recorded.
     static let micWarning: Double = 15
+    /// A track this many seconds longer or shorter than the time it covers is being
+    /// saved at the wrong speed: warn while the meeting can still be saved.
+    static let driftWarning: Double = 5
     /// Both tracks quiet for this long: the meeting is over, so stop.
     /// MINUTELY_AUTO_STOP_SECONDS shortens it for testing; 0 turns it off.
     static var autoStopAfter: Double {
@@ -295,6 +300,14 @@ final class Recorder {
                 warnedSilent = false
                 log("others: audio is back")
                 if events { emit(["event": "audio-back", "track": "others"]) }
+            }
+
+            for track in [me!, others!] {
+                guard let drift = track.clockDrift, abs(drift) >= Self.driftWarning,
+                      warnedDrift.insert(track.name).inserted else { continue }
+                log(String(format: "warning: %@ is %.1fs out of step with the clock, so it's being saved at the wrong speed (%@)",
+                           track.name, drift, track.sourceFormat))
+                if events { emit(["event": "out-of-step", "track": track.name, "seconds": Int(abs(drift))]) }
             }
 
             // Once a minute, the loudest level on each track, to tune the mic threshold.

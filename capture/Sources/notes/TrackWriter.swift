@@ -165,22 +165,22 @@ final class TrackWriter {
         return (sum / Float(perChannel * channels)).squareRoot()
     }
 
+    /// Wall-clock time between the first and last buffer, minus the audio written for
+    /// that span. Positive = device clock runs slow. A few ms is normal; seconds mean
+    /// the audio is being saved at the wrong speed. nil before the first buffer.
+    var clockDrift: Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard let firstHostTime else { return nil }
+        let wall = Double(hostNanos(lastHostTime) - hostNanos(firstHostTime)) / 1e9
+        return wall - (audioSeconds - lastBufferSeconds)
+    }
+
     func meta(sessionStartHostTime start: UInt64) -> TrackMeta {
-        let first = firstHostTime.map(hostNanos)
-        let last = hostNanos(lastHostTime)
-        var offset: Double?
-        var drift: Double?
-        if let first {
-            offset = Double(Int64(bitPattern: first &- hostNanos(start))) / 1e9
-            // Wall-clock time between the first and last buffer, minus the audio
-            // written for that span. Positive = device clock runs slow.
-            let wall = Double(last - first) / 1e9
-            drift = wall - (audioSeconds - lastBufferSeconds)
-        }
+        let offset = firstHostTime.map { Double(Int64(bitPattern: hostNanos($0) &- hostNanos(start))) / 1e9 }
         return TrackMeta(file: url.lastPathComponent, sourceFormat: sourceFormat,
                          startOffsetSeconds: offset,
                          durationSeconds: audioSeconds,
-                         clockDriftSeconds: drift, errors: errors,
+                         clockDriftSeconds: clockDrift, errors: errors,
                          gaps: gaps, gapSeconds: gapSeconds)
     }
 }

@@ -228,7 +228,7 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - Records in the foreground. Without `--session` it makes a new session folder, as `notes start` does.
     - Prints one JSON object per line on stdout:
       - `started` (session, pid, mode, tapped processes).
-      - `silence` and `audio-back` with `track`: `others` (step 4) or `me` (the mic stopped delivering audio, added 2026-12-15), and `auto-stop` (step 4).
+      - `silence` and `audio-back` with `track`: `others` (step 4) or `me` (the mic stopped delivering audio, added 2026-12-15), `out-of-step` with `track` and `seconds` (a track being saved at the wrong speed, added 2026-12-16), and `auto-stop` (step 4).
       - `stopped` (session, `me_seconds`, `others_seconds`).
       - `error` (message), which ends it with exit 1.
     - Stops on a `stop` line on stdin or when stdin closes. SIGINT/SIGTERM still work.
@@ -349,3 +349,11 @@ The app and `minutely-mcp` share `crates/store`, so search behaves the same in b
     - The mic keeps only its first channel: under voice processing the input briefly had 3 channels, and the extra ones can carry what the speakers play.
     - After 15 seconds with no mic audio, the recorder sends `silence` for `me`; the app shows "Your mic isn't being recorded" and the warning tray icon.
   - Still to check: a real Teams call where recording starts before joining, and switching to a headset mid-call.
+- **Call audio squashed through a headset at 8 kHz (2026-12-16):** fixed; not yet checked in a real call.
+  - What happened: in a 29-minute Teams call the Others track was saved as 4.9 minutes, six times too fast, so whisper heard no speech in it. The USB headset was the output device and ran at 8 kHz. The process tap always claims 48 kHz, but its buffers come at the aggregate device's rate, which is the output device's, and `SystemTap` believed the tap.
+  - Reproduced without sound, with the headset at 8 kHz and a process playing digital silence: 15 seconds came out as 2.5 with the old code and 14.9 with the fix.
+  - Fixes:
+    - `SystemTap` labels the buffers with the aggregate device's sample rate, and follows it when it changes mid-recording.
+    - Every 5 seconds the recorder compares each track's length with the clock. At 5 seconds out, it logs a warning and sends `out-of-step` once per track; the app shows "This recording may not be usable".
+  - A recording squashed this way can be rescued by slowing the WAV down, with lower quality. Whisper then got stuck repeating one sentence for five minutes of it; `-mc 0` (no carried-over context) avoided that. `notes transcribe` doesn't use it.
+  - Still to check: a real call through the headset, and the new notification in the built app.

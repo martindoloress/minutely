@@ -295,6 +295,8 @@ pub fn clicked(app: &AppHandle, id: &str) {
         crate::recorder::explain_silence(app);
     } else if id.starts_with("mic:") {
         crate::recorder::explain_mic(app);
+    } else if id.starts_with("speed:") {
+        crate::recorder::explain_speed(app);
     } else if id.starts_with("models:") {
         let _ = crate::settings::open_settings(app);
     } else if id.starts_with("call:") || id.starts_with("recording:") {
