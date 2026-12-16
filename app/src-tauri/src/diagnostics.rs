@@ -36,7 +36,7 @@ const CLAUDE_FIELDS: [&str; 9] = [
 pub async fn collect_logs(app: AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let out = crate::applog::dir().join(format!("minutely-logs-{}", crate::applog::stamp()));
-        let checks = match crate::settings::checks(&app, false) {
+        let checks = match crate::settings::checks(&app, None) {
             Ok(results) => serde_json::to_value(results).map_err(|e| e.to_string())?,
             Err(e) => Value::String(e),
         };
@@ -183,6 +183,7 @@ mod tests {
         fs::write(s.join("notes.md"), format!("# Harbour\n\n- {SAID}\n")).unwrap();
         fs::write(s.join("me.wav"), SAID).unwrap();
         fs::write(s.join("meta.json"), r#"{"startedAt":"2026-12-15T10:00:00Z","tappedProcesses":["Microsoft Teams"]}"#).unwrap();
+        fs::write(s.join("teams.jsonl"), "{\"t\":1,\"tile\":\"Priya Shah\"}\n").unwrap();
         fs::write(s.join("recorder.log"), "[10:00:00] recording\n[10:30:00] stopping…\n").unwrap();
         fs::write(
             s.join("whisper.log"),
@@ -250,7 +251,7 @@ mod tests {
         assert_eq!(claude["exit_status"], 0);
         assert_eq!(claude["output"]["num_turns"], 1);
         assert!(out.join("app.log").is_file() && out.join("checks.json").is_file());
-        for name in ["transcript.txt", "me.json", "others.json", "bullets.md", "prompt.txt", "notes.md", "me.wav"] {
+        for name in ["transcript.txt", "me.json", "others.json", "bullets.md", "prompt.txt", "notes.md", "me.wav", "teams.jsonl"] {
             assert!(!s.join(name).exists(), "{name} was collected");
         }
     }

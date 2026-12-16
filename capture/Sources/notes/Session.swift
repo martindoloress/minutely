@@ -90,6 +90,8 @@ final class Recorder {
     private var autoStopped = false
     /// The calendar lookup (`notes calendar --session`), while it runs.
     private var lookup: Process?
+    /// Whose Teams tile is lit up (teams.jsonl).
+    private var tiles: TeamsTiles.Watcher?
     /// event.json given by the app (it already knew the meeting), so there's no lookup.
     private var preset: [String: Any]?
 
@@ -129,6 +131,8 @@ final class Recorder {
         try writeJSON(meta, to: session.appendingPathComponent("meta.json"))
         try RecorderInfo(pid: getpid(), session: session.path).save()
         log("recording → \(session.path)")
+        tiles = TeamsTiles.watcher(session: session, startHostTime: startHostTime)
+        tiles?.start()
         if preset != nil { writePreset() } else { startEventLookup() }
         if events {
             emit(["event": "started", "session": session.path, "pid": Int(getpid()),
@@ -336,6 +340,7 @@ final class Recorder {
         tap.stop()
         me.finish()
         others.finish()
+        tiles?.stop() // after the audio is safe
         meta.stoppedAt = Date()
         meta.me = me.meta(sessionStartHostTime: startHostTime)
         meta.others = others.meta(sessionStartHostTime: startHostTime)

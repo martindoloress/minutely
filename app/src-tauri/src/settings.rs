@@ -73,7 +73,7 @@ pub fn start(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(e) = checks(&app, false) {
+        if let Err(e) = checks(&app, None) {
             eprintln!("minutely: setup checks: {e}");
         }
     });
@@ -177,7 +177,7 @@ fn save(app: &AppHandle, settings: Settings) -> Result<View, String> {
         crate::meetings::folders_changed(app);
         let app = app.clone();
         std::thread::spawn(move || {
-            let _ = checks(&app, false);
+            let _ = checks(&app, None);
         });
     }
     if saved.keep_audio_days != old.keep_audio_days {
@@ -225,17 +225,19 @@ struct CheckOutput {
     checks: Vec<CheckResult>,
 }
 
-/// Runs the checks (asking for the microphone first if asked to), and updates the tray.
+/// Runs the checks (asking for the `microphone` or `accessibility` permission first if told to), and updates the tray.
 #[tauri::command]
-pub async fn run_checks(app: AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, String> {
-    tauri::async_runtime::spawn_blocking(move || checks(&app, ask_microphone)).await.map_err(|e| e.to_string())?
+pub async fn run_checks(app: AppHandle, ask: Option<String>) -> Result<Vec<CheckResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || checks(&app, ask.as_deref())).await.map_err(|e| e.to_string())?
 }
 
-pub(crate) fn checks(app: &AppHandle, ask_microphone: bool) -> Result<Vec<CheckResult>, String> {
+pub(crate) fn checks(app: &AppHandle, ask: Option<&str>) -> Result<Vec<CheckResult>, String> {
     let mut command = Command::new(sidecar()?);
     command.args(["check", "--json"]);
-    if ask_microphone {
-        command.arg("--ask-microphone");
+    match ask {
+        Some("microphone") => drop(command.arg("--ask-microphone")),
+        Some("accessibility") => drop(command.arg("--ask-accessibility")),
+        _ => {}
     }
     let output = command
         .stdin(Stdio::null())
@@ -269,6 +271,7 @@ pub fn open_system_settings(app: AppHandle, action: String) -> Result<(), String
     let url = match action.as_str() {
         "microphone-settings" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         "audio-settings" => "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        "accessibility-settings" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
         "login-items" => "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
         _ => return Err(format!("unknown action {action}")),
     };

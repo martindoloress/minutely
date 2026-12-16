@@ -39,7 +39,7 @@ usage: notes <command>
                          Times: HH:mm, yyyy-MM-dd HH:mm or ISO 8601.
                          With --session <dir>, writes the pick to that session's
                          event.json instead (the recorder does this as it starts)
-  check [--json] [--ask-microphone]
+  check [--json] [--ask-microphone] [--ask-accessibility]
                          check permissions, whisper-cli, the models, Claude Code's
                          login and the notes folder, each with a hint to fix it
   models [--download] [--events]
@@ -50,6 +50,9 @@ usage: notes <command>
   watch [--json]         report when Teams starts and stops using the microphone
                          (nothing is recorded). --json prints JSON lines and
                          exits when stdin closes.
+  tiles                  print whose Teams tile is lit up as speaking, as a recording
+                         saves it in teams.jsonl (nothing is recorded; needs
+                         Accessibility; recordings skip it with MINUTELY_TEAMS_NAMES=0)
   list-audio-procs       list processes known to Core Audio (Teams rows marked with *)
 """
 
@@ -301,11 +304,14 @@ do {
         }
         CalendarLookup.run(from: value("--from"), to: value("--to"), at: value("--at"), json: flags.contains("--json"))
     case "check":
-        Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"))
+        Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"),
+                  askAccessibility: flags.contains("--ask-accessibility"))
     case "models":
         Models.run(download: flags.contains("--download"), events: flags.contains("--events"))
     case "watch":
         Watch.run(json: flags.contains("--json"))
+    case "tiles":
+        TeamsTiles.command()
     case "list-audio-procs":
         try listAudioProcs()
     default:

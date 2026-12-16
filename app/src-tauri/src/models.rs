@@ -102,7 +102,7 @@ pub fn download_models(app: AppHandle) -> Result<(), String> {
         // The checks again, so the tray stops asking to finish setup; then the
         // meetings recorded without the models.
         if end == Status::Done {
-            let _ = crate::settings::checks(&app, false);
+            let _ = crate::settings::checks(&app, None);
             crate::jobs::retry_untranscribed(&app);
         }
     });

@@ -51,8 +51,8 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - The thresholds are starting points, tuned in step 4 on your recordings.
 - **The Teams timeline is read during the recording, by the recorder.**
   - `notes record` runs a tile watcher alongside the audio, only while Teams is running, and writes `teams.jsonl` into the session.
-  - It records: tiles appearing and going (names), speaking on and off, muted and unmuted, and "unreadable" stretches (no tiles: sharing, minimised, other layouts). Times use the same session clock as the tracks.
-  - It finds the tiles by their label pattern. It treats a tile as speaking when its third group has `vdi-frame-occlusion`, and falls back to "whichever class set of that group shows up only in short bursts" if the readable class disappears in a Teams update. "Speaking while the label says muted" is thrown away as an error.
+  - It records: tiles appearing and going (names), speaking on and off, muted and unmuted, and "unreadable" stretches (no tiles, or tiles without the part that lights up: sharing, minimised, other layouts). Times use the same session clock as the tracks.
+  - It finds the tiles by their label pattern. It treats a tile as speaking when one of its parts has `vdi-frame-occlusion`. If a Teams update renames that, there's no guessing: those calls get no names from Teams, and the class sets saved in `teams.jsonl` show what to change. "Speaking while the label says muted" is thrown away as an error.
   - It finds the tiles by walking the window tree once, then only re-reads those tiles a few times a second, re-walking every few seconds or when they go stale.
   - It never performs an Accessibility action, only reads.
 - **Accessibility is an optional permission.** Setup lists "Read names from Teams" with an Allow button. Without it, or with it off in Settings, everything works except Teams names. The Teams label text is English: other Teams languages may give no names until their patterns are added.
@@ -145,7 +145,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 
 ## Risks to watch
 
-- **Teams updates.** Its generated class names, its label wording and its layout can change with any release. The watcher falls back from the readable class to the class-set pattern, and to nothing: names then come from clues and the panel, and nothing breaks. `notes check` could report "Teams tiles: readable / not recognised" during a call, so a break shows up quickly.
+- **Teams updates.** Its generated class names, its label wording and its layout can change with any release. The watcher then finds nothing: names come from clues and the panel, and nothing breaks. `notes check` could report "Teams tiles: readable / not recognised" during a call, so a break shows up quickly.
 - **Unreadable stretches.** While you share, or with Teams minimised or behind other windows, there are no highlights. Matching only needs each person seen once, but someone who only speaks while you share gets no Teams name. The beta guide says to keep Teams in gallery view where possible.
 - **Conference rooms.** Several people on one room mic come out as one voice, under the room's tile name. That's the audio, not a bug: a room name is shown as is, and the notes rules already allow a "speaker" to be several people.
 - **Short replies and cross-talk.** "Yeah", "mm" and overlapping speech are where the diarizer goes wrong most. The overlap rule gives short lines to whoever is speaking around them, which is usually right.
@@ -203,3 +203,21 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **The real four-person call, labels unnamed:** none of 20 runs gave the presenter's work to someone else. Two still named the person chairing: the right name, but a guess the rules don't allow. A prompt lowers the odds of a wrong name and can't rule it out, so step 5 keeps its checks in code.
   - **The same call with the three names put in the transcript by hand,** as steps 4 and 7 will: every owner right.
   - Cases 06 and 08–11 were run once each and name nobody wrongly. Case 10 once wrote about which voice a reply belonged to, as an open question.
+- **2026-12-16:** step 3 built, not yet tried on a call.
+  - **The watcher** (`TeamsTiles.swift`) runs on its own thread in `notes record` and writes `teams.jsonl`: one line per change, with that person's whole state (speaking, muted, whether the highlight can be read, the class set). `readable` lines mark the stretches where it can't see highlights, and why. Stopping waits at most a second for it. `recorder.log` gets counts, never names, and Collect logs leaves the file out.
+  - **Changed from the plan:** tiles without the part that lights up count as unreadable, because while you share they'd look like nobody talking. There's no fallback for renamed classes: guessing risks wrong names. Both are edited into Key decisions.
+  - **Names** with a comma in them ("Shah, Priya") are taken from the text in the tile. Two tiles with one name are written as one person with a `count`, for step 4 to be careful with.
+  - **Permission:** `notes check` has an optional "Read names from Teams" row, with Allow in Setup and Settings. The `teamsNames` setting is stored, with no control until step 7.
+  - `notes tiles` prints the same lines without recording. With Teams open and no call: no false tiles, about 0.5% of one core.
+  - **To check:** the test call, including whether the highlight still updates with another window covering Teams, and a real group call.
+- **2026-12-16:** first test call for step 3 (2.5 minutes, one guest), checked against when `others.wav` had sound.
+  - In the normal view the highlight lined up with every stretch of speech: on within about a second, off 1–2 seconds after.
+  - **A muted tile has no part that lights up**, so "everyone muted" was marked unreadable. Fixed: it's silence.
+  - **Teams minimised isn't "no tiles" any more:** after about two seconds a tile comes back, but it never lit up through some 9 seconds of speech. Those stretches are marked readable and silent, which is wrong. Explained and fixed below.
+  - One guest is one voice, so the transcript kept `Others`, as decided. Two different voices still need testing.
+- **2026-12-16:** a second call with one guest, read with a throwaway read-only probe of Teams' windows and tiles.
+  - **A minimised call window keeps its tiles in Accessibility, frozen.** Someone lit at that moment stayed lit for the whole 24 seconds, until it was brought back: a wrong name waiting to happen. The watcher now checks the window on every reading and marks those stretches unreadable (`minimised`). Teams' small "Meeting compact view" has no tiles.
+  - **A camera that's off adds a part to the front of the tile**, so the one that lights up is the fourth, not the third, and that person would never have counted as speaking. It's now found by its style name (`fui-Flex`, the only part with it), not its position.
+  - **When the guest shares,** the highlight keeps working, as step 0 found.
+  - **For step 4:** a highlight that stays on while `others.wav` is silent for several seconds is frozen, whatever the cause, and shouldn't count.
+  - **Still open:** whether a covered window freezes too (the guest talked throughout, so the log can't tell), and what the tiles do while you share (the guest was muted). A real call's audio against its `teams.jsonl` will show both.

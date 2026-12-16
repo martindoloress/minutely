@@ -1,3 +1,4 @@
+import ApplicationServices
 import AVFoundation
 import Foundation
 
@@ -15,7 +16,7 @@ enum Check {
         var state: String
         var detail: String
         var hint: String? = nil
-        /// Something the app can do about it: allow-microphone, microphone-settings, audio-settings.
+        /// Something the app can do about it: allow-microphone, microphone-settings, audio-settings, allow-accessibility.
         var action: String? = nil
         /// For `download-models`: how much there is to download.
         var downloadBytes: Int64? = nil
@@ -29,12 +30,12 @@ enum Check {
         }
     }
 
-    static func all(askMicrophone: Bool) -> [Result] {
-        [microphone(ask: askMicrophone), systemAudio(), whisper(), model(), vadModel(), voicesModel(), claude(), calendar(), notesFolder()]
+    static func all(askMicrophone: Bool, askAccessibility: Bool) -> [Result] {
+        [microphone(ask: askMicrophone), systemAudio(), teamsNames(ask: askAccessibility), whisper(), model(), vadModel(), voicesModel(), claude(), calendar(), notesFolder()]
     }
 
-    static func run(json: Bool, askMicrophone: Bool) {
-        let results = all(askMicrophone: askMicrophone)
+    static func run(json: Bool, askMicrophone: Bool, askAccessibility: Bool) {
+        let results = all(askMicrophone: askMicrophone, askAccessibility: askAccessibility)
         if json {
             emit(["checks": results.map(\.json)])
             return
@@ -94,6 +95,21 @@ enum Check {
             return Result(id: "system-audio", name: name, state: "ask", detail: "Not asked yet",
                           hint: "macOS asks the first time you record.")
         }
+    }
+
+    /// Optional (milestone 6): Accessibility, to read who's speaking from Teams' window.
+    /// Like the microphone, the app's permission covers its sidecar. Asking shows macOS's
+    /// prompt and puts Minutely in the list; only the switch there allows it.
+    static func teamsNames(ask: Bool) -> Result {
+        let name = "Read names from Teams (optional)"
+        guard TeamsTiles.enabled else { return Result(id: "teams-names", name: name, state: "unknown", detail: "Turned off") }
+        let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: ask] as CFDictionary
+        if AXIsProcessTrustedWithOptions(prompt) {
+            return Result(id: "teams-names", name: name, state: "ok", detail: "Allowed")
+        }
+        return Result(id: "teams-names", name: name, state: "unknown", detail: "Not allowed",
+                      hint: "Minutely can note who's speaking from Teams' window while you record. Turn on Minutely under System Settings → Privacy & Security → Accessibility.",
+                      action: "allow-accessibility")
     }
 
     // MARK: transcription

@@ -13,6 +13,8 @@ struct Settings: Decodable {
     var useCalendar: Bool?
     /// "Tell speakers apart" (milestone 6). Unset: on.
     var diarize: Bool?
+    /// "Read names from Teams" (milestone 6). Unset: on, once Accessibility is allowed.
+    var teamsNames: Bool?
 
     static let file = Paths.root.appendingPathComponent("settings.json")
 

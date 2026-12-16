@@ -38,6 +38,9 @@ pub struct Settings {
     pub start_automatically: bool,
     /// "Tell speakers apart": the other side of a call is sorted into voices.
     pub diarize: bool,
+    /// "Read names from Teams": who's speaking is read from Teams' window while
+    /// recording. Does nothing until macOS's Accessibility permission is given.
+    pub teams_names: bool,
 }
 
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
@@ -55,6 +58,7 @@ impl Default for Settings {
             ask_to_record: true,
             start_automatically: false,
             diarize: true,
+            teams_names: true,
         }
     }
 }
@@ -151,6 +155,7 @@ mod tests {
         assert!(settings.ask_to_record);
         assert!(!settings.start_automatically);
         assert!(settings.diarize);
+        assert!(settings.teams_names);
 
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(Settings::load_from(&path), None);
@@ -171,6 +176,7 @@ mod tests {
             ask_to_record: false,
             start_automatically: true,
             diarize: false,
+            teams_names: false,
         };
         settings.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -184,6 +190,7 @@ mod tests {
         assert!(!loaded.ask_to_record);
         assert!(loaded.start_automatically);
         assert!(!loaded.diarize);
+        assert!(!loaded.teams_names);
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
     }
 }

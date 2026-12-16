@@ -20,6 +20,7 @@ type Prefs = {
   startAutomatically: boolean;
   /** Tell speakers apart (milestone 6). No control for it yet. */
   diarize: boolean;
+  teamsNames: boolean;
 };
 
 type View = {
@@ -244,12 +245,12 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
   const busy = useRef(false);
 
   const run = useCallback(
-    async (askMicrophone = false) => {
+    async (ask: "microphone" | "accessibility" | null = null) => {
       if (busy.current) return;
       busy.current = true;
       setRunning(true);
       try {
-        const results = await invoke<Check[]>("run_checks", { askMicrophone });
+        const results = await invoke<Check[]>("run_checks", { ask });
         setChecks(results);
         setError("");
         onResults?.(results);
@@ -277,10 +278,12 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
 
   async function act(action: string) {
     if (action === "allow-microphone") {
-      run(true);
+      run("microphone");
     } else {
       try {
-        await invoke("open_system_settings", { action });
+        // macOS's prompt puts Minutely in the list; the switch is in System Settings.
+        if (action === "allow-accessibility") await run("accessibility");
+        await invoke("open_system_settings", { action: action === "allow-accessibility" ? "accessibility-settings" : action });
       } catch (e) {
         setError(String(e));
       }
@@ -302,7 +305,7 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
             )}
             {c.state !== "ok" && c.action && c.action !== "download-models" && (
               <button className="small" onClick={() => act(c.action!)}>
-                {c.action === "allow-microphone" ? "Allow…" : "Open System Settings"}
+                {c.action.startsWith("allow-") ? "Allow…" : "Open System Settings"}
               </button>
             )}
           </div>
