@@ -45,8 +45,9 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 - **Diarization follows a voice through the whole call, so Teams only has to see each person once.** A voice that lines up with one person's highlight for a few seconds is that person for the whole meeting, including the stretches recorded while you shared your screen or had Teams minimised.
 - **Matching is plain code, and it errs towards no name.**
   - For each voice and each Teams name, it adds up the seconds the voice is talking while that tile is highlighted. Readable stretches only; the highlight is allowed about a second of lag.
-  - A voice gets a name when that name has at least 3 seconds and at least 70% of that voice's highlighted overlap, and no other voice has a stronger claim on the name.
-  - Two voices can both get the same name: that's the diarizer splitting one person in two, and they're merged.
+  - A voice gets a name when it talks for at least 3 seconds with only that tile lit, that's at least 70% of its talking while any tile is lit, and at least 25% of its talking while that tile is in view. The last one is for someone whose own tile is off screen: people saying "mm" to them light up, they don't.
+  - Two voices can both get the same name: that's the diarizer splitting one person in two, and they're merged in the transcript (`speakers.json` keeps both). Each then needs at least two separate highlights.
+  - A highlight with no voice heard for 4 seconds, or with no voice doing 70% of the talking under it, says nothing: the tile is frozen, or it's cross-talk.
   - One voice clearly matching two names (the diarizer merged two people) gets no name, and goes to the who's-who panel.
   - The thresholds are starting points, tuned in step 4 on your recordings.
 - **The Teams timeline is read during the recording, by the recorder.**
@@ -63,7 +64,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 - **`speakers.json` holds it all.** It records, per voice, its turns, its name if any, where the name came from (`you`, `teams`, `clues`), and the evidence (overlap seconds, or the quoted lines). Picks made in the who's-who panel go in there too and survive retranscription.
 - **The transcript uses names.**
   - Labels are the name when a voice has one, else `Speaker 1`, `Speaker 2`, … in order of first speech, and `Me` for you.
-  - One voice heard and no name: it stays `Others`, so 1:1s read and behave exactly as now, with milestone 5's 1:1 rule.
+  - One voice heard and no name: it stays `Others`, so 1:1s read and behave exactly as now, with milestone 5's 1:1 rule. With a name it's labelled with it, and when Teams only ever showed that one person, so are the lines near no turn.
   - The line format `[hh:mm:ss] Label: text` doesn't change, so the viewer, the search index and `minutely-mcp` read it as they do today.
   - The transcript is rebuilt from whisper's `others.json`/`me.json` and `speakers.json` whenever names change, without running whisper again.
 - **The notes trust the transcript's names.** The prompt says names in the transcript were matched by Minutely and are right; `Speaker N` is one voice whose name isn't known, and the diarizer can occasionally merge or split people. Speaker labels never appear in the notes: an unnamed voice is "Others" or "Unassigned" there, as now.
@@ -221,3 +222,12 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **When the guest shares,** the highlight keeps working, as step 0 found.
   - **For step 4:** a highlight that stays on while `others.wav` is silent for several seconds is frozen, whatever the cause, and shouldn't count.
   - **Still open:** whether a covered window freezes too (the guest talked throughout, so the log can't tell), and what the tiles do while you share (the guest was muted). A real call's audio against its `teams.jsonl` will show both.
+- **2026-12-16:** step 4 built (`VoiceNames.swift`), still to be checked on real group calls.
+  - `notes transcribe` names the voices after telling them apart. `notes names <session>` does it again and rebuilds the transcript from `me.json`, `others.json`, `speakers.json` and `teams.jsonl`, without whisper or the audio. It prints each voice's evidence, for tuning the limits.
+  - `speakers.json` now has each voice's `name`, `source` and `teams` (every tile lit while it talked, named or not), and `teamsNames` (everyone seen). A name with source `you` is never overwritten by `notes names`; keeping picks through a retranscription, which writes a new `speakers.json`, is left to step 7.
+  - **Limits:** 3 s, 70% and 25%, as in Key decisions. The highlight is taken to come on 0.5 s late and go off 1.5 s late (measured on the two test calls: 0.1–0.9 s and 1.6–1.8 s).
+  - **An invitee's spelling** is used only when every word of the name matches, in any order. A first name alone isn't enough.
+  - **The two test calls:** the guest is named in both, 20 s and 14 s of evidence, words unchanged. One voice each, so they don't test telling people apart.
+  - **Simulated:** the real four-person call's voice timings with made-up names and highlights (late, missed, listeners' "mm"s, tiles frozen for up to 5 minutes, people off screen). 420 runs: no wrong names; everyone in view was named, everyone off screen wasn't.
+  - **1:1s:** the notes now get the person's name instead of `Others`. Eval case `13-one-on-one-named` (case 05 with the name) passes, one Sonnet run.
+  - **To check:** two real group calls, every automatic name right. Then settle the limits here.

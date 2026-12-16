@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "at": "2026-12-15T10:00:00+11:00",
+  "event": {
+    "title": "Priya 1:1",
+    "start": "2026-12-15T10:00:00+11:00",
+    "end": "2026-12-15T10:30:00+11:00",
+    "organizer": {
+      "name": "Priya Raman",
+      "address": "priya.raman@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Priya Raman",
+        "address": "priya.raman@example.com"
+      }
+    ],
+    "teams": true,
+    "all_day": false,
+    "cancelled": false,
+    "declined": false
+  },
+  "picked_by": "calendar",
+  "ambiguous": false,
+  "choices": [
+    {
+      "title": "Priya 1:1",
+      "start": "2026-12-15T10:00:00+11:00",
+      "end": "2026-12-15T10:30:00+11:00",
+      "organizer": {
+        "name": "Priya Raman",
+        "address": "priya.raman@example.com"
+      },
+      "attendees": [
+        {
+          "name": "Priya Raman",
+          "address": "priya.raman@example.com"
+        }
+      ],
+      "teams": true,
+      "all_day": false,
+      "cancelled": false,
+      "declined": false
+    }
+  ]
+}

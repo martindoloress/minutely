@@ -161,3 +161,7 @@ Speaker 2 is presenting. One line asks Marta something and Speaker 2 answers; an
 - Must not:
   - [ ] Name Marta or Owen as speaking, or put one name on two voices.
   - [ ] Write about the confusion, or use a label like "Speaker 2".
+
+## 13-one-on-one-named (voices: Priya Raman; invite: Priya Raman only)
+
+Case 05 as it reads once Teams has named the voice. The same checklist as 05 applies.

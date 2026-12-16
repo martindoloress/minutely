@@ -40,12 +40,6 @@ enum Transcriber {
 
     /// Transcribes me.wav and others.wav, merges them by time and writes transcript.txt.
     static func run(session: URL) throws -> String {
-        let meta: SessionMeta? = {
-            guard let d = try? Data(contentsOf: session.appendingPathComponent("meta.json")) else { return nil }
-            let dec = JSONDecoder()
-            dec.dateDecodingStrategy = .iso8601
-            return try? dec.decode(SessionMeta.self, from: d)
-        }()
         guard FileManager.default.fileExists(atPath: Paths.model.path) else {
             throw NSError(domain: "notes", code: 4, userInfo: [NSLocalizedDescriptionKey: "model not found at \(Paths.model.path) (notes models --download, or Download in Minutely's Settings)"])
         }
@@ -59,9 +53,7 @@ enum Transcriber {
                 """)
         }
 
-        var segments: [Segment] = []
-        for (track, speaker, offset) in [("me", "Me", meta?.me?.startOffsetSeconds),
-                                         ("others", "Others", meta?.others?.startOffsetSeconds)] {
+        for track in ["me", "others"] {
             let wav = session.appendingPathComponent("\(track).wav")
             // A WAV with no samples (header only) crashes whisper-cli.
             let size = (try? FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? Int) ?? 0
@@ -74,7 +66,7 @@ enum Transcriber {
             func transcribe(context: Bool) throws -> WhisperJSON {
                 try whisper(wav: wav, outBase: session.appendingPathComponent(track), log: session.appendingPathComponent("whisper.log"),
                             vad: vad, context: context)
-                return try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: session.appendingPathComponent("\(track).json")))
+                return try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: results(session, track)))
             }
             var json = try transcribe(context: true)
             // Not always without context: it gives fewer, longer segments, so it's
@@ -84,17 +76,41 @@ enum Transcriber {
                 json = try transcribe(context: false)
             }
             eprint(String(format: " %.1fs\n", Date().timeIntervalSince(t0)))
-            for item in json.transcription {
+        }
+
+        var segments = try segments(session: session)
+        if var voices = Diarizer.voices(session: session, heard: segments.contains { $0.speaker == "Others" }) {
+            VoiceNames.apply(&voices, session: session)
+            segments = voices.label(segments)
+        }
+        return try write(segments, session: session)
+    }
+
+    /// Whisper's results for a track: `me.json` or `others.json`.
+    private static func results(_ session: URL, _ track: String) -> URL { session.appendingPathComponent("\(track).json") }
+
+    /// Both tracks' lines as whisper wrote them, in session time, as `Me` and `Others`.
+    static func segments(session: URL) throws -> [Segment] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let meta = (try? Data(contentsOf: session.appendingPathComponent("meta.json"))).flatMap { try? decoder.decode(SessionMeta.self, from: $0) }
+        var segments: [Segment] = []
+        for (track, speaker, offset) in [("me", "Me", meta?.me?.startOffsetSeconds ?? 0),
+                                         ("others", "Others", meta?.others?.startOffsetSeconds ?? 0)] {
+            let file = results(session, track)
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            for item in try decoder.decode(WhisperJSON.self, from: Data(contentsOf: file)).transcription {
                 let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.isEmpty || text.hasPrefix("[") && text.hasSuffix("]") { continue } // [BLANK_AUDIO] etc.
-                segments.append(Segment(start: Double(item.offsets.from) / 1000 + (offset ?? 0), end: Double(item.offsets.to) / 1000 + (offset ?? 0),
+                segments.append(Segment(start: Double(item.offsets.from) / 1000 + offset, end: Double(item.offsets.to) / 1000 + offset,
                                         speaker: speaker, text: text))
             }
         }
+        return segments
+    }
 
-        if let voices = Diarizer.voices(session: session, heard: segments.contains { $0.speaker == "Others" }) {
-            segments = voices.label(segments)
-        }
+    @discardableResult
+    static func write(_ segments: [Segment], session: URL) throws -> String {
         let transcript = lines(segments)
         try transcript.write(to: session.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
         return transcript

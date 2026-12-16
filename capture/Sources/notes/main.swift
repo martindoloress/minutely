@@ -15,6 +15,10 @@ usage: notes <command>
                          the session's speakers.json. transcribe does this itself
                          when the speaker separation model is there (turn it off
                          with MINUTELY_DIARIZE=0)
+  names <session> [--json]
+                         name those voices again from the session's teams.jsonl and
+                         rebuild the transcript, without whisper or the audio.
+                         transcribe does this itself too
   summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
@@ -275,6 +279,8 @@ do {
         transcribeAndPrint(sessionArg("transcribe"), json: flags.contains("--json"))
     case "diarize":
         Diarizer.command(sessionArg("diarize"), json: flags.contains("--json"))
+    case "names":
+        VoiceNames.command(sessionArg("names"), json: flags.contains("--json"))
     case "summarise", "summarize":
         summarise(sessionArg("summarise"), options: notesOptions, soft: false, json: flags.contains("--json"))
     case "prompt":

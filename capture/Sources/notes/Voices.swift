@@ -2,8 +2,8 @@ import FluidAudio
 import Foundation
 
 /// Who spoke when on the Others track: a session's `speakers.json` (milestone 6).
-/// Voices are numbered in order of first speech. Times only: nothing in here
-/// identifies a voice.
+/// Voices are numbered in order of first speech. Names and times only: nothing in
+/// here identifies a voice by its sound.
 struct Voices: Codable, Equatable {
     struct Turn: Codable, Equatable {
         /// Seconds from the session's start, like the transcript's times.
@@ -14,7 +14,28 @@ struct Voices: Codable, Equatable {
     struct Voice: Codable, Equatable {
         var id: Int
         var turns: [Turn]
+        /// Who it is, when known, and who says so.
+        var name: String?
+        var source: Source?
+        /// Whose Teams tile was lit while it talked, named or not: why it has its name, or hasn't.
+        var teams: [Evidence]?
         var seconds: Double { turns.reduce(0) { $0 + $1.end - $1.start } }
+    }
+
+    /// Where a name came from. One you picked always wins.
+    enum Source: String, Codable { case you, teams }
+
+    /// One person's Teams highlight against one voice. See VoiceNames for the limits.
+    struct Evidence: Codable, Equatable {
+        var name: String
+        /// The voice talking while only this tile was lit.
+        var seconds: Double
+        /// That, out of its talking while any tile was lit.
+        var share: Double
+        /// That, out of its talking while this tile was in view.
+        var cover: Double
+        /// Times this tile was lit with this voice doing the talking.
+        var stretches: Int
     }
 
     var version = 1
@@ -23,6 +44,8 @@ struct Voices: Codable, Equatable {
     /// How long telling them apart took.
     var tookSeconds: Double
     var voices: [Voice]
+    /// Everyone whose Teams tile was seen, or nil without a timeline.
+    var teamsNames: [String]?
 
     static func file(_ session: URL) -> URL { session.appendingPathComponent("speakers.json") }
 
@@ -68,14 +91,29 @@ struct Voices: Codable, Equatable {
         return best?.id ?? near?.id
     }
 
-    /// Puts each Others line to its voice as `Speaker N`. When only one voice has
-    /// lines they all stay `Others`, so a 1:1 reads as it always has.
+    func save(_ session: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(self).write(to: Voices.file(session), options: .atomic)
+    }
+
+    /// Puts each Others line to its voice: its name, else `Speaker N`. When only one
+    /// voice has lines and it has no name they all stay `Others`, so a 1:1 reads as
+    /// it always has. Two voices with one name are one person.
     func label(_ segments: [Segment]) -> [Segment] {
         let ids = segments.map { $0.speaker == "Others" ? voice(from: $0.start, to: $0.end) : nil }
-        guard Set(ids.compactMap { $0 }).count > 1 else { return segments }
-        return zip(segments, ids).map { segment, id in
+        let names = Dictionary(uniqueKeysWithValues: voices.map { ($0.id, $0.name) })
+        let labels = ids.map { id in id.map { names[$0].flatMap { $0 } ?? "Speaker \($0)" } }
+        let heard = Set(labels.compactMap { $0 })
+        // The only voice, and the only person Teams showed: lines near no turn are theirs too.
+        var rest: String?
+        if heard.count == 1, let only = heard.first {
+            guard voices.contains(where: { $0.name == only }) else { return segments }
+            if teamsNames?.count == 1 { rest = only }
+        }
+        return zip(segments, labels).map { segment, label in
             var s = segment
-            if let id { s.speaker = "Speaker \(id)" }
+            if s.speaker == "Others", let label = label ?? rest { s.speaker = label }
             return s
         }
     }
@@ -177,9 +215,7 @@ enum Diarizer {
             turns: result.segments.map { ($0.speakerId, Double($0.startTimeSeconds), Double($0.endTimeSeconds)) },
             offset: meta?.others?.startOffsetSeconds ?? 0, model: model.revision ?? "",
             tookSeconds: tenths(Date().timeIntervalSince(started)))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(voices).write(to: Voices.file(session), options: .atomic)
+        try voices.save(session)
         return voices
     }
 }
