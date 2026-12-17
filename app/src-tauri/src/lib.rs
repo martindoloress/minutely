@@ -2,10 +2,12 @@ mod applog;
 mod calls;
 mod connect;
 mod diagnostics;
+mod dictation;
 mod jobs;
 mod meetings;
 mod models;
 mod notify;
+mod paste;
 mod recorder;
 mod retention;
 mod scratchpad;
@@ -343,6 +345,7 @@ pub fn run() {
                 // The menu still works.
                 eprintln!("minutely: {e}");
             }
+            dictation::init(app.handle());
             settings::start(app.handle());
             retention::start(app.handle());
             Ok(())

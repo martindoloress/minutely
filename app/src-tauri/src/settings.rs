@@ -181,13 +181,26 @@ fn save(app: &AppHandle, settings: Settings) -> Result<View, String> {
     if new.hotkey.trim().is_empty() {
         new.hotkey = Settings::default().hotkey;
     }
+    if new.dictation_hotkey.trim().is_empty() {
+        new.dictation_hotkey = Settings::default().dictation_hotkey;
+    }
+    if new.dictation && new.dictation_hotkey == new.hotkey {
+        return Err(format!("{} already starts and stops recording: pick another key for dictation.", new.hotkey));
+    }
     if new.hotkey != old.hotkey {
         crate::change_hotkey(app, &old.hotkey, &new.hotkey)?;
+    }
+    if let Err(e) = crate::dictation::settings_changed(app, &old, &new) {
+        if new.hotkey != old.hotkey {
+            let _ = crate::change_hotkey(app, &new.hotkey, &old.hotkey);
+        }
+        return Err(e);
     }
     if let Err(e) = new.save() {
         if new.hotkey != old.hotkey {
             let _ = crate::change_hotkey(app, &new.hotkey, &old.hotkey);
         }
+        let _ = crate::dictation::settings_changed(app, &new, &old);
         return Err(e);
     }
     // Read back, so blanks come back as the defaults.

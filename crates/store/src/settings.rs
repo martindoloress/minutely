@@ -44,6 +44,15 @@ pub struct Settings {
     /// "Read names from Teams": who's speaking is read from Teams' window while
     /// recording. Does nothing until macOS's Accessibility permission is given.
     pub teams_names: bool,
+    /// Dictation (milestone 7): hold `dictation_hotkey`, speak, and the text is
+    /// pasted at the cursor. Off by default: its hotkey is taken from every app.
+    pub dictation: bool,
+    /// Held to dictate, in the global-shortcut plugin's format.
+    pub dictation_hotkey: String,
+    /// Names and terms whisper should spell right.
+    pub dictation_vocabulary: Vec<String>,
+    /// Claude tidies what you said before it's pasted (`claude -p`; slower).
+    pub dictation_polish: bool,
 }
 
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
@@ -63,6 +72,10 @@ impl Default for Settings {
             stop_with_call: true,
             diarize: true,
             teams_names: true,
+            dictation: false,
+            dictation_hotkey: "Alt+Space".into(),
+            dictation_vocabulary: Vec::new(),
+            dictation_polish: false,
         }
     }
 }
@@ -120,7 +133,10 @@ impl Settings {
         let defaults = Settings::default();
         self.user_name = self.user_name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         self.notes_folder = self.notes_folder.filter(|p| !p.as_os_str().is_empty());
-        for (value, default) in [(&mut self.template, defaults.template), (&mut self.model, defaults.model), (&mut self.hotkey, defaults.hotkey)] {
+        let mut seen = std::collections::HashSet::new();
+        self.dictation_vocabulary = self.dictation_vocabulary.iter().map(|w| w.trim().to_string())
+            .filter(|w| !w.is_empty() && seen.insert(w.to_lowercase())).collect();
+        for (value, default) in [(&mut self.template, defaults.template), (&mut self.model, defaults.model), (&mut self.hotkey, defaults.hotkey), (&mut self.dictation_hotkey, defaults.dictation_hotkey)] {
             if value.trim().is_empty() {
                 *value = default;
             } else {
@@ -183,6 +199,10 @@ mod tests {
             stop_with_call: false,
             diarize: false,
             teams_names: false,
+            dictation: true,
+            dictation_hotkey: " ".into(),
+            dictation_vocabulary: vec![" Altus ".into(), "".into(), "altus".into(), "Priya Shah".into()],
+            dictation_polish: true,
         };
         settings.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -198,6 +218,10 @@ mod tests {
         assert!(!loaded.stop_with_call);
         assert!(!loaded.diarize);
         assert!(!loaded.teams_names);
+        assert!(loaded.dictation);
+        assert_eq!(loaded.dictation_hotkey, "Alt+Space");
+        assert_eq!(loaded.dictation_vocabulary, vec!["Altus", "Priya Shah"]);
+        assert!(loaded.dictation_polish);
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
     }
 }
