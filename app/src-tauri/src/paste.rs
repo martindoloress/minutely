@@ -20,6 +20,12 @@ pub(crate) fn text(_app: &AppHandle, text: &str) {
     mac::paste(text);
 }
 
+/// Just puts it on the clipboard (Recent dictations).
+pub(crate) fn copy(text: &str) {
+    #[cfg(target_os = "macos")]
+    mac::copy(text);
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::c_void;
@@ -107,6 +113,13 @@ mod mac {
                 CFRelease(source);
             }
         }
+    }
+
+    pub(super) fn copy(text: &str) {
+        let board = NSPasteboard::generalPasteboard();
+        let item = NSPasteboardItem::new();
+        item.setData_forType(&NSData::with_bytes(text.as_bytes()), unsafe { NSPasteboardTypeString });
+        write(&board, vec![item]);
     }
 
     pub(super) fn paste(text: &str) {

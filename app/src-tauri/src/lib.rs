@@ -3,6 +3,7 @@ mod calls;
 mod connect;
 mod diagnostics;
 mod dictation;
+mod history;
 mod jobs;
 mod meetings;
 mod models;
@@ -219,6 +220,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(hotkey.as_str()))?;
     let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
     let meetings = Submenu::with_id(app, "meetings", "Meetings", true)?;
+    let dictations = history::init(app)?;
     let notes = MenuItem::with_id(app, "notes", "Open notes", true, None::<&str>)?;
     let actions = MenuItem::with_id(app, "my-actions", "My actions", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
@@ -232,6 +234,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &stop,
             &scratchpad,
             &meetings,
+            &dictations,
             &PredefinedMenuItem::separator(app)?,
             &notes,
             &actions,
@@ -262,6 +265,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "settings" => settings::open_settings(app),
                 "setup" => settings::open_setup_tab(app),
                 "quit" => Ok(recorder::quit(app)),
+                id if history::menu_event(app, id) => Ok(()),
                 id => {
                     calls::menu_event(app, id);
                     Ok(())

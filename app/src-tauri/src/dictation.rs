@@ -364,6 +364,7 @@ fn spawn(app: &AppHandle) {
                     eprintln!("minutely: dictation: {} characters in {ms} ms", text.chars().count());
                     show(&app, Status::Idle, 0.0);
                     if !text.is_empty() {
+                        crate::history::add(&app, &text);
                         crate::paste::text(&app, &text);
                     }
                 }
