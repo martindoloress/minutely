@@ -438,8 +438,14 @@ enum Notes {
 
         // Re-running overwrites: if an earlier run used a different title, remove that file.
         let pointer = session.appendingPathComponent("meeting-file.txt")
-        if let old = try? String(contentsOf: pointer, encoding: .utf8), old != file.path,
-           FileManager.default.fileExists(atPath: old) {
+        let old = (try? String(contentsOf: pointer, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var notes = notes
+        if let old, let before = try? String(contentsOfFile: old, encoding: .utf8) {
+            // What was ticked off stays ticked.
+            let mark = before.range(of: transcriptMark, options: .backwards)?.lowerBound ?? before.endIndex
+            notes = Actions.carry(from: String(before[..<mark]), to: notes)
+        }
+        if let old, old != file.path, FileManager.default.fileExists(atPath: old) {
             try? FileManager.default.removeItem(atPath: old)
         }
 

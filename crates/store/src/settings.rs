@@ -36,6 +36,9 @@ pub struct Settings {
     /// "Start automatically": a Teams meeting on the calendar starts recording
     /// when you join, instead of asking. Off by default: it records before you've told anyone.
     pub start_automatically: bool,
+    /// "Stop when the call ends": a recording of a Teams call stops a minute
+    /// after Teams lets go of the mic.
+    pub stop_with_call: bool,
     /// "Tell speakers apart": the other side of a call is sorted into voices.
     pub diarize: bool,
     /// "Read names from Teams": who's speaking is read from Teams' window while
@@ -57,6 +60,7 @@ impl Default for Settings {
             use_calendar: None,
             ask_to_record: true,
             start_automatically: false,
+            stop_with_call: true,
             diarize: true,
             teams_names: true,
         }
@@ -154,6 +158,7 @@ mod tests {
         assert_eq!(settings.use_calendar, None);
         assert!(settings.ask_to_record);
         assert!(!settings.start_automatically);
+        assert!(settings.stop_with_call);
         assert!(settings.diarize);
         assert!(settings.teams_names);
 
@@ -175,6 +180,7 @@ mod tests {
             use_calendar: Some(false),
             ask_to_record: false,
             start_automatically: true,
+            stop_with_call: false,
             diarize: false,
             teams_names: false,
         };
@@ -189,6 +195,7 @@ mod tests {
         assert_eq!(loaded.use_calendar, Some(false));
         assert!(!loaded.ask_to_record);
         assert!(loaded.start_automatically);
+        assert!(!loaded.stop_with_call);
         assert!(!loaded.diarize);
         assert!(!loaded.teams_names);
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));

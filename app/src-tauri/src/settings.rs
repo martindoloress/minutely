@@ -135,6 +135,17 @@ fn default_user_name() -> String {
     "Me".into()
 }
 
+/// What the notes may call the user: their name as the CLI picks it, the macOS
+/// account's names, and "Me" (the transcript's). Older notes may have another than newer ones.
+pub fn user_names(app: &AppHandle) -> Vec<String> {
+    let mut names = vec!["Me".to_string(), default_user_name()];
+    names.extend(std::env::var("MINUTELY_USER_NAME"));
+    names.extend(app.state::<Prefs>().get().user_name);
+    #[cfg(target_os = "macos")]
+    names.push(objc2_foundation::NSFullUserName().to_string());
+    names
+}
+
 #[tauri::command]
 pub fn get_settings(app: AppHandle) -> View {
     view(&app, app.state::<Prefs>().get())

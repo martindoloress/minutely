@@ -13,6 +13,10 @@
 //!   3. still none: "You're on a Teams call. Record it?".
 //!   With "Start automatically" a calendar meeting (1 or 2) starts recording
 //!   instead, with a notification to let everyone know and a Stop button.
+//! - "Stop when the call ends": a recording of a call stops once Teams has been
+//!   without the mic for a minute. Only a recording made on a call: Teams had the
+//!   mic when it started, or took it within 10 minutes. Others (in person, or the
+//!   recap after a call) are left to the recorder's own stop after a long silence.
 //! - Record starts the recording with the event already picked, so the recorder
 //!   doesn't look it up again.
 //!
@@ -34,6 +38,11 @@ use crate::settings::Prefs;
 
 /// Teams without the mic for this long: the call is over.
 const CALL_OVER: Duration = Duration::from_secs(120);
+/// Teams without the mic for this long: a recording of the call stops. Long
+/// enough for joining (about 16 seconds), a device change or a dropped connection.
+const STOP_AFTER: Duration = Duration::from_secs(60);
+/// A recording started this long before joining is still the call's.
+const JOIN_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// A meeting counts as on from this long before its start.
 const EARLY: i64 = 5 * 60;
 /// The longest a call waits for a fresh lookup (they take 15–20 seconds).
@@ -55,6 +64,18 @@ struct State {
     /// The call under way, or just ended, once it's been seen.
     call: Option<Call>,
     calls: u64,
+    /// `notes watch` is running and has said whether Teams has the mic. While it
+    /// hasn't, "off" may be wrong, so nothing is stopped.
+    watching: bool,
+    /// The recording under way.
+    recording: Option<Recording>,
+}
+
+#[derive(Clone, Copy)]
+struct Recording {
+    started: Instant,
+    /// It's of a Teams call, so it ends with it.
+    on_call: bool,
 }
 
 /// What Minutely holds of today's calendar.
@@ -259,11 +280,13 @@ fn watch(app: &AppHandle) {
                 for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                     let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
                     if event["event"] == "mic" {
+                        app.state::<Calls>().0.lock().unwrap().watching = true;
                         mic_changed(app, event["teams"].as_bool().unwrap_or(false));
                     }
                 }
                 let status = child.wait();
                 eprintln!("minutely: notes watch ended ({status:?}), restarting it");
+                app.state::<Calls>().0.lock().unwrap().watching = false;
                 mic_changed(app, false);
             }
             Err(e) => eprintln!("minutely: can't run notes watch: {e}"),
@@ -276,6 +299,18 @@ fn watch(app: &AppHandle) {
 /// less than `CALL_OVER` ago (joining, or a device change, in the same call).
 fn is_new_call(had_call: bool, off_for: Option<Duration>) -> bool {
     !had_call || off_for.is_none_or(|d| d >= CALL_OVER)
+}
+
+/// Whether a recording that has been going for this long is of the call Teams
+/// just took the mic for.
+fn is_of_call(recorded_for: Duration) -> bool {
+    recorded_for <= JOIN_WITHIN
+}
+
+/// Whether the recording stops now, `STOP_AFTER` after Teams let go of the mic
+/// at `since`: not if Teams took it again meanwhile.
+fn ends_with_call(state: &State, since: Instant) -> bool {
+    state.watching && !state.mic && state.off_since == Some(since) && state.recording.is_some_and(|r| r.on_call)
 }
 
 fn mic_changed(app: &AppHandle, on: bool) {
@@ -291,10 +326,15 @@ fn mic_changed(app: &AppHandle, on: bool) {
         state.off_since = Some(since);
         let app = app.clone();
         thread::spawn(move || {
-            thread::sleep(CALL_OVER);
+            thread::sleep(STOP_AFTER);
+            stop_with_call(&app, since);
+            thread::sleep(CALL_OVER - STOP_AFTER);
             call_over(&app, since);
         });
         return;
+    }
+    if let Some(r) = state.recording.as_mut().filter(|r| !r.on_call && is_of_call(r.started.elapsed())) {
+        r.on_call = true;
     }
     let new = is_new_call(state.call.is_some(), state.off_since.map(|t| t.elapsed()));
     state.off_since = None;
@@ -309,6 +349,28 @@ fn mic_changed(app: &AppHandle, on: bool) {
     eprintln!("minutely: Teams took the mic: call {n}");
     let app = app.clone();
     thread::spawn(move || call_started(&app, n));
+}
+
+/// "Stop when the call ends": Teams has been without the mic since `since`.
+fn stop_with_call(app: &AppHandle, since: Instant) {
+    if !app.state::<Prefs>().get().stop_with_call {
+        return;
+    }
+    let call = {
+        let calls = app.state::<Calls>();
+        let mut state = calls.0.lock().unwrap();
+        if !ends_with_call(&state, since) {
+            return;
+        }
+        // The call is over, so joining again asks (or starts) again.
+        state.call.take()
+    };
+    eprintln!("minutely: Teams has been off the mic for {}s: stopping the recording", STOP_AFTER.as_secs());
+    if let Some(call) = call {
+        notify::remove(&prompt_id(call.id));
+        notify::remove(&recording_id(call.id));
+    }
+    recorder::stop_after_call(app);
 }
 
 /// Teams has been without the mic since `since`: the call is over, and so is its prompt.
@@ -458,6 +520,7 @@ pub fn recording_started(app: &AppHandle) {
     let id = {
         let calls = app.state::<Calls>();
         let mut state = calls.0.lock().unwrap();
+        state.recording = Some(Recording { started: Instant::now(), on_call: state.mic });
         state.call.as_mut().map(|call| {
             call.started = true;
             call.id
@@ -470,7 +533,13 @@ pub fn recording_started(app: &AppHandle) {
 
 /// The recording ended: its "Recording…" notification and Stop button go.
 pub fn recording_ended(app: &AppHandle) {
-    if let Some(n) = app.state::<Calls>().0.lock().unwrap().call.as_ref().map(|c| c.id) {
+    let id = {
+        let calls = app.state::<Calls>();
+        let mut state = calls.0.lock().unwrap();
+        state.recording = None;
+        state.call.as_ref().map(|c| c.id)
+    };
+    if let Some(n) = id {
         notify::remove(&recording_id(n));
     }
 }
@@ -787,6 +856,32 @@ mod tests {
         let none = preset(&events, None, now);
         assert!(none["event"].is_null() && none["picked_by"].is_null());
         assert_eq!(none["choices"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_recording_of_a_call_ends_with_it() {
+        let since = Instant::now();
+        let left = |on_call| State {
+            watching: true,
+            off_since: Some(since),
+            recording: Some(Recording { started: since, on_call }),
+            ..State::default()
+        };
+        assert!(ends_with_call(&left(true), since));
+        // In person, or started after the call.
+        assert!(!ends_with_call(&left(false), since));
+        assert!(!ends_with_call(&State { recording: None, ..left(true) }, since));
+        // Joined again, and joined again then left again (that has its own minute).
+        assert!(!ends_with_call(&State { mic: true, off_since: None, ..left(true) }, since));
+        assert!(!ends_with_call(&State { off_since: Some(since + Duration::from_secs(20)), ..left(true) }, since));
+        // The watcher ended, so whether Teams has the mic isn't known.
+        assert!(!ends_with_call(&State { watching: false, ..left(true) }, since));
+    }
+
+    #[test]
+    fn a_recording_started_just_before_joining_is_of_the_call() {
+        assert!(is_of_call(Duration::from_secs(90)));
+        assert!(!is_of_call(Duration::from_secs(11 * 60)));
     }
 
     #[test]

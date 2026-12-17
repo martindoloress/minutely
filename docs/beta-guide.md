@@ -63,7 +63,7 @@ Minutely lives in the menu bar; it has no Dock icon.
 1. When the call starts, click the menu-bar icon and choose **Start recording**, or press **⌘⇧R**.
 2. **The first time**, macOS asks to let Minutely use the microphone and to record the computer's audio. Allow both: without the second one, only your side is recorded.
 3. To jot something down during the call, choose **Open scratchpad**. Each line becomes a timestamped bullet the notes take into account.
-4. When the call ends, choose **Stop** or press **⌘⇧R** again. If you forget, Minutely stops by itself after 10 minutes of silence.
+4. When the call ends, choose **Stop** or press **⌘⇧R** again. If you forget, Minutely stops by itself: a minute after you leave a Teams call, or after 10 minutes of silence for anything else. Until it stops, your mic is still being recorded.
 
 A minute or two later you get a **Notes ready** notification. Click it to open the notes.
 
@@ -75,6 +75,8 @@ With the Microsoft 365 connector connected, Minutely uses your Outlook calendar:
 - **The menu's Meetings** list shows today's meetings and who's invited. **Sync calendar** refreshes it.
 - **The notes** take the meeting's title and use the names of the people invited. The scratchpad shows which meeting it picked, with **Change** if it's the wrong one.
 - **Start automatically** (off unless you turn it on, in **Settings → Teams calls**): joining a Teams meeting that's on your calendar starts recording without asking, and a notification reminds you to tell everyone, with **Stop**. Stopping within 30 seconds keeps nothing. Calls that aren't on the calendar still ask.
+
+- **Stop when the call ends** (on unless you turn it off, in the same place): the recording stops once you've been out of the Teams call for a minute. If you drop out and rejoin within that minute, it carries on.
 
 To turn the calendar off, untick **Use my calendar** in Settings. To stop the prompts, untick **Ask to record when I join a Teams call**.
 
@@ -98,6 +100,13 @@ Things Minutely may tell you while recording:
 ## Your notes
 
 Choose **Open notes** in the menu to see every meeting. You can search them, rename a meeting, delete one, copy the notes (they paste nicely into Teams), or write them again with another template.
+
+### My actions
+
+**My actions**, at the top of the list and in the menu, gathers the tasks the notes say are yours, from every meeting. Tick one when it's done; **Show done** brings the ticked ones back. Click a meeting's title to open its notes.
+
+- The ticks are kept in the notes themselves, so you'll see them there too, and they stay when the notes are written again. If a task comes back worded very differently, you may have to tick it again.
+- A task is yours when its owner is **your name in the notes** (in Settings). One that's missing is probably under another name: change the owner in the notes with **Open in editor**.
 
 ### Who's who
 

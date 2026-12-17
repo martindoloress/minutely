@@ -211,6 +211,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
     let meetings = Submenu::with_id(app, "meetings", "Meetings", true)?;
     let notes = MenuItem::with_id(app, "notes", "Open notes", true, None::<&str>)?;
+    let actions = MenuItem::with_id(app, "my-actions", "My actions", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Minutely", true, None::<&str>)?;
     let problem = MenuItem::with_id(app, "problem", "⚠️ Notes failed…", true, None::<&str>)?;
@@ -224,6 +225,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &meetings,
             &PredefinedMenuItem::separator(app)?,
             &notes,
+            &actions,
             &settings,
             &PredefinedMenuItem::separator(app)?,
             &quit,
@@ -247,6 +249,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "scratchpad" => scratchpad::show(app),
                 "problem" => Ok(jobs::show_problem(app)),
                 "notes" => Ok(meetings::open(app, None)),
+                "my-actions" => Ok(meetings::open_actions(app)),
                 "settings" | "setup" => settings::open_settings(app),
                 "quit" => Ok(recorder::quit(app)),
                 id => {
@@ -292,6 +295,8 @@ pub fn run() {
             meetings::list_meetings,
             meetings::get_meeting,
             meetings::requested_meeting,
+            meetings::my_actions,
+            meetings::set_action_done,
             meetings::open_in_editor,
             meetings::rename_meeting,
             meetings::list_templates,

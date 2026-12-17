@@ -48,6 +48,8 @@ struct Running {
     mic_silent: bool,
     /// The recorder stopped itself after a long silence on both tracks.
     auto_stopped: bool,
+    /// Stopped because the Teams call ended ("Stop when the call ends").
+    call_ended: bool,
     /// The meeting in the calendar, for the scratchpad.
     calendar: Calendar,
     /// Started on its own when you joined a Teams meeting ("Start automatically").
@@ -203,6 +205,7 @@ pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: 
         others_silent: false,
         mic_silent: false,
         auto_stopped: false,
+        call_ended: false,
         calendar: Calendar::Off,
         automatic,
     });
@@ -316,6 +319,7 @@ pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: 
         let ended = app.state::<Recorder>().running.lock().unwrap().take();
         let quitting = ended.as_ref().is_some_and(|r| r.quitting);
         let auto_stopped = ended.as_ref().is_some_and(|r| r.auto_stopped);
+        let call_ended = ended.as_ref().is_some_and(|r| r.call_ended);
         let mistake = ended.as_ref().is_some_and(|r| r.automatic && r.started_at.is_none_or(|t| t.elapsed() < MISTAKE));
         crate::refresh_tray(&app);
         crate::scratchpad::close(&app);
@@ -346,6 +350,8 @@ pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: 
                         "Recording stopped",
                         &format!("Nothing was heard for {minutes}, so the meeting seemed to be over. Notes are on the way."),
                     );
+                } else if call_ended && !quitting {
+                    notify::post("auto-stop:", "Recording stopped", "The call ended. Notes are on the way.");
                 }
             }
             (None, None) => show_error(
@@ -424,6 +430,12 @@ pub fn explain_speed(app: &AppHandle) {
          • Then stop this recording and start a new one.\n\
          • Keep the recording you stopped: it can often be repaired.",
     );
+}
+
+/// Stops a recording because its Teams call ended, and says so.
+pub fn stop_after_call(app: &AppHandle) {
+    app.state::<Recorder>().update(|r| r.call_ended = r.stdin.is_some());
+    stop(app);
 }
 
 /// Asks the recorder to stop. It finishes its files and then reports `stopped`.

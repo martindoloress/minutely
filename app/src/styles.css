@@ -287,6 +287,81 @@ h1 {
   text-overflow: ellipsis;
 }
 
+.notes-window .item.my-actions {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.notes-window .my-actions .count {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.notes-window .viewer .actions-header .link {
+  margin-left: 8px;
+}
+
+.notes-window .actions h2 {
+  font-size: 13px;
+  font-weight: 400;
+  margin: 18px 0 4px;
+}
+
+.notes-window .actions section:first-child h2 {
+  margin-top: 0;
+}
+
+.notes-window .actions h2 button {
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.notes-window .actions h2 button:hover {
+  text-decoration: underline;
+}
+
+.notes-window .actions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notes-window .actions label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.notes-window .actions input {
+  flex-shrink: 0;
+  position: relative;
+  top: 1px;
+  margin: 0;
+}
+
+.notes-window .actions .done label > span {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.notes-window .actions .due {
+  font-size: 12px;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.18);
+  display: inline-block;
+}
+
 .notes-window .item .untitled {
   opacity: 0.6;
   font-style: italic;

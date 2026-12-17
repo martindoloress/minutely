@@ -19,6 +19,8 @@ type Prefs = {
   askToRecord: boolean;
   /** A Teams meeting on the calendar starts recording when you join. */
   startAutomatically: boolean;
+  /** A recording of a Teams call stops a minute after the call ends. */
+  stopWithCall: boolean;
   /** Tell speakers apart. */
   diarize: boolean;
   /** Read names from Teams. Needs Accessibility. */
@@ -651,6 +653,18 @@ export default function Settings() {
               </p>
             </>
           )}
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={s.stopWithCall}
+              onChange={(e) => save({ stopWithCall: e.target.checked }, "Teams calls")}
+            />{" "}
+            Stop when the call ends
+          </label>
+          <p className="hint">
+            A recording of a Teams call stops a minute after you leave, so dropping out and joining again doesn't end
+            it. Recordings that aren't of a Teams call carry on until you stop them, or after 10 minutes of silence.
+          </p>
         </div>
 
         <label>Who said what</label>

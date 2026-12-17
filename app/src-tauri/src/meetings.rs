@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use notify_debouncer_mini::{new_debouncer, notify::RecursiveMode, DebounceEventResult, DebouncedEventBatch, Debouncer};
 use serde::Serialize;
-use store::{Contents, Hit, Index, Meeting, Status, Store};
+use store::{Contents, Hit, Index, Meeting, MeetingActions, Status, Store};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
@@ -30,7 +30,8 @@ pub struct Requested(Mutex<Option<Request>>);
 
 #[derive(Clone, Serialize)]
 pub struct Request {
-    id: String,
+    /// None: My actions.
+    id: Option<String>,
     /// The tab to open it on; its notes when not given.
     tab: Option<&'static str>,
 }
@@ -115,16 +116,25 @@ fn watch(app: &AppHandle) -> Option<Debouncer<notify_debouncer_mini::notify::Rec
 
 /// Opens the notes window, on a meeting if one is given.
 pub fn open(app: &AppHandle, session: Option<&Path>) {
-    show(app, session, None);
+    show(app, session.and_then(|s| request(s, None)));
 }
 
 /// Opens the notes window on a meeting, on one of its tabs.
 pub fn open_tab(app: &AppHandle, session: &Path, tab: &'static str) {
-    show(app, Some(session), Some(tab));
+    show(app, request(session, Some(tab)));
 }
 
-fn show(app: &AppHandle, session: Option<&Path>, tab: Option<&'static str>) {
-    let request = session.and_then(|s| s.file_name()).map(|n| Request { id: n.to_string_lossy().into_owned(), tab });
+/// Opens the notes window on My actions.
+pub fn open_actions(app: &AppHandle) {
+    show(app, Some(Request { id: None, tab: None }));
+}
+
+fn request(session: &Path, tab: Option<&'static str>) -> Option<Request> {
+    session.file_name().map(|n| Request { id: Some(n.to_string_lossy().into_owned()), tab })
+}
+
+/// Opens the notes window, on what's asked for if anything is.
+fn show(app: &AppHandle, request: Option<Request>) {
     if let Some(request) = &request {
         *app.state::<Requested>().0.lock().unwrap() = Some(request.clone());
     }
@@ -226,6 +236,12 @@ pub fn requested_meeting(app: AppHandle) -> Option<Request> {
     app.state::<Requested>().0.lock().unwrap().take()
 }
 
+/// What the notes say the user took on, from every meeting.
+#[tauri::command]
+pub fn my_actions(app: AppHandle) -> Vec<MeetingActions> {
+    store().my_actions(&crate::settings::user_names(&app))
+}
+
 /// Meetings matching what was typed, most relevant first.
 #[tauri::command]
 pub fn search_meetings(app: AppHandle, query: String) -> Result<Vec<Hit>, String> {
@@ -264,6 +280,19 @@ pub fn rename_meeting(app: AppHandle, id: String, title: String) -> Result<(), S
         return Err(format!("Can't rename it yet. {why}"));
     }
     store.rename(&id, &title)?;
+    changed(&app);
+    Ok(())
+}
+
+/// Ticks or unticks one of My actions, in its meeting file.
+#[tauri::command]
+pub fn set_action_done(app: AppHandle, id: String, line: String, done: bool) -> Result<(), String> {
+    let store = store();
+    let session = store.session(&id)?;
+    if let Some(why) = busy(&app, &session) {
+        return Err(format!("Can't change it yet. {why}"));
+    }
+    store.set_done(&id, &line, done)?;
     changed(&app);
     Ok(())
 }

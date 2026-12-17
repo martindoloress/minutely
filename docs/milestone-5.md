@@ -211,7 +211,7 @@ Teams knows who is talking, but the only ways to get that are its own transcript
 - macOS Calendar (EventKit) as a fallback for anyone without the connector.
 - Graph directly, if IT ever registers Minutely in Entra ID: faster, free, with attendee responses and a real Teams flag.
 - Diarization with sherpa-onnx, then naming speakers from clues or a one-time label in the app, then opt-in voiceprints.
-- Stopping on its own when the event ends and Teams lets go of the mic, as well as after 10 minutes of silence.
+- ~~Stopping on its own when Teams lets go of the mic~~: built in 1.1.0 (see milestone 6, 2026-12-17).
 - Notes templates picked per recurring meeting (for example, standups get a shorter one).
 
 ## Open questions

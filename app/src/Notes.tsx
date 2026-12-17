@@ -5,6 +5,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import Actions, { openCount, type MeetingActions } from "./Actions";
+import { dayLabel } from "./dates";
 import WhosWho, { speakerClasses, type Picks, type Voices } from "./WhosWho";
 
 /// One meeting in the list (meetings.rs).
@@ -60,8 +62,8 @@ type Detail = Meeting & {
   event: CalendarEvent | null;
 };
 type Tab = "notes" | "transcript" | "voices" | "bullets";
-/// A meeting to show, from a notification or the menu (meetings.rs).
-type Request = { id: string; tab: Tab | null };
+/// What to show, from a notification or the menu (meetings.rs): a meeting, or My actions.
+type Request = { id: string | null; tab: Tab | null };
 /// A search result (crates/store). The snippet marks matches with \u0002 … \u0003.
 type Hit = {
   id: string;
@@ -96,20 +98,6 @@ function minutes(m: Meeting) {
 
 function time(m: Meeting) {
   return new Date(m.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-}
-
-/// "Today", "Yesterday", or "Mon 8 Dec".
-function dayLabel(date: Date) {
-  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diff = Math.round((day(new Date()) - day(date)) / 86400000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Yesterday";
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  });
 }
 
 function groupByDay(meetings: Meeting[]) {
@@ -388,6 +376,9 @@ export default function Notes() {
   const [selected, setSelected] = useState<string | null>(null);
   /// Meetings picked with ⌘-click or ⇧-click. More than one shows the selection instead of a meeting.
   const [marked, setMarked] = useState<string[]>([]);
+  /// My actions, and whether they're shown instead of the selected meeting.
+  const [actions, setActions] = useState<MeetingActions[]>([]);
+  const [showActions, setShowActions] = useState(false);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [tab, setTab] = useState<Tab>("notes");
   const [templates, setTemplates] = useState<string[]>([]);
@@ -429,6 +420,8 @@ export default function Notes() {
     }
   }, []);
 
+  const loadActions = useCallback(() => invoke<MeetingActions[]>("my_actions").then(setActions, () => {}), []);
+
   const loadDetail = useCallback(async (id: string | null) => {
     if (!id) return setDetail(null);
     const voices = invoke<Voices | null>("meeting_voices", { id }).catch(() => null);
@@ -454,9 +447,10 @@ export default function Notes() {
 
   const reload = useCallback(() => {
     loadList();
+    loadActions();
     loadDetail(selectedRef.current);
     runSearch(queryRef.current);
-  }, [loadList, loadDetail, runSearch]);
+  }, [loadList, loadActions, loadDetail, runSearch]);
 
   // Search as you type, once typing pauses.
   useEffect(() => {
@@ -468,6 +462,8 @@ export default function Notes() {
   // First load, a meeting asked for by a notification, and reloads on changes and focus.
   useEffect(() => {
     const show = ({ id, tab }: Request) => {
+      setShowActions(id === null);
+      if (id === null) return;
       if (id !== selectedRef.current) {
         openOn.current = tab;
         setSelected(id);
@@ -477,6 +473,7 @@ export default function Notes() {
       if (request) show(request);
       loadList();
     });
+    loadActions();
     invoke<string[]>("list_templates").then(setTemplates, () => {});
     const unlisten = [
       listen<Request>("select-meeting", (e) => {
@@ -489,7 +486,7 @@ export default function Notes() {
       getCurrentWindow().onFocusChanged(({ payload: focused }) => focused && reload()),
     ];
     return () => unlisten.forEach((u) => u.then((f) => f()));
-  }, [loadList, reload]);
+  }, [loadList, loadActions, reload]);
 
   // A newly selected meeting opens on its notes (or what to do without them),
   // or a search result on the tab where it matched.
@@ -600,9 +597,10 @@ export default function Notes() {
   /// Click selects one meeting; ⌘-click adds or removes one; ⇧-click selects a range, as in Finder.
   function pick(id: string, e: React.MouseEvent) {
     if (!meetings) return;
+    setShowActions(false);
     const hit = hits?.find((h) => h.id === id);
     if (e.metaKey) {
-      const current = marked.length ? marked : selected ? [selected] : [];
+      const current = marked.length ? marked : selected && !showActions ? [selected] : [];
       const next = current.includes(id) ? current.filter((m) => m !== id) : [...current, id];
       setMarked(next);
       if (next.length === 1) setSelected(next[0]);
@@ -629,7 +627,7 @@ export default function Notes() {
   const shown: Meeting[] = hits ? hits.map((h) => byId.get(h.id)).filter((m): m is Meeting => !!m) : (meetings ?? []);
 
   const many = marked.length > 1;
-  const chosen = many ? marked : selected ? [selected] : [];
+  const chosen = many ? marked : selected && !showActions ? [selected] : [];
 
   async function remove() {
     if (!meetings || !chosen.length) return;
@@ -712,7 +710,7 @@ export default function Notes() {
     return (
       <button
         key={m.id}
-        className={(many ? marked.includes(m.id) : m.id === selected) ? "item selected" : "item"}
+        className={(many ? marked.includes(m.id) : m.id === selected && !showActions) ? "item selected" : "item"}
         onClick={(e) => pick(m.id, e)}
       >
         <span className={m.title ? "title" : "title untitled"}>{titleOf(m)}</span>
@@ -764,12 +762,24 @@ export default function Notes() {
           ) : meetings.length === 0 ? (
             <p className="muted empty">No meetings yet. Start a recording from the menu bar.</p>
           ) : (
-            groupByDay(meetings).map((g) => (
-              <section key={g.label}>
-                <h2>{g.label}</h2>
-                {g.meetings.map((m) => item(m))}
-              </section>
-            ))
+            <>
+              <button
+                className={showActions && !many ? "item my-actions selected" : "item my-actions"}
+                onClick={() => {
+                  setMarked([]);
+                  setShowActions(true);
+                }}
+              >
+                <span className="title">My actions</span>
+                {openCount(actions) > 0 && <span className="count">{openCount(actions)}</span>}
+              </button>
+              {groupByDay(meetings).map((g) => (
+                <section key={g.label}>
+                  <h2>{g.label}</h2>
+                  {g.meetings.map((m) => item(m))}
+                </section>
+              ))}
+            </>
           )}
         </div>
       </nav>
@@ -800,6 +810,17 @@ export default function Notes() {
             <p className="muted hint">⌘-click adds or removes a meeting, ⇧-click selects a range, ⌘⌫ deletes.</p>
             {message && <p className={message.error ? "message error" : "message"}>{message.text}</p>}
           </div>
+        ) : showActions ? (
+          <Actions
+            meetings={actions}
+            onTick={setActions}
+            reload={loadActions}
+            open={(id) => {
+              setShowActions(false);
+              if (id === selected) setTab("notes");
+              else setSelected(id);
+            }}
+          />
         ) : !detail ? (
           message && <p className={message.error ? "message error pad" : "message pad"}>{message.text}</p>
         ) : (

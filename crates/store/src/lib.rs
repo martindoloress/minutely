@@ -10,6 +10,7 @@
 //!
 //! Callers know a meeting by its session folder's name (its id), never a path.
 
+pub mod actions;
 pub mod event;
 pub mod index;
 pub mod retention;
@@ -20,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub use actions::{Action, MeetingActions};
 pub use event::Event;
 pub use index::{Field, Hit, Index};
 pub use settings::Settings;
