@@ -17,6 +17,8 @@ struct Voices: Codable, Equatable {
         /// Who it is, when known, and who says so.
         var name: String?
         var source: Source?
+        /// The voice you said this is the same person as. It has no name of its own then.
+        var sameAs: Int?
         /// Whose Teams tile was lit while it talked, named or not: why it has its name, or hasn't.
         var teams: [Evidence]?
         /// The transcript lines that gave it its name, when `clues` did.
@@ -53,6 +55,11 @@ struct Voices: Codable, Equatable {
     var cluesFrom: [String]?
 
     static func file(_ session: URL) -> URL { session.appendingPathComponent("speakers.json") }
+
+    /// The session's, or nil when its voices weren't told apart.
+    static func load(_ session: URL) -> Voices? {
+        (try? Data(contentsOf: file(session))).flatMap { try? JSONDecoder().decode(Voices.self, from: $0) }
+    }
 
     /// From the diarizer's turns (its own speaker ids, times from the WAV's start).
     /// `offset`: when the WAV starts in the session.
@@ -96,6 +103,53 @@ struct Voices: Codable, Equatable {
         return best?.id ?? near?.id
     }
 
+    /// The voice that stands for this one's person: itself, unless it's the same person as another.
+    func person(_ voice: Voice) -> Voice {
+        var v = voice
+        for _ in voices { // at most once each, in case they go round in a circle
+            guard let next = v.sameAs, let other = voices.first(where: { $0.id == next }) else { break }
+            v = other
+        }
+        return v
+    }
+
+    /// What the transcript calls it: its person's name, else `Speaker N`.
+    func label(of voice: Voice) -> String {
+        let p = person(voice)
+        return p.name ?? "Speaker \(p.id)"
+    }
+
+    var picked: Bool { voices.contains { $0.source == .you } }
+
+    /// How much of both voices' talking has to be at the same times for them to be the same voice.
+    static let sameVoice = 0.7
+
+    /// Keeps your picks when the voices are told apart again: each goes to the new voice
+    /// that talks when the old one did. One that was split or joined since has no clear
+    /// match, and its pick is dropped rather than risk a wrong name.
+    mutating func carryPicks(from old: Voices) {
+        guard old.picked else { return }
+        func shared(_ a: Voice, _ b: Voice) -> Double {
+            a.turns.reduce(0) { sum, t in b.turns.reduce(sum) { $0 + max(0, min(t.end, $1.end) - max(t.start, $1.start)) } }
+        }
+        var now: [Int: Int] = [:] // an old voice's id, and where it is in the new ones
+        for o in old.voices {
+            now[o.id] = voices.indices.first {
+                let both = shared(o, voices[$0])
+                return both > 0 && both >= Voices.sameVoice * max(o.seconds, voices[$0].seconds)
+            }
+        }
+        for o in old.voices where o.source == .you {
+            guard let i = now[o.id] else { continue }
+            if o.sameAs != nil {
+                guard let other = now[old.person(o).id], other != i else { continue }
+                voices[i].sameAs = voices[other].id
+            }
+            voices[i].name = o.name
+            voices[i].source = .you
+        }
+    }
+
     func save(_ session: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -107,8 +161,8 @@ struct Voices: Codable, Equatable {
     /// it always has. Two voices with one name are one person.
     func label(_ segments: [Segment]) -> [Segment] {
         let ids = segments.map { $0.speaker == "Others" ? voice(from: $0.start, to: $0.end) : nil }
-        let names = Dictionary(uniqueKeysWithValues: voices.map { ($0.id, $0.name) })
-        let labels = ids.map { id in id.map { names[$0].flatMap { $0 } ?? "Speaker \($0)" } }
+        let names = Dictionary(uniqueKeysWithValues: voices.map { ($0.id, label(of: $0)) })
+        let labels = ids.map { $0.flatMap { names[$0] } }
         let heard = Set(labels.compactMap { $0 })
         // The only voice, and the only person Teams showed: lines near no turn are theirs too.
         var rest: String?
@@ -136,19 +190,23 @@ enum Diarizer {
     /// For `transcribe`: the session's voices, or nil (the log says why). It runs as
     /// its own process (`notes diarize`), so a crash inside Core ML (a known one on
     /// macOS 14) or a hang can't cost the transcript.
-    static func voices(session: URL, heard: Bool) -> Voices? {
+    static func voices(session: URL, heard: Bool, onStart: () -> Void = {}) -> Voices? {
         let file = Voices.file(session)
-        try? FileManager.default.removeItem(at: file) // an earlier run's, which this transcript may not match
-        guard heard else { return nil }
+        func none() -> Voices? {
+            try? FileManager.default.removeItem(at: file) // an earlier run's, which this transcript may not match
+            return nil
+        }
+        guard heard else { return none() }
         guard enabled else {
             eprint("Not telling voices apart: turned off\n")
-            return nil
+            return none()
         }
         guard Models.voices.present else {
             eprint("Not telling voices apart: the model isn't downloaded (notes models --download, or Download in Minutely's Settings)\n")
-            return nil
+            return none()
         }
-        guard let me = Bundle.main.executableURL else { return nil }
+        guard let me = Bundle.main.executableURL else { return none() }
+        onStart()
         eprint("Telling voices apart…")
         do {
             let wav = session.appendingPathComponent("others.wav")
@@ -165,9 +223,13 @@ enum Diarizer {
             eprint(String(format: " %d heard, %.1fs\n", voices.voices.count, voices.tookSeconds))
             return voices
         } catch {
-            try? FileManager.default.removeItem(at: file)
+            // The audio is the same, so voices you named before still hold.
+            if let before = Voices.load(session), before.picked {
+                eprint(" failed, so it keeps the voices you named before: \(error.localizedDescription)\n")
+                return before
+            }
             eprint(" failed, so everyone stays Others: \(error.localizedDescription)\n")
-            return nil
+            return none()
         }
     }
 
@@ -205,9 +267,7 @@ enum Diarizer {
         }
         let wav = session.appendingPathComponent("others.wav")
         guard FileManager.default.fileExists(atPath: wav.path) else { throw Models.error("no others.wav in \(session.path)") }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let meta = (try? Data(contentsOf: session.appendingPathComponent("meta.json"))).flatMap { try? decoder.decode(SessionMeta.self, from: $0) }
+        let meta = SessionMeta.load(session)
 
         let started = Date()
         // Never the network: the model is the one Models.swift checked. Not
@@ -216,10 +276,11 @@ enum Diarizer {
         let manager = OfflineDiarizerManager()
         manager.initialize(models: try await OfflineDiarizerModels.load(from: Models.folder))
         let result = try await manager.process(wav)
-        let voices = Voices(
+        var voices = Voices(
             turns: result.segments.map { ($0.speakerId, Double($0.startTimeSeconds), Double($0.endTimeSeconds)) },
             offset: meta?.others?.startOffsetSeconds ?? 0, model: model.revision ?? "",
             tookSeconds: tenths(Date().timeIntervalSince(started)))
+        if let before = Voices.load(session) { voices.carryPicks(from: before) }
         try voices.save(session)
         return voices
     }

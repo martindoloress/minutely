@@ -173,7 +173,7 @@ pub fn post(id: &str, title: &str, body: &str) -> bool {
 /// The same, with a button.
 pub fn post_with(id: &str, title: &str, body: &str, buttons: Option<Buttons>) -> bool {
     // "Notes ready" and the calls' notifications name the meeting: keep titles out of the log.
-    if id.starts_with("meeting:") {
+    if id.starts_with("meeting:") || id.starts_with("voices:") {
         eprintln!("minutely: notify {id}: notes ready");
     } else if buttons.is_some() {
         eprintln!("minutely: notify {id}");

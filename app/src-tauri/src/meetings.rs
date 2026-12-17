@@ -26,7 +26,14 @@ const LABEL: &str = "notes";
 
 /// The meeting to show once the window's page asks for it (a new window isn't listening yet).
 #[derive(Default)]
-pub struct Requested(Mutex<Option<String>>);
+pub struct Requested(Mutex<Option<Request>>);
+
+#[derive(Clone, Serialize)]
+pub struct Request {
+    id: String,
+    /// The tab to open it on; its notes when not given.
+    tab: Option<&'static str>,
+}
 
 /// The search index (None if it couldn't be opened), and the watcher that keeps it current.
 pub struct Search {
@@ -108,16 +115,25 @@ fn watch(app: &AppHandle) -> Option<Debouncer<notify_debouncer_mini::notify::Rec
 
 /// Opens the notes window, on a meeting if one is given.
 pub fn open(app: &AppHandle, session: Option<&Path>) {
-    let id = session.and_then(|s| s.file_name()).map(|n| n.to_string_lossy().into_owned());
-    if let Some(id) = &id {
-        *app.state::<Requested>().0.lock().unwrap() = Some(id.clone());
+    show(app, session, None);
+}
+
+/// Opens the notes window on a meeting, on one of its tabs.
+pub fn open_tab(app: &AppHandle, session: &Path, tab: &'static str) {
+    show(app, Some(session), Some(tab));
+}
+
+fn show(app: &AppHandle, session: Option<&Path>, tab: Option<&'static str>) {
+    let request = session.and_then(|s| s.file_name()).map(|n| Request { id: n.to_string_lossy().into_owned(), tab });
+    if let Some(request) = &request {
+        *app.state::<Requested>().0.lock().unwrap() = Some(request.clone());
     }
     if let Err(e) = crate::show_window(app, LABEL, "Minutely Notes", (980.0, 660.0)) {
         eprintln!("minutely: can't open the notes window: {e}");
         return;
     }
-    if let Some(id) = id {
-        let _ = app.emit_to(LABEL, "select-meeting", id);
+    if let Some(request) = request {
+        let _ = app.emit_to(LABEL, "select-meeting", request);
     }
 }
 
@@ -172,6 +188,7 @@ fn live(app: &AppHandle, store: &Store, meeting: &mut Meeting) {
         meeting.status = match stage {
             Stage::Queued => Status::Queued,
             Stage::Transcribing => Status::Transcribing,
+            Stage::TellingVoices => Status::TellingVoices,
             Stage::Writing => Status::Writing,
         };
     }
@@ -205,7 +222,7 @@ pub fn get_meeting(app: AppHandle, id: String) -> Result<MeetingDetail, String> 
 
 /// The meeting asked for by a notification or the menu, once.
 #[tauri::command]
-pub fn requested_meeting(app: AppHandle) -> Option<String> {
+pub fn requested_meeting(app: AppHandle) -> Option<Request> {
     app.state::<Requested>().0.lock().unwrap().take()
 }
 

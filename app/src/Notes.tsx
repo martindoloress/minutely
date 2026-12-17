@@ -5,9 +5,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import WhosWho, { speakerClasses, type Picks, type Voices } from "./WhosWho";
 
 /// One meeting in the list (meetings.rs).
-type Status = "recording" | "queued" | "transcribing" | "writing" | "ready" | "no-notes" | "empty" | "no-transcript";
+type Status = "recording" | "queued" | "transcribing" | "telling-voices" | "writing" | "ready" | "no-notes" | "empty" | "no-transcript";
 type Meeting = {
   id: string;
   startedAt: string;
@@ -58,7 +59,9 @@ type Detail = Meeting & {
   hasAudio: boolean;
   event: CalendarEvent | null;
 };
-type Tab = "notes" | "transcript" | "bullets";
+type Tab = "notes" | "transcript" | "voices" | "bullets";
+/// A meeting to show, from a notification or the menu (meetings.rs).
+type Request = { id: string; tab: Tab | null };
 /// A search result (crates/store). The snippet marks matches with \u0002 … \u0003.
 type Hit = {
   id: string;
@@ -70,13 +73,14 @@ const STATUS: Record<Status, string> = {
   recording: "Recording…",
   queued: "Waiting to be transcribed…",
   transcribing: "Transcribing…",
+  "telling-voices": "Telling voices apart…",
   writing: "Writing notes…",
   ready: "",
   "no-notes": "No notes",
   empty: "Nothing heard",
   "no-transcript": "No transcript",
 };
-const BUSY: Status[] = ["recording", "queued", "transcribing", "writing"];
+const BUSY: Status[] = ["recording", "queued", "transcribing", "telling-voices", "writing"];
 
 function minutes(m: Meeting) {
   if (!m.stoppedAt) return null;
@@ -274,6 +278,7 @@ function SyncPicker({
 function Transcript({ text }: { text: string }) {
   const lines = text.split("\n").filter((l) => l.trim());
   if (!lines.length) return <p className="muted">The transcript is empty: nothing was heard.</p>;
+  const classes = speakerClasses(text);
   return (
     <div className="transcript">
       {lines.map((line, i) => {
@@ -282,7 +287,7 @@ function Transcript({ text }: { text: string }) {
         return (
           <p key={i}>
             <span className="at">{m[1]}</span>
-            <span className={m[2] === "Me" ? "speaker me" : "speaker"}>{m[2]}</span>
+            <span className={classes[m[2]] ?? "speaker"}>{m[2]}</span>
             {m[3]}
           </p>
         );
@@ -387,6 +392,10 @@ export default function Notes() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [sync, setSync] = useState<SyncState | null>(null);
+  /// Who's who: the selected meeting's voices (null when they weren't told apart),
+  /// and each meeting's picks not saved yet.
+  const [voices, setVoices] = useState<Voices | null>(null);
+  const [picks, setPicks] = useState<Record<string, Picks>>({});
   const notesRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -416,12 +425,15 @@ export default function Notes() {
 
   const loadDetail = useCallback(async (id: string | null) => {
     if (!id) return setDetail(null);
+    const voices = invoke<Voices | null>("meeting_voices", { id }).catch(() => null);
     try {
       const d = await invoke<Detail>("get_meeting", { id });
       if (selectedRef.current === id) setDetail(d);
     } catch (e) {
       if (selectedRef.current === id) setDetail(null);
     }
+    const v = await voices;
+    if (selectedRef.current === id) setVoices(v);
   }, []);
 
   const runSearch = useCallback(async (q: string) => {
@@ -449,15 +461,21 @@ export default function Notes() {
 
   // First load, a meeting asked for by a notification, and reloads on changes and focus.
   useEffect(() => {
-    invoke<string | null>("requested_meeting").then((id) => {
-      if (id) setSelected(id);
+    const show = ({ id, tab }: Request) => {
+      if (id !== selectedRef.current) {
+        openOn.current = tab;
+        setSelected(id);
+      } else if (tab) setTab(tab);
+    };
+    invoke<Request | null>("requested_meeting").then((request) => {
+      if (request) show(request);
       loadList();
     });
     invoke<string[]>("list_templates").then(setTemplates, () => {});
     const unlisten = [
-      listen<string>("select-meeting", (e) => {
+      listen<Request>("select-meeting", (e) => {
         invoke("requested_meeting"); // already handled here
-        setSelected(e.payload);
+        show(e.payload);
         setMarked([]);
         loadList();
       }),
@@ -475,6 +493,7 @@ export default function Notes() {
     setTab(openOn.current ?? "notes");
     openOn.current = null;
     setDetail(null);
+    setVoices(null);
     loadDetail(selected);
   }, [selected, loadDetail]);
 
@@ -535,7 +554,7 @@ export default function Notes() {
   /// One was picked: write it, then offer to write the notes again with the names.
   async function finishSync(choice: number | null) {
     if (!detail || !sync) return;
-    const { id, notes, template } = detail;
+    const { id, notes } = detail;
     setSync(null);
     let synced: Synced;
     try {
@@ -550,21 +569,26 @@ export default function Notes() {
     else if (synced.keptRename) flash("Synced. It keeps the name you gave it.");
     else flash(choice === null ? "Synced: not a calendar meeting." : "Synced.");
     if (!synced.canRegenerate) return;
-    const use = template && templates.includes(template) ? template : "default";
-    const again = await ask(
+    offerToWrite(
+      detail,
       choice === null
         ? `The notes are written again from the transcript without the calendar meeting. This replaces the current notes, including any edits you made to them.`
         : notes
           ? `The notes are written again from the transcript, so they use the names of the people invited. This replaces the current notes, including any edits you made to them.`
           : `The notes are written from the transcript, using the names of the people invited.`,
-      {
-        title: notes ? "Write the notes again?" : "Write the notes now?",
-        kind: notes ? "warning" : "info",
-        okLabel: notes ? "Write again" : "Write notes",
-        cancelLabel: "Not now",
-      },
     );
-    if (again) act("regenerate_meeting", { id, template: use }, "Writing the notes again…");
+  }
+
+  /// The names changed: asks before writing the notes with them, and does it.
+  async function offerToWrite({ id, notes, template }: Detail, why: string) {
+    const again = await ask(why, {
+      title: notes ? "Write the notes again?" : "Write the notes now?",
+      kind: notes ? "warning" : "info",
+      okLabel: notes ? "Write again" : "Write notes",
+      cancelLabel: "Not now",
+    });
+    const use = template && templates.includes(template) ? template : "default";
+    if (again) act("regenerate_meeting", { id, template: use }, notes ? "Writing the notes again…" : "Writing the notes…");
   }
 
   /// Click selects one meeting; ⌘-click adds or removes one; ⇧-click selects a range, as in Finder.
@@ -847,6 +871,7 @@ export default function Notes() {
                   [
                     ["notes", "Notes", true],
                     ["transcript", "Transcript", detail.transcript !== null],
+                    ["voices", voices?.unnamed ? `Who's who (${voices.unnamed} unnamed)` : "Who's who", !!voices],
                     ["bullets", "My bullets", !!detail.bullets],
                   ] as const
                 ).map(([key, label, enabled]) => (
@@ -895,6 +920,28 @@ export default function Notes() {
                 </>
               )}
               {tab === "transcript" && detail.transcript !== null && <Transcript text={detail.transcript} />}
+              {tab === "voices" && voices && (
+                <WhosWho
+                  key={detail.id}
+                  id={detail.id}
+                  data={voices}
+                  classes={speakerClasses(detail.transcript ?? "")}
+                  picks={picks[detail.id] ?? {}}
+                  setPicks={(p) => setPicks((all) => ({ ...all, [detail.id]: p }))}
+                  busy={busy}
+                  flash={flash}
+                  onSaved={() => {
+                    flash("Saved. The transcript has the names.");
+                    reload();
+                    offerToWrite(
+                      detail,
+                      detail.notes
+                        ? `The notes are written again from the transcript, so they use the names you picked. This replaces the current notes, including any edits you made to them.`
+                        : `The notes are written from the transcript, using the names you picked.`,
+                    );
+                  }}
+                />
+              )}
               {tab === "bullets" && detail.bullets && <Bullets text={detail.bullets} />}
             </div>
           </>

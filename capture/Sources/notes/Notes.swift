@@ -425,12 +425,7 @@ enum Notes {
 
     /// `<notes dir>/2026-12-15 1000 Standup.md`: YAML header, the notes, then the transcript.
     static func writeMeetingFile(session: URL, notes: String, options: Options, model: String) throws -> URL {
-        let meta = (try? Data(contentsOf: session.appendingPathComponent("meta.json")))
-            .flatMap { d -> SessionMeta? in
-                let dec = JSONDecoder()
-                dec.dateDecodingStrategy = .iso8601
-                return try? dec.decode(SessionMeta.self, from: d)
-            }
+        let meta = SessionMeta.load(session)
         let start = meta?.startedAt ?? sessionDate(session) ?? Date()
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd HHmm"
@@ -455,12 +450,32 @@ enum Notes {
             header.append("duration_minutes: \(Int((stop.timeIntervalSince(start) / 60).rounded()))")
         }
         header += ["session: \"\(session.path)\"", "template: \(options.template)", "model: \(model)", "---"]
-        let transcript = (try? String(contentsOf: session.appendingPathComponent("transcript.txt"), encoding: .utf8)) ?? ""
-        let body = header.joined(separator: "\n") + "\n\n" + notes + "\n\n---\n\n## Transcript\n\n"
-            + transcript.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").joined(separator: "  \n") + "\n"
+        let body = header.joined(separator: "\n") + "\n\n" + notes + "\n" + transcriptMark + "\n" + appended(session)
         try body.write(to: file, atomically: true, encoding: .utf8)
         try file.path.write(to: pointer, atomically: true, encoding: .utf8)
         return file
+    }
+
+    /// What comes between the notes and the transcript in a meeting file (and in crates/store).
+    static let transcriptMark = "\n---\n\n## Transcript\n"
+
+    /// The transcript as a meeting file has it, a line break kept after each line.
+    private static func appended(_ session: URL) -> String {
+        let transcript = (try? String(contentsOf: session.appendingPathComponent("transcript.txt"), encoding: .utf8)) ?? ""
+        return transcript.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").joined(separator: "  \n") + "\n"
+    }
+
+    /// Puts the session's transcript in its meeting file again, after the names in it
+    /// changed. The notes, and any edits to them, stay as they are.
+    static func updateTranscript(session: URL) {
+        guard let path = try? String(contentsOf: session.appendingPathComponent("meeting-file.txt"), encoding: .utf8),
+              let body = try? String(contentsOfFile: path, encoding: .utf8),
+              let mark = body.range(of: transcriptMark, options: .backwards) else { return }
+        do {
+            try (body[..<mark.upperBound] + "\n" + appended(session)).write(toFile: path, atomically: true, encoding: .utf8)
+        } catch {
+            eprint("Can't update the transcript in the meeting file: \(error.localizedDescription)\n")
+        }
     }
 
     /// Session folders are named `yyyy-MM-dd_HHmmss`.

@@ -19,6 +19,13 @@ usage: notes <command>
                          name those voices again from the session's teams.jsonl and
                          rebuild the transcript, without whisper or the audio.
                          transcribe does this itself too
+  voices <session> [--json]
+                         list those voices with their names and longest lines
+  name <session> [--json]
+                         say who they are, as JSON on stdin, and rebuild the
+                         transcript: {"picks": [{"id": 1, "name": "Ana Ruiz"},
+                         {"id": 2, "sameAs": 1}, {"id": 3}]}. With neither, the voice
+                         isn't known. Nothing else changes a voice you've picked
   clues <session> [--model name] [--json]
                          show which unnamed voices Claude can name from what was
                          said, and the lines that prove it, without saving.
@@ -90,7 +97,7 @@ func tenths(_ seconds: Double) -> Double { (seconds * 10).rounded() / 10 }
 func transcribeAndPrint(_ session: URL, json: Bool = false) {
     let started = Date()
     do {
-        let transcript = try Transcriber.run(session: session)
+        let transcript = try Transcriber.run(session: session, onVoices: { if json { emit(["stage": "voices"]) } })
         if json {
             emit(["ok": true, "transcript": session.appendingPathComponent("transcript.txt").path,
                   "seconds": tenths(Date().timeIntervalSince(started)),
@@ -116,7 +123,7 @@ func summarise(_ session: URL, options: Notes.Options, soft: Bool, json: Bool = 
         let summary = try Notes.summarise(session: session, options: options)
         if json {
             emit(["ok": true, "file": summary.file.path, "title": summary.title.map { $0 as Any } ?? NSNull(), "seconds": tenths(summary.seconds),
-                  "cost_usd": summary.costUSD.map { $0 as Any } ?? NSNull()])
+                  "cost_usd": summary.costUSD.map { $0 as Any } ?? NSNull(), "unnamed": WhosWho.unnamed(session: session)])
             return
         }
         print("\nNotes: \(summary.file.path)")
@@ -286,6 +293,10 @@ do {
         Diarizer.command(sessionArg("diarize"), json: flags.contains("--json"))
     case "names":
         VoiceNames.command(sessionArg("names"), json: flags.contains("--json"))
+    case "voices":
+        WhosWho.voicesCommand(sessionArg("voices"), json: flags.contains("--json"))
+    case "name":
+        WhosWho.nameCommand(sessionArg("name"), json: flags.contains("--json"))
     case "clues":
         VoiceClues.command(sessionArg("clues"), model: value("--model") ?? "haiku", json: flags.contains("--json"))
     case "summarise", "summarize":

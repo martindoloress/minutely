@@ -15,7 +15,9 @@ Use search_meetings with a few keywords (not a whole question) to find meetings 
 list_meetings for meetings in a date range, and get_meeting to read one. \
 Answer from the notes first; read the transcript only when the notes don't settle the question or exact wording matters. \
 Always say which meeting (title and date) an answer comes from. \
-In transcripts and bullets, \"Me\" is the user and \"Others\" is everyone else on the call.";
+In transcripts, \"Me\" is the user. Lines from the other side are labelled with the speaker's name, matched by Minutely or the user; \
+\"Speaker 1\", \"Speaker 2\" and so on are each one voice whose name isn't known, numbered afresh in every meeting; \
+\"Others\" is anyone else on the call, not told apart. Don't guess who an unnamed voice is.";
 
 #[derive(Deserialize, JsonSchema)]
 struct ListArgs {

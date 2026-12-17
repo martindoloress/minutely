@@ -72,9 +72,11 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 - **The who's-who panel fixes the rest, never holds anything up.**
   - The notes arrive automatically as now, and the panel is for correcting them.
   - In the meeting viewer, each voice is a card with its name (and where it came from) or "Unnamed", how long it talked, 2–3 of its longest lines, and a ▶ that plays 5 seconds of that voice from `others.wav`, on demand only, while the audio is still kept.
-  - A picker offers the invitees, the Teams names, names said in the transcript, and free text. "Same person as…" merges two voices.
-  - Save writes `speakers.json`, rebuilds the transcript and regenerates the notes.
-  - The notification or scratchpad says when voices are left unnamed ("2 voices unnamed. Who's who?").
+  - A picker offers the invitees, the Teams names and free text. "Same person as…" merges two voices.
+  - Save writes `speakers.json` and rebuilds the transcript, then asks before writing the notes again, as Sync with calendar does: that replaces any edits made to them. (Changed 2026-12-17, from writing them straight away.)
+  - "Not known" clears a wrong name for good. A name another voice already has asks if they're the same person, since it joins them.
+  - Picks always win. When the voices are told apart again, a pick goes to the new voice that shares at least 70% of both voices' talking, and is dropped if none does: a split or joined voice could otherwise get a wrong name.
+  - The notification says when voices are left unnamed ("2 voices unnamed. Who's who?") and opens the panel. Only after a new recording, and only counting voices that talked for 10 seconds or more and haven't been marked "Not known".
 - **No voiceprints.** Speaker embeddings live in memory only while the diarizer runs. `speakers.json` and `teams.jsonl` hold names and times, nothing that identifies a voice. Recognising people across meetings isn't planned (see "Later").
 - **Pinned and downloaded by us, never by FluidAudio.**
   - The model files are pinned in `Models.swift` like the whisper and VAD models: a fixed Hugging Face commit, plus each file's size and SHA-256.
@@ -239,3 +241,9 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **The real four-person call, labels unnamed:** no names, right or wrong, in five runs, 12–16 s each. It has one usable exchange, a task handed over by a misheard name, where two are needed. One would have named that voice correctly: worth another look if real calls leave many voices unnamed.
   - The notes prompt says names can also come from what was said. Cases 09–13 run once each with Sonnet: no wrong owners.
   - Collect logs leaves `speakers.json` out, now that it can hold quotes (there's a test).
+- **2026-12-17:** step 7 built: the Who's who tab (`WhosWho.tsx`, `voices.rs`, `WhosWho.swift`) and the rest of the app.
+  - **CLI:** `notes voices <session>` lists each voice with its longest lines, and `notes name <session>` takes picks as JSON on stdin. `speakers.json` has `sameAs` for "Same person as…". Naming voices also updates the transcript at the end of the meeting file, leaving the notes and any edits alone.
+  - If telling voices apart fails on a retranscription, voices you'd named are kept, since the audio is the same. With it turned off they're lost, like the rest of `speakers.json`.
+  - **The tab's count** is the notification's: a voice under 10 seconds has a card but isn't counted.
+  - **Tried in the dev app** on a scratch copy of the four-person call, with made-up names: pick, type, "Same person as…", the question about one name for two voices, Save, and the notes written again with the names. Then from the audio again: "Telling voices apart…" showed, the picks came back on the same voices, and the one left unnamed was counted.
+  - **Not checked yet:** hearing a ▶ clip (it's cut and decoded right), the real notification, which needs the built app, and the light-mode colours by eye.

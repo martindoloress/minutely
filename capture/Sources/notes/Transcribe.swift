@@ -39,7 +39,8 @@ enum Transcriber {
     }
 
     /// Transcribes me.wav and others.wav, merges them by time and writes transcript.txt.
-    static func run(session: URL) throws -> String {
+    /// `onVoices` is called when it goes on to telling the voices apart.
+    static func run(session: URL, onVoices: () -> Void = {}) throws -> String {
         guard FileManager.default.fileExists(atPath: Paths.model.path) else {
             throw NSError(domain: "notes", code: 4, userInfo: [NSLocalizedDescriptionKey: "model not found at \(Paths.model.path) (notes models --download, or Download in Minutely's Settings)"])
         }
@@ -79,7 +80,7 @@ enum Transcriber {
         }
 
         var segments = try segments(session: session)
-        if var voices = Diarizer.voices(session: session, heard: segments.contains { $0.speaker == "Others" }) {
+        if var voices = Diarizer.voices(session: session, heard: segments.contains { $0.speaker == "Others" }, onStart: onVoices) {
             VoiceNames.apply(&voices, session: session)
             segments = voices.label(segments)
         }
@@ -91,15 +92,13 @@ enum Transcriber {
 
     /// Both tracks' lines as whisper wrote them, in session time, as `Me` and `Others`.
     static func segments(session: URL) throws -> [Segment] {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let meta = (try? Data(contentsOf: session.appendingPathComponent("meta.json"))).flatMap { try? decoder.decode(SessionMeta.self, from: $0) }
+        let meta = SessionMeta.load(session)
         var segments: [Segment] = []
         for (track, speaker, offset) in [("me", "Me", meta?.me?.startOffsetSeconds ?? 0),
                                          ("others", "Others", meta?.others?.startOffsetSeconds ?? 0)] {
             let file = results(session, track)
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
-            for item in try decoder.decode(WhisperJSON.self, from: Data(contentsOf: file)).transcription {
+            for item in try JSONDecoder().decode(WhisperJSON.self, from: Data(contentsOf: file)).transcription {
                 let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.isEmpty || text.hasPrefix("[") && text.hasSuffix("]") { continue } // [BLANK_AUDIO] etc.
                 segments.append(Segment(start: Double(item.offsets.from) / 1000 + offset, end: Double(item.offsets.to) / 1000 + offset,
@@ -118,17 +117,21 @@ enum Transcriber {
 
     /// The transcript: `[hh:mm:ss] Label: text` lines, by time.
     static func lines(_ segments: [Segment]) -> String {
+        joined(segments).map { "[\(clock($0.start))] \($0.speaker): \($0.text)" }.joined(separator: "\n") + "\n"
+    }
+
+    static func joined(_ segments: [Segment]) -> [(start: Double, speaker: String, text: String)] {
         // Join consecutive segments from the same speaker into one line, but start a
         // new line every ~30s so timestamps in the notes can point somewhere useful.
-        var lines: [(Double, String, String)] = []
+        var lines: [(start: Double, speaker: String, text: String)] = []
         for s in segments.sorted(by: { $0.start < $1.start }) {
-            if let last = lines.last, last.1 == s.speaker, s.start - last.0 < 30 {
-                lines[lines.count - 1].2 += " " + s.text
+            if let last = lines.last, last.speaker == s.speaker, s.start - last.start < 30 {
+                lines[lines.count - 1].text += " " + s.text
             } else {
                 lines.append((s.start, s.speaker, s.text))
             }
         }
-        return lines.map { "[\(clock($0.0))] \($0.1): \($0.2)" }.joined(separator: "\n") + "\n"
+        return lines
     }
 
     /// Whether whisper got stuck: the same one or two sentences, four or more times in
@@ -167,7 +170,7 @@ enum Transcriber {
         }
     }
 
-    private static func clock(_ seconds: Double) -> String {
+    static func clock(_ seconds: Double) -> String {
         let s = max(0, Int(seconds))
         return String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }

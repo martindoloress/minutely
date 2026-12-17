@@ -249,6 +249,8 @@ pub enum Status {
     Recording,
     Queued,
     Transcribing,
+    /// Telling the voices on the other side apart, after the words.
+    TellingVoices,
     Writing,
     Ready,
     /// A transcript but no notes (they failed, or were never written).

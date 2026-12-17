@@ -132,6 +132,7 @@ fn gets_notes_without_the_transcript_by_default() {
 
     let r = get_meeting(&f.store, "2026-12-10_140000", true, None).unwrap();
     assert!(r.contains("[00:00:01] Others: zeppelin"), "{r}");
+    assert!(r.contains("\"Speaker N\" is one voice whose name isn't known"), "{r}");
     assert!(!r.contains("Part 1"));
 }
 

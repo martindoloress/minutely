@@ -11,6 +11,7 @@ mod retention;
 mod scratchpad;
 mod settings;
 mod sync;
+mod voices;
 
 use std::sync::Mutex;
 
@@ -300,6 +301,9 @@ pub fn run() {
             meetings::save_pasted_notes,
             meetings::delete_meetings,
             meetings::search_meetings,
+            voices::meeting_voices,
+            voices::name_voices,
+            voices::voice_clip,
             sync::calendar_events,
             sync::sync_meeting,
             settings::get_settings,

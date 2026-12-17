@@ -18,8 +18,9 @@ type Prefs = {
   askToRecord: boolean;
   /** A Teams meeting on the calendar starts recording when you join. */
   startAutomatically: boolean;
-  /** Tell speakers apart (milestone 6). No control for it yet. */
+  /** Tell speakers apart. */
   diarize: boolean;
+  /** Read names from Teams. Needs Accessibility. */
   teamsNames: boolean;
 };
 
@@ -649,6 +650,31 @@ export default function Settings() {
               </p>
             </>
           )}
+        </div>
+
+        <label>Who said what</label>
+        <div>
+          <label className="toggle">
+            <input type="checkbox" checked={s.diarize} onChange={(e) => save({ diarize: e.target.checked }, "Who said what")} />{" "}
+            Tell speakers apart
+          </label>
+          <p className="hint">
+            The transcript shows who is talking on the other side, instead of putting everyone under "Others". It
+            happens on this Mac, and needs the speaker separation model under Setup.
+          </p>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={s.teamsNames}
+              disabled={!s.diarize}
+              onChange={(e) => save({ teamsNames: e.target.checked }, "Who said what")}
+            />{" "}
+            Read names from Teams
+          </label>
+          <p className="hint">
+            While you record, Minutely notes whose Teams tile lights up as they speak. It needs Accessibility, under
+            Setup. Name anyone it misses in the meeting's Who's who tab.
+          </p>
         </div>
 
         <label>Keep audio for</label>

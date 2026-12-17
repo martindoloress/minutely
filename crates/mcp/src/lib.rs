@@ -219,7 +219,10 @@ pub fn get_meeting(store: &Store, id: &str, include_transcript: bool, transcript
             ));
         }
         Some(_) => {
-            out.push_str("\"Me\" is the user; \"Others\" is everyone else on the call.\n\n");
+            out.push_str(
+                "\"Me\" is the user. A name is that person's lines; \"Speaker N\" is one voice whose name isn't known; \
+                 \"Others\" is anyone else on the call, not told apart.\n\n",
+            );
             if parts.len() > 1 {
                 out.push_str(&format!("Part 1 of {}.\n\n", parts.len()));
             }

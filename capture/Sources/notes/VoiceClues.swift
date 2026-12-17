@@ -268,9 +268,10 @@ enum VoiceClues {
     /// Before the notes are written: names what it can, in speakers.json and the
     /// transcript. Never throws: without it the voices just stay unnamed.
     static func apply(session: URL) {
-        guard let data = try? Data(contentsOf: Voices.file(session)),
-              var voices = try? JSONDecoder().decode(Voices.self, from: data),
-              let lines = try? transcript(session), !unnamed(lines).isEmpty else { return }
+        guard var voices = Voices.load(session), let lines = try? transcript(session) else { return }
+        // Not the ones you said aren't known.
+        let open = unnamed(lines).filter { label in voices.voices.contains { $0.name == nil && $0.source != .you && "Speaker \($0.id)" == label } }
+        guard !open.isEmpty else { return }
         guard enabled else {
             eprint("Not looking for names in what was said: turned off\n")
             return
@@ -281,7 +282,8 @@ enum VoiceClues {
             let segments = try Transcriber.segments(session: session)
             guard !segments.isEmpty else { return }
             let found = decide(try ask(lines, people: people, model: "haiku", cwd: session), lines: lines, people: people, me: Notes.userName)
-            for i in voices.voices.indices where voices.voices[i].name == nil {
+                .filter { open.contains($0.key) }
+            for i in voices.voices.indices {
                 guard let f = found["Speaker \(voices.voices[i].id)"] else { continue }
                 voices.voices[i].name = f.name
                 voices.voices[i].source = .clues
@@ -291,7 +293,7 @@ enum VoiceClues {
             if !found.isEmpty { try Transcriber.write(voices.label(segments), session: session) }
             try voices.save(session)
             // Never names: this goes in the log.
-            eprint("Named \(found.count) of \(unnamed(lines).count) unnamed voices from what was said\n")
+            eprint("Named \(found.count) of \(open.count) unnamed voices from what was said\n")
         } catch {
             eprint("No names from what was said: \(error.localizedDescription)\n")
         }
@@ -301,7 +303,7 @@ enum VoiceClues {
     static func command(_ session: URL, model: String, json: Bool) -> Never {
         do {
             let lines = try transcript(session), open = unnamed(lines)
-            let teams = (try? JSONDecoder().decode(Voices.self, from: Data(contentsOf: Voices.file(session))))?.teamsNames ?? []
+            let teams = Voices.load(session)?.teamsNames ?? []
             let people = people(invited: Notes.meeting(session: session)?.invited ?? [], teams: teams)
             let clues = open.isEmpty ? [] : try ask(lines, people: people, model: model, cwd: session)
             let found = decide(clues, lines: lines, people: people, me: Notes.userName)

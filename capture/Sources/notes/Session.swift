@@ -23,6 +23,13 @@ struct SessionMeta: Codable {
     var tappedProcesses: [String]    // "pid bundleID" for each tapped process
     var me: TrackMeta?
     var others: TrackMeta?
+
+    /// The session's meta.json, or nil when it's missing or unreadable.
+    static func load(_ session: URL) -> SessionMeta? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? Data(contentsOf: session.appendingPathComponent("meta.json"))).flatMap { try? decoder.decode(SessionMeta.self, from: $0) }
+    }
 }
 
 enum Paths {

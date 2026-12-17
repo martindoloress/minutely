@@ -10,6 +10,7 @@
 //! queue, as a summarise-only job.
 
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,6 +53,7 @@ impl Job {
 pub enum Stage {
     Queued,
     Transcribing,
+    TellingVoices,
     Writing,
 }
 
@@ -81,10 +83,19 @@ struct JobResult {
     title: Option<String>,
     /// summarise: whether pasting the prompt into claude.ai would help.
     fallback_helps: bool,
+    /// summarise: voices still without a name, worth asking about.
+    unnamed: usize,
+}
+
+/// A line before the result: what the command has got to.
+#[derive(Deserialize)]
+struct Progress {
+    stage: String,
 }
 
 enum Outcome {
-    Notes { title: String },
+    /// `unnamed`: voices to ask who they are. Only after a new recording.
+    Notes { title: String, unnamed: usize },
     Empty,
     Failed(Problem),
 }
@@ -217,7 +228,11 @@ fn process(app: &AppHandle, job: &Job) -> Outcome {
     let template = match job {
         Job::Recorded(_) => {
             stage(Stage::Transcribing);
-            let transcript = match run("transcribe", session, &[]) {
+            let transcript = match run("transcribe", session, &[], |s| {
+                if s == "voices" {
+                    stage(Stage::TellingVoices);
+                }
+            }) {
                 Ok(r) if r.ok => r,
                 Ok(r) => return failed("Transcription failed", r.error.unwrap_or_default(), false),
                 Err(e) => return failed("Transcription failed", e, false),
@@ -231,10 +246,10 @@ fn process(app: &AppHandle, job: &Job) -> Outcome {
     };
     stage(Stage::Writing);
     let args: Vec<&str> = template.map(|t| vec!["--template", t]).unwrap_or_default();
-    match run("summarise", session, &args) {
-        Ok(JobResult { ok: true, file: Some(file), title, .. }) => {
+    match run("summarise", session, &args, |_| {}) {
+        Ok(JobResult { ok: true, file: Some(file), title, unnamed, .. }) => {
             let title = title.unwrap_or_else(|| file.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-            Outcome::Notes { title }
+            Outcome::Notes { title, unnamed: if matches!(job, Job::Recorded(_)) { unnamed } else { 0 } }
         }
         Ok(r) if r.ok => failed("Notes failed, transcript saved", "summarise reported success but no file".into(), true),
         Ok(r) => failed("Notes failed, transcript saved", r.error.unwrap_or_default(), r.fallback_helps),
@@ -243,29 +258,53 @@ fn process(app: &AppHandle, job: &Job) -> Outcome {
 }
 
 /// Runs `notes <command> <session> [args] --json` and reads its last stdout line.
-fn run(command: &str, session: &Path, args: &[&str]) -> Result<JobResult, String> {
+/// `progress` gets the stages it reports on the way.
+fn run(command: &str, session: &Path, args: &[&str], progress: impl Fn(&str)) -> Result<JobResult, String> {
     eprintln!("minutely: {command} {} {}", session.display(), args.join(" "));
-    let output = Command::new(sidecar()?)
+    let mut child = Command::new(sidecar()?)
         .arg(command)
         .arg(session)
         .args(args)
         .arg("--json")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
-        .output()
+        .spawn()
         .map_err(|e| format!("can't run notes {command}: {e}"))?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let last = stdout.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-    serde_json::from_str(last).map_err(|_| format!("notes {command} exited with {} and no result line", output.status))
+    let last = follow(BufReader::new(child.stdout.take().expect("piped stdout")), progress);
+    let status = child.wait().map_err(|e| format!("can't run notes {command}: {e}"))?;
+    serde_json::from_str(&last).map_err(|_| format!("notes {command} exited with {status} and no result line"))
 }
 
-/// Notification ids: `meeting:<session>` (notes ready), `problem:<session>`, `empty:`.
+/// Reads a command's output to the end, passing on its stages. Returns the last line.
+fn follow(mut output: impl BufRead, progress: impl Fn(&str)) -> String {
+    let mut last = String::new();
+    let mut line = Vec::new();
+    while output.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+        let text = String::from_utf8_lossy(&line).trim().to_string();
+        line.clear();
+        if let Ok(p) = serde_json::from_str::<Progress>(&text) {
+            progress(&p.stage);
+        } else if !text.is_empty() {
+            last = text;
+        }
+    }
+    last
+}
+
+/// Notification ids: `meeting:<session>` (notes ready), `voices:<session>` (the same, with
+/// voices to name), `problem:<session>`, `empty:`.
 fn report(app: &AppHandle, session: &Path, outcome: Outcome) {
     match outcome {
-        Outcome::Notes { title } => {
+        Outcome::Notes { title, unnamed } => {
             // The file name is the meeting's title: keep it out of the log.
             eprintln!("minutely: notes written for {}", session.display());
-            if !notify::post(&format!("meeting:{}", session.display()), &format!("Notes ready: {title}"), "Click to open them.") {
+            let (id, body) = match unnamed {
+                0 => ("meeting", "Click to open them.".to_string()),
+                1 => ("voices", "1 voice unnamed. Who's who?".to_string()),
+                n => ("voices", format!("{n} voices unnamed. Who's who?")),
+            };
+            if !notify::post(&format!("{id}:{}", session.display()), &format!("Notes ready: {title}"), &body) {
                 crate::meetings::open(app, Some(session));
             }
         }
@@ -288,6 +327,8 @@ fn report(app: &AppHandle, session: &Path, outcome: Outcome) {
 pub fn clicked(app: &AppHandle, id: &str) {
     if let Some(session) = id.strip_prefix("meeting:").or_else(|| id.strip_prefix("problem:")) {
         crate::meetings::open(app, Some(Path::new(session)));
+    } else if let Some(session) = id.strip_prefix("voices:") {
+        crate::meetings::open_tab(app, Path::new(session), "voices");
     } else if let Some(file) = id.strip_prefix("notes:") {
         // From before the notes window: the id is the meeting file.
         crate::meetings::open_file_or_window(app, Path::new(file));
@@ -334,4 +375,22 @@ pub fn copy_for_claude(session: &Path) -> Result<(), String> {
 
 fn first_line(message: &str) -> String {
     message.lines().find(|l| !l.trim().is_empty()).unwrap_or("Unknown error").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[test]
+    fn follows_the_stages_to_the_result() {
+        let stages = RefCell::new(Vec::new());
+        let output = "{\"stage\":\"voices\"}\nnoise\n{\"ok\":true,\"empty\":false,\"unnamed\":2}\n\n";
+        let last = follow(output.as_bytes(), |s| stages.borrow_mut().push(s.to_string()));
+        assert_eq!(*stages.borrow(), ["voices"]);
+        let result: JobResult = serde_json::from_str(&last).unwrap();
+        assert!(result.ok && result.unnamed == 2);
+        assert_eq!(follow("".as_bytes(), |_| {}), "");
+    }
 }
