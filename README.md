@@ -20,11 +20,13 @@ Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.m
 
 - **Start recording** from the menu bar, or press **⌘⇧R**. The first time, allow the microphone and system audio.
 - **Open scratchpad** to jot bullets during the call; the notes take them into account.
-- **Stop** (or **⌘⇧R** again) when the call ends. Minutely also stops by itself after 10 minutes of silence.
+- **Stop** (or **⌘⇧R** again) when the call ends. Minutely also stops by itself a few seconds after you leave a Teams call, or after 10 minutes of silence.
 - A **Notes ready** notification appears a minute or two later. **Open notes** lists, searches, renames, regenerates and deletes meetings.
 - **Who's who**, in a meeting, names the voices Minutely couldn't. Keep Teams in gallery view so it can name most of them itself.
-- **Settings → Claude → Add** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
-- If something fails, **Settings → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
+- **My actions** gathers the tasks that are yours from every meeting. Tick them off as you go.
+- **On Teams calls**, Minutely asks to record when you join. With Claude's Microsoft 365 connector, the notes take the meeting's title and attendees from your calendar.
+- **Settings → Setup → Ask Claude about your meetings** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
+- If something fails, **Settings → About → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
 
 Tell people on the call that you're recording.
 
@@ -62,6 +64,7 @@ The app is signed with an Apple Development certificate (`signingIdentity` in `a
 scripts/set-version.sh 0.2.0     # set the version everywhere, then commit
 scripts/release.sh               # build, check and tag from a clean tree
 git push origin v0.2.0
+gh release create v0.2.0 target/releases/Minutely-0.2.0.dmg   # with notes and the SHA-256
 ```
 
 `release.sh` builds the app and dmg, checks that every binary is signed by the same team, arm64, hardened, and links only system libraries, checks the copy inside the dmg too, then writes `target/releases/Minutely-<version>.dmg` and a local tag.

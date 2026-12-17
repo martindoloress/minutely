@@ -273,3 +273,5 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **5 seconds after leaving** (2026-12-17): when Teams' Leave button (`hangup-button`) goes as the mic does, you left. Otherwise (joining, a device change, no Accessibility) it's still 30.
   - **Checked** on a Meet now (2026-12-17): left without pressing Stop, and the recording stopped 30 seconds later, then 5 with the Leave button. Join screens opened while Teams held the mic each asked.
   - **To check:** dropping out and rejoining, a call with the Teams window small or sharing the screen, and the notification, which needs the built app.
+- **2026-12-18:** Settings is four tabs (General, Calls, Setup, About) with switches and far less text: a note shows only when it's useful or something needs doing. A red dot on Setup means a check there has a problem, and the menu's setup item and the models notification open that tab.
+- **2026-12-18:** 1.1.0 released on GitHub, rebuilt from `main` with everything above. Still to do: the clean install (step 8's checkpoint), the checks listed above on a real group call, and step 9.
