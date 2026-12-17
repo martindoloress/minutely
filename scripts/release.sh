@@ -54,7 +54,7 @@ check_app() {
     codesign --verify --deep --strict "$a" || fail "$a: signature doesn't verify"
     team=$(codesign -dv "$a" 2>&1 | sed -n 's/^TeamIdentifier=//p')
     [ -n "$team" ] && [ "$team" != "not set" ] || fail "$a has no Team ID"
-    for bin in minutely notes minutely-mcp whisper-cli; do
+    for bin in minutely notes minutely-mcp whisper-cli whisper-server; do
         f="$a/Contents/MacOS/$bin"
         [ -x "$f" ] || fail "$bin missing from $a"
         codesign --verify --strict "$f" || fail "$bin: signature doesn't verify"

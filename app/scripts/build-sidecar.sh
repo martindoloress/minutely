@@ -1,9 +1,10 @@
 #!/bin/sh
-# Builds the app's three bundled programs and copies them to where Tauri expects
+# Builds the app's four bundled programs and copies them to where Tauri expects
 # them (externalBin in tauri.conf.json, suffixed with the target triple):
 # - the Swift `notes` CLI, from capture/;
 # - `minutely-mcp`, the MCP server for Claude, from crates/mcp;
-# - `whisper-cli`, from a pinned whisper.cpp release (scripts/build-whisper.sh).
+# - `whisper-cli` and `whisper-server`, from a pinned whisper.cpp release
+#   (scripts/build-whisper.sh).
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 config=${1:-release}

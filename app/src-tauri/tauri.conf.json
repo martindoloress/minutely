@@ -30,7 +30,8 @@
     "externalBin": [
       "binaries/notes",
       "binaries/minutely-mcp",
-      "binaries/whisper-cli"
+      "binaries/whisper-cli",
+      "binaries/whisper-server"
     ],
     "resources": {
       "../../templates/": "templates/",

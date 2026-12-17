@@ -1,8 +1,9 @@
 #!/bin/sh
-# Builds whisper.cpp's `whisper-cli` from a pinned release and copies it to
-# src-tauri/binaries/whisper-cli-<triple>, the app's third sidecar.
+# Builds whisper.cpp's `whisper-cli` and `whisper-server` from a pinned release
+# and copies them to src-tauri/binaries/whisper-{cli,server}-<triple>, the app's
+# third and fourth sidecars (whisper-server is dictation's, milestone 7).
 #
-# It's statically linked (no libwhisper or libggml dylibs) with the Metal
+# They're statically linked (no libwhisper or libggml dylibs) with the Metal
 # shaders compiled in, so the app needs nothing from Homebrew. The source is
 # downloaded into app/build/ (ignored by git), checked against a pinned SHA-256
 # and built with CMake (`brew install cmake`). Skips everything when the copy
@@ -14,11 +15,12 @@ sha256=7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 triple=$(rustc -vV | sed -n 's/^host: //p')
-out="$here/src-tauri/binaries/whisper-cli-$triple"
+bins="$here/src-tauri/binaries"
 stamp="$here/build/whisper-cli-$triple.version"
 
-if [ -x "$out" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$version" ]; then
-    echo "sidecar: src-tauri/binaries/whisper-cli-$triple (whisper.cpp $version, already built)"
+if [ -x "$bins/whisper-cli-$triple" ] && [ -x "$bins/whisper-server-$triple" ] \
+    && [ "$(cat "$stamp" 2>/dev/null)" = "$version" ]; then
+    echo "sidecar: whisper-cli and whisper-server (whisper.cpp $version, already built)"
     exit 0
 fi
 
@@ -52,11 +54,13 @@ cmake -S "$src" -B "$src/build" \
     -DGGML_BLAS=ON \
     -DWHISPER_BUILD_EXAMPLES=ON \
     -DWHISPER_BUILD_TESTS=OFF \
-    -DWHISPER_BUILD_SERVER=OFF \
+    -DWHISPER_BUILD_SERVER=ON \
     -DWHISPER_SDL2=OFF \
     -DWHISPER_CURL=OFF
-cmake --build "$src/build" --config Release --target whisper-cli -j "$(sysctl -n hw.ncpu)"
+cmake --build "$src/build" --config Release --target whisper-cli whisper-server -j "$(sysctl -n hw.ncpu)"
 
-cp "$src/build/bin/whisper-cli" "$out"
+for bin in whisper-cli whisper-server; do
+    cp "$src/build/bin/$bin" "$bins/$bin-$triple"
+    echo "sidecar: src-tauri/binaries/$bin-$triple (whisper.cpp $version)"
+done
 echo "$version" > "$stamp"
-echo "sidecar: src-tauri/binaries/whisper-cli-$triple (whisper.cpp $version)"

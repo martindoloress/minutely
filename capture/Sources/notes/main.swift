@@ -38,6 +38,9 @@ usage: notes <command>
   summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
+  dictate                used by the app for dictation: start, stop, cancel, warm and
+                         quit on stdin, one a line; JSON events on stdout. Audio is
+                         kept in memory and transcribed by a warm whisper-server
   record --events [--session dir] [--all] [--event-json doc]
                          used by the app: record in the foreground, print JSON events
                          on stdout, stop on a "stop" line on stdin or when stdin closes.
@@ -334,6 +337,8 @@ do {
             CalendarLookup.forSession(URL(fileURLWithPath: session, isDirectory: true), at: value("--at"))
         }
         CalendarLookup.run(from: value("--from"), to: value("--to"), at: value("--at"), json: flags.contains("--json"))
+    case "dictate":
+        Dictate.run()
     case "check":
         Check.run(json: flags.contains("--json"), askMicrophone: flags.contains("--ask-microphone"),
                   askAccessibility: flags.contains("--ask-accessibility"))

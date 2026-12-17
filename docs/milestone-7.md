@@ -101,3 +101,9 @@ The spike used three clips of synthetic speech (`say -o`, 4, 11 and 24 seconds) 
 ## Progress
 
 - 2026-12-18: step 0 done. The spike chose `whisper-server` (see What we found).
+- 2026-12-18: step 1 done: `notes dictate` (`capture/Sources/notes/Dictate.swift`, tests in `DictateTests.swift`), and `build-whisper.sh` builds `whisper-server` as the fourth sidecar (in `tauri.conf.json` and `release.sh`'s checks). Tried in a terminal, without speech:
+  - The mic takes 260–360 ms from `start` to its first audio. Anything said before that is lost, so step 8 checks whether first words go missing. If they do, the fix is opening the mic on key-down before anything else, or a pre-roll buffer.
+  - whisper-server loads in 4.9 s from cold, but in 0.55 s once macOS has the model file cached. So stopping it after 10 idle minutes usually costs about half a second at the next dictation.
+  - 3 s of room silence comes back as empty text, in 26 ms: the silence detection (Silero VAD) drops it.
+  - The server is stopped on `quit` (killed if it hasn't exited after 3 s), and one left by a crashed `notes dictate` is stopped next time through `dictate-server.pid`.
+  - It runs with `-sns` (no non-speech tokens) and `--vad`; its output goes to /dev/null, so nothing said reaches a log.

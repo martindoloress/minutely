@@ -15,6 +15,8 @@ struct Settings: Decodable {
     var diarize: Bool?
     /// "Read names from Teams" (milestone 6). Unset: on, once Accessibility is allowed.
     var teamsNames: Bool?
+    /// Dictation's vocabulary (milestone 7): names and terms whisper should spell right.
+    var dictationVocabulary: [String]?
 
     static let file = Paths.root.appendingPathComponent("settings.json")
 
