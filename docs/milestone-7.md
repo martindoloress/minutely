@@ -1,0 +1,103 @@
+# Milestone 7: Dictation
+
+Hold a key, speak, let go: what you said is typed wherever the cursor is, in any app. Wispr Flow is the model. It uses the whisper and Claude Code we already have, the microphone and Accessibility permissions Setup already asks for, and the tray app.
+
+**Goal:** dictating a Slack message, an email or a Claude prompt is quicker than typing it, and names and product terms come out spelled right.
+
+**How, in one breath:** the app runs `notes dictate`, which waits for start and stop on stdin. Holding `⌥Space` records the mic into memory. Letting go sends the audio to a warm `whisper-server` on 127.0.0.1, and the text is pasted at the cursor. A small pill shows it's listening.
+
+**Done when:** for a week of your own use:
+- text appears within a second of letting go, for anything up to 30 seconds of speech;
+- the names and terms in your vocabulary list are spelled right;
+- a dictation never lands in the wrong place without you being able to get it back (history);
+- audio is never written to disk, and nothing leaves the laptop unless Polish is on;
+- it never gets in the way of a meeting recording.
+
+## What we found (2026-12-18)
+
+The spike used three clips of synthetic speech (`say -o`, 4, 11 and 24 seconds) with names and product terms in them, on this Mac (Apple Silicon, macOS 27). The times are from the end of the audio to the text.
+
+- **whisper.cpp's `whisper-server`, kept warm** (v1.9.6, the pinned release, built like `whisper-cli` with Metal and static linking; `large-v3-turbo`):
+  - 0.30 s for 4 s, 0.36 s for 11 s, 0.49 s for 24 s, the same every run.
+  - Every name and term was right with a vocabulary prompt: Altus, Fortis, UAT, CAP, Priya Shah, Sam Ito, "$10,000".
+  - A prompt that's a bare comma list made it drop some full stops. The prompt has to read like a sentence.
+  - Loading the model takes about 4.5 s, and the server holds about 1.9 GB while idle.
+  - Sending to it on 127.0.0.1 costs a few milliseconds, so linking libwhisper into the CLI would make no difference to the time.
+- **Apple's SpeechAnalyzer** (`SpeechTranscriber`, on-device, fed at real-time speed like a mic, with the names as contextual strings):
+  - About 0.1 s after the audio ends, since it transcribes while you talk.
+  - It misheard the jargon even with the hints: "all just" for Altus, "fortest" for Fortis, "cab ticket" for CAP, "Pre Asha" for Priya Shah.
+- Both were tried on synthetic speech only. Step 8 checks whisper on your own voice.
+
+## Key decisions (2026-12-18)
+
+- **whisper, through `whisper-server`.** It's fast enough (under 0.5 s) and much more accurate on the words that matter. SpeechAnalyzer's speed doesn't make up for misspelling every product name.
+- **`whisper-server` is the app's fourth sidecar**, built by `app/scripts/build-whisper.sh` from the same pinned source as `whisper-cli`. It listens only on 127.0.0.1, on a free port picked at start.
+- **It's loaded only when needed.**
+  - The first key press starts it, and recording starts at once, so the 4.5 s load runs while you talk. After a short dictation you may wait for the rest of the load, once.
+  - It's stopped after 10 minutes with no dictation, to give back the 1.9 GB.
+- **`notes dictate` owns the mic and the server; the app owns the hotkey, the pill and the paste.**
+  - The app starts `notes dictate` when Dictation is on.
+  - It sends `start`, `stop` and `cancel` lines on stdin, and gets JSON events back: `listening`, `level`, `text`, `error`.
+  - That's the same shape as `record --events`.
+- **The mic is opened only while the key is held**, so macOS's orange mic dot isn't on all day. How long it takes to open is measured in step 1. Audio stays in memory and is thrown away after transcribing.
+- **No dictation during a meeting recording.** The hotkey shows a notification instead. Sharing the mic with the recorder comes later.
+- **Paste, then put the clipboard back.** Save the clipboard, set the text, send `⌘V` with `CGEvent`, then restore the clipboard a moment later. This uses the Accessibility permission Setup already asks for. Without it, the text stays on the clipboard and a notification says so.
+- **The hotkey is `⌥Space`, hold to talk.** Esc while holding cancels, and a double press latches hands-free until the next press. It can be changed in Settings.
+- **Vocabulary.** It's a list in Settings, sent to whisper as a prompt written as a sentence ("Names and terms: Altus, Fortis and Priya Shah.").
+- **History.** The last 20 dictations, text only, kept in `~/Library/Application Support/Minutely/dictations.json` so it survives restarts. It's in the tray menu under Recent dictations, and clicking one copies it.
+- **Polish is optional and off by default.** It runs `claude -p` on whisper's text with a short clean-up prompt and the vocabulary. If it takes longer than 10 seconds, the raw text is used. This is the only part that sends anything off the laptop.
+
+## Steps, each with a checkpoint
+
+0. **Spike.** Done (see What we found).
+1. **`notes dictate`.**
+   - It's a long-running mode of the CLI: the stdin commands and JSON events as decided, mic capture into memory, and starting, warming and stopping `whisper-server`.
+   - The level events are sent about 20 times a second, for the pill's waveform.
+   - `build-whisper.sh` also builds `whisper-server` into `src-tauri/binaries/`.
+   - Unit tests on the command parser and the WAV it sends.
+   - Checkpoint: in a terminal, `start`, speak, `stop` prints the text in under a second once warm, and the time to open the mic is written down here.
+2. **The hotkey.**
+   - `⌥Space` pressed and released through `tauri_plugin_global_shortcut`, Esc to cancel, a double press for hands-free.
+   - The app starts and stops `notes dictate` with the Dictation setting.
+   - It's blocked while recording.
+   - Checkpoint: holding and letting go in the dev app logs the text.
+3. **Paste at the cursor.**
+   - The clipboard is saved, set and restored, with `⌘V` sent through `CGEvent`.
+   - The fallback without Accessibility.
+   - Checkpoint: dictating into Slack, Mail, Notes, a browser text box and Terminal types the text, and the clipboard still holds what it held before.
+4. **The pill.**
+   - A borderless, always-on-top Tauri window at the bottom centre that ignores clicks.
+   - It shows the waveform while listening, then "transcribing", then hides. The tray icon shows the same.
+   - Checkpoint: it shows on the screen with the cursor, never takes focus, and is gone within a moment of the paste.
+5. **Settings.**
+   - A Dictation tab: on or off, hotkey, vocabulary, Polish.
+   - It's saved in `settings.json`, read by the CLI too.
+   - Checkpoint: changing the hotkey or the vocabulary works without restarting.
+6. **History.**
+   - `dictations.json` with the last 20, shown in the tray menu, with click to copy.
+   - Checkpoint: history survives a restart, and holds only text.
+7. **Polish.**
+   - `claude -p` with the clean-up prompt, falling back to the raw text after 10 seconds.
+   - Checkpoint: "let's meet Tuesday, no, Wednesday" comes out as "Let's meet Wednesday.", and with Claude unavailable the raw text still pastes.
+8. **Your voice.**
+   - Try it on your own dictation (never committed), and add the measured times and misses here.
+   - Checkpoint: the Done-when timings hold.
+9. **Docs and release.** This doc's Progress, CLAUDE.md, the beta guide, `THIRD_PARTY.md` (`whisper-server` is the same whisper.cpp, MIT), then a release.
+
+## Risks to watch
+
+- **Memory.** The warm server holds about 1.9 GB. If that's a problem on 16 GB Macs, try `large-v3-turbo` quantised (q5_0) or shorten the idle time.
+- **The first syllable.** If the mic takes long to open, the start of what you say is lost. If so, keep a short ring buffer, or open the mic as soon as the key goes down rather than on the first event.
+- **`⌥Space` clashes.** Some launchers and input sources use it. Settings lets you change it.
+- **Paste into secure fields.** macOS blocks synthetic keystrokes into password fields, so expect it to fail there.
+
+## Out of scope for this milestone
+
+- Fn as the hotkey (needs a `CGEventTap`).
+- Command mode: speak an instruction to rewrite the selected text.
+- Snippets, and per-app style.
+- Dictation during a meeting recording.
+
+## Progress
+
+- 2026-12-18: step 0 done. The spike chose `whisper-server` (see What we found).
