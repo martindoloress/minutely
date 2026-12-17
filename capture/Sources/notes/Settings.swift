@@ -20,7 +20,10 @@ struct Settings: Decodable {
 
     static let file = Paths.root.appendingPathComponent("settings.json")
 
-    static let current: Settings = {
+    static let current: Settings = read()
+
+    /// The file as it is now: `notes dictate` runs all day, so it reads it at each dictation.
+    static func read() -> Settings {
         guard let data = try? Data(contentsOf: file) else { return Settings() }
         do {
             return try JSONDecoder().decode(Settings.self, from: data)
@@ -28,7 +31,7 @@ struct Settings: Decodable {
             eprint("notes: ignoring \(file.path): \(error.localizedDescription)\n")
             return Settings()
         }
-    }()
+    }
 
     /// A setting's value, or nil when it's blank.
     static func value(_ v: String?) -> String? {

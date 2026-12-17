@@ -248,7 +248,7 @@ private final class DictationSession {
         }
         emit(["event": "transcribing"])
         let stoppedAt = DispatchTime.now()
-        let prompt = Dictate.prompt(vocabulary: Settings.current.dictationVocabulary ?? [])
+        let prompt = Dictate.prompt(vocabulary: Settings.read().dictationVocabulary ?? [])
         server.ensure { [weak self] error in
             guard let self else { return }
             if let error { self.error(error); return self.scheduleIdle() }

@@ -999,6 +999,7 @@ h1 {
 }
 
 .settings input[type="text"],
+.settings textarea.lines,
 .settings select {
   padding: 3px 8px;
   border: 1px solid rgba(128, 128, 128, 0.35);
@@ -1011,12 +1012,19 @@ h1 {
   width: 180px;
 }
 
+.settings textarea.lines {
+  width: 180px;
+  font: inherit;
+  resize: vertical;
+}
+
 .settings input[type="text"].short {
   width: 44px;
   text-align: right;
 }
 
 .settings input[type="text"]:focus,
+.settings textarea.lines:focus,
 .settings select:focus {
   border-color: rgba(10, 132, 255, 0.8);
   box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);

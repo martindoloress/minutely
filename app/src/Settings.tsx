@@ -25,6 +25,13 @@ type Prefs = {
   diarize: boolean;
   /** Read names from Teams. Needs Accessibility. */
   teamsNames: boolean;
+  /** Hold the dictation hotkey, speak, and the text is pasted at the cursor. */
+  dictation: boolean;
+  dictationHotkey: string;
+  /** Names and terms whisper should spell right. */
+  dictationVocabulary: string[];
+  /** Claude tidies the text before it's pasted. */
+  dictationPolish: boolean;
 };
 
 type View = {
@@ -201,7 +208,15 @@ function hotkeyOf(e: KeyboardEvent): string | null {
   return parts.join("+");
 }
 
-function HotkeyRow({ value, onChange }: { value: string; onChange: (hotkey: string) => void }) {
+function HotkeyRow({
+  label = "Record hotkey",
+  value,
+  onChange,
+}: {
+  label?: string;
+  value: string;
+  onChange: (hotkey: string) => void;
+}) {
   const [recording, setRecording] = useState(false);
   useEffect(() => {
     if (!recording) return;
@@ -222,7 +237,7 @@ function HotkeyRow({ value, onChange }: { value: string; onChange: (hotkey: stri
     return () => window.removeEventListener("keydown", onKey, true);
   }, [recording, value, onChange]);
   return (
-    <Row label="Record hotkey" note={recording && "Use ⌘, ⌃ or ⌥ with a letter, number or F-key. Esc cancels."}>
+    <Row label={label} note={recording && "Use ⌘, ⌃ or ⌥ with a letter, number or F-key. Esc cancels."}>
       <kbd className={recording ? "recording" : ""}>{recording ? "Press the keys…" : showHotkey(value)}</kbd>
       <button onClick={() => setRecording(!recording)}>{recording ? "Cancel" : "Change…"}</button>
     </Row>
@@ -519,6 +534,26 @@ function LoginItemsNote() {
   );
 }
 
+/** One entry a line, saved when you leave the box. Blank lines are dropped. */
+function LinesField({ value, placeholder, onSave }: { value: string[]; placeholder?: string; onSave: (value: string[]) => void }) {
+  const joined = value.join("\n");
+  const [draft, setDraft] = useState(joined);
+  useEffect(() => setDraft(joined), [joined]);
+  return (
+    <textarea
+      className="lines"
+      rows={5}
+      value={draft}
+      placeholder={placeholder}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft === joined) return;
+        onSave(draft.split("\n").map((l) => l.trim()).filter(Boolean));
+      }}
+    />
+  );
+}
+
 /** A text field that saves when you leave it or press Return. */
 function TextField({
   value,
@@ -551,6 +586,7 @@ function TextField({
 const TABS = [
   { id: "general", name: "General" },
   { id: "calls", name: "Calls" },
+  { id: "dictation", name: "Dictation" },
   { id: "setup", name: "Setup" },
   { id: "about", name: "About" },
 ] as const;
@@ -730,6 +766,40 @@ export default function Settings() {
                   </option>
                 ))}
               </select>
+            </Row>
+          </Group>
+        </>
+      )}
+
+      {tab === "dictation" && (
+        <>
+          <Group>
+            <Toggle
+              label="Dictation"
+              note={`Hold ${showHotkey(s.dictationHotkey)}, speak and let go to type it where the cursor is. Press twice for hands-free; Esc cancels.`}
+              checked={s.dictation}
+              onChange={(dictation) => save({ dictation })}
+            />
+            <HotkeyRow
+              label="Dictation hotkey"
+              value={s.dictationHotkey}
+              onChange={(dictationHotkey) => save({ dictationHotkey })}
+            />
+            <Toggle
+              label="Polish with Claude"
+              note="Tidies what you said before it's pasted. Slower, and the text goes to Claude."
+              checked={s.dictationPolish}
+              onChange={(dictationPolish) => save({ dictationPolish })}
+            />
+          </Group>
+
+          <Group title="Vocabulary">
+            <Row label="Names and terms to spell right" note="One a line.">
+              <LinesField
+                value={s.dictationVocabulary}
+                placeholder={"Priya Shah\nAltus"}
+                onSave={(dictationVocabulary) => save({ dictationVocabulary })}
+              />
             </Row>
           </Group>
         </>
