@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Supplier review",
+    "organizer": {
+      "name": "Ingrid Vale",
+      "address": "ingrid.vale@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Ingrid Vale",
+        "address": "ingrid.vale@example.com"
+      },
+      {
+        "name": "Marcus Bell",
+        "address": "marcus.bell@example.com"
+      },
+      {
+        "name": "Dina Osman",
+        "address": "dina.osman@example.com"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+[00:00:00] Me: Let's go page by page. The home page first.
+[00:00:08] Speaker 1: The headline is too long for phones.
+[00:00:16] Speaker 2: I can cut it to six words.
+[00:00:24] Speaker 3: The photo is slow to load as well.
+[00:00:32] Me: Hana, is six words enough for what you want to say?
+[00:00:40] Speaker 2: Yes, I've got a version already.
+[00:00:48] Speaker 1: Then the pricing page. It needs a table.
+[00:00:56] Speaker 3: I can build that this week.
+[00:01:04] Speaker 2: I'll write the rows.
+[00:01:12] Me: Great. That's all of it.

@@ -603,8 +603,40 @@ h1 {
   font-size: 12px;
 }
 
-.notes-window .voice .row > button {
+.notes-window .voice .row > select {
   margin-left: auto;
+}
+
+.notes-window .voice .guess {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #92560a;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.notes-window .voice .why {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.notes-window .voice details {
+  margin-top: 4px;
+}
+
+.notes-window .voice summary {
+  width: fit-content;
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.notes-window .voice details .line {
+  opacity: 0.8;
+}
+
+@media (prefers-color-scheme: dark) {
+  .notes-window .voice .guess { color: #fbbf24; }
 }
 
 .notes-window .voice .line {
@@ -621,7 +653,7 @@ h1 {
   font: inherit;
   font-size: 13px;
   color: inherit;
-  max-width: 280px;
+  max-width: 200px;
   padding: 3px 8px;
   border: 1px solid rgba(128, 128, 128, 0.35);
   border-radius: 6px;

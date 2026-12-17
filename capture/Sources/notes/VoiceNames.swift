@@ -214,16 +214,15 @@ enum VoiceNames {
             voices.voices[i].teams = found[id]
             if voices.voices[i].source == .you { continue }
             let name = names[id].flatMap { usable(spelled($0, invited: invited)) }
-            if name == nil, voices.voices[i].source == .clues { continue }
+            if name == nil, voices.voices[i].source?.fromTranscript == true { continue }
             voices.voices[i].name = name
             voices.voices[i].source = name == nil ? nil : .teams
             voices.voices[i].clues = nil
+            voices.voices[i].reason = nil
         }
-        let sure = Set(voices.voices.filter { $0.source != .clues }.compactMap(\.name))
-        for i in voices.voices.indices where voices.voices[i].source == .clues && sure.contains(voices.voices[i].name ?? "") {
-            voices.voices[i].name = nil
-            voices.voices[i].source = nil
-            voices.voices[i].clues = nil
+        let sure = Set(voices.voices.filter { $0.source?.fromTranscript != true }.compactMap(\.name))
+        for i in voices.voices.indices where voices.voices[i].source?.fromTranscript == true && sure.contains(voices.voices[i].name ?? "") {
+            voices.unname(i)
         }
     }
 

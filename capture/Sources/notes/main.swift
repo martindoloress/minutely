@@ -31,6 +31,10 @@ usage: notes <command>
                          said, and the lines that prove it, without saving.
                          summarise does this itself, and saves it (turn it off
                          with MINUTELY_CLUES=0)
+  guesses <session> [--model name] [--json]
+                         show who Claude would guess the voices still unnamed are,
+                         and why, without saving. summarise does this after clues,
+                         and saves it (turn it off with MINUTELY_GUESSES=0)
   summarise <session> [--template name] [--model name] [--json]
                          write meeting notes for a session with Claude Code
                          (claude -p). Default template "default", model "sonnet".
@@ -123,7 +127,8 @@ func summarise(_ session: URL, options: Notes.Options, soft: Bool, json: Bool = 
         let summary = try Notes.summarise(session: session, options: options)
         if json {
             emit(["ok": true, "file": summary.file.path, "title": summary.title.map { $0 as Any } ?? NSNull(), "seconds": tenths(summary.seconds),
-                  "cost_usd": summary.costUSD.map { $0 as Any } ?? NSNull(), "unnamed": WhosWho.unnamed(session: session)])
+                  "cost_usd": summary.costUSD.map { $0 as Any } ?? NSNull(), "unnamed": WhosWho.unnamed(session: session),
+                  "guessed": WhosWho.guessed(session: session)])
             return
         }
         print("\nNotes: \(summary.file.path)")
@@ -298,7 +303,9 @@ do {
     case "name":
         WhosWho.nameCommand(sessionArg("name"), json: flags.contains("--json"))
     case "clues":
-        VoiceClues.command(sessionArg("clues"), model: value("--model") ?? "haiku", json: flags.contains("--json"))
+        VoiceClues.command(sessionArg("clues"), model: value("--model") ?? VoiceClues.model, json: flags.contains("--json"))
+    case "guesses":
+        VoiceGuesses.command(sessionArg("guesses"), model: value("--model") ?? VoiceGuesses.model, json: flags.contains("--json"))
     case "summarise", "summarize":
         summarise(sessionArg("summarise"), options: notesOptions, soft: false, json: flags.contains("--json"))
     case "prompt":

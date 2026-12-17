@@ -1,0 +1,9 @@
+[00:00:00] Me: Morning. Shall we start with the help pages?
+[00:00:08] Speaker 1: Sure. They're done apart from the pricing one.
+[00:00:16] Speaker 2: Morning. Thanks for letting me sit in, I only started on Monday.
+[00:00:24] Me: Welcome. Tom, when can the pricing page be ready?
+[00:00:32] Speaker 1: Thursday, if I get the numbers tomorrow.
+[00:00:40] Speaker 2: Is there a list of what's changing? I'd like to read up on it.
+[00:00:48] Speaker 1: I'll send you the link.
+[00:00:56] Speaker 2: Great, thank you.
+[00:01:04] Me: Good. Let's talk again on Thursday.

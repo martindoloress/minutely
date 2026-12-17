@@ -23,11 +23,17 @@ struct Voices: Codable, Equatable {
         var teams: [Evidence]?
         /// The transcript lines that gave it its name, when `clues` did.
         var clues: [String]?
+        /// Why it's probably them, when the name is a guess.
+        var reason: String?
         var seconds: Double { turns.reduce(0) { $0 + $1.end - $1.start } }
     }
 
     /// Where a name came from. One you picked always wins.
-    enum Source: String, Codable { case you, teams, clues }
+    enum Source: String, Codable {
+        case you, teams, clues, guess
+        /// Worked out from the transcript, so Teams and you overrule it.
+        var fromTranscript: Bool { self == .clues || self == .guess }
+    }
 
     /// One person's Teams highlight against one voice. See VoiceNames for the limits.
     struct Evidence: Codable, Equatable {
@@ -53,6 +59,8 @@ struct Voices: Codable, Equatable {
     /// The people Claude was told of when it last looked for clues, or nil if it hasn't.
     /// Asked again only when they change.
     var cluesFrom: [String]?
+    /// The same for guesses, with the names the other voices had.
+    var guessesFrom: [String]?
 
     static func file(_ session: URL) -> URL { session.appendingPathComponent("speakers.json") }
 
@@ -117,6 +125,43 @@ struct Voices: Codable, Equatable {
     func label(of voice: Voice) -> String {
         let p = person(voice)
         return p.name ?? "Speaker \(p.id)"
+    }
+
+    /// What a guess rests on besides the transcript: guessed again only when it changes.
+    func guessBasis(_ people: [String]) -> [String] {
+        people + voices.filter { $0.source != nil && $0.source != .guess }.map { "\($0.id): \(label(of: $0))" }
+    }
+
+    /// Names voices by their label, with what each name rests on.
+    mutating func set(_ names: [String: (name: String, source: Source, clues: [String]?, reason: String?)]) {
+        for i in voices.indices {
+            guard let n = names["Speaker \(voices[i].id)"] else { continue }
+            voices[i].name = n.name
+            voices[i].source = n.source
+            voices[i].clues = n.clues
+            voices[i].reason = n.reason
+        }
+    }
+
+    mutating func unname(_ i: Int) {
+        voices[i].name = nil
+        voices[i].source = nil
+        voices[i].clues = nil
+        voices[i].reason = nil
+    }
+
+    mutating func dropGuesses() {
+        for i in voices.indices where voices[i].source == .guess { unname(i) }
+    }
+
+    /// Puts back the guesses of before, for voices still unnamed and names not taken since.
+    mutating func keepGuesses(from old: Voices) {
+        let taken = Set(voices.compactMap(\.name))
+        for o in old.voices where o.source == .guess && !taken.contains(o.name ?? "") {
+            guard let i = voices.firstIndex(where: { $0.id == o.id }), voices[i].name == nil, voices[i].source == nil else { continue }
+            voices[i] = o
+        }
+        guessesFrom = old.guessesFrom
     }
 
     var picked: Bool { voices.contains { $0.source == .you } }

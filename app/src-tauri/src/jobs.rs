@@ -85,6 +85,8 @@ struct JobResult {
     fallback_helps: bool,
     /// summarise: voices still without a name, worth asking about.
     unnamed: usize,
+    /// summarise: voices whose name is a guess.
+    guessed: usize,
 }
 
 /// A line before the result: what the command has got to.
@@ -94,8 +96,8 @@ struct Progress {
 }
 
 enum Outcome {
-    /// `unnamed`: voices to ask who they are. Only after a new recording.
-    Notes { title: String, unnamed: usize },
+    /// `unnamed`: voices to ask who they are, `guessed`: names to check. Only after a new recording.
+    Notes { title: String, unnamed: usize, guessed: usize },
     Empty,
     Failed(Problem),
 }
@@ -247,9 +249,10 @@ fn process(app: &AppHandle, job: &Job) -> Outcome {
     stage(Stage::Writing);
     let args: Vec<&str> = template.map(|t| vec!["--template", t]).unwrap_or_default();
     match run("summarise", session, &args, |_| {}) {
-        Ok(JobResult { ok: true, file: Some(file), title, unnamed, .. }) => {
+        Ok(JobResult { ok: true, file: Some(file), title, unnamed, guessed, .. }) => {
             let title = title.unwrap_or_else(|| file.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-            Outcome::Notes { title, unnamed: if matches!(job, Job::Recorded(_)) { unnamed } else { 0 } }
+            let (unnamed, guessed) = if matches!(job, Job::Recorded(_)) { (unnamed, guessed) } else { (0, 0) };
+            Outcome::Notes { title, unnamed, guessed }
         }
         Ok(r) if r.ok => failed("Notes failed, transcript saved", "summarise reported success but no file".into(), true),
         Ok(r) => failed("Notes failed, transcript saved", r.error.unwrap_or_default(), r.fallback_helps),
@@ -292,17 +295,28 @@ fn follow(mut output: impl BufRead, progress: impl Fn(&str)) -> String {
     last
 }
 
+/// What the notification asks about the voices, if anything.
+fn whos_who(unnamed: usize, guessed: usize) -> Option<String> {
+    let voices = |n| if n == 1 { "1 voice".to_string() } else { format!("{n} voices") };
+    match (unnamed, guessed) {
+        (0, 0) => None,
+        (n, 0) => Some(format!("{} unnamed. Who's who?", voices(n))),
+        (0, 1) => Some("1 name is a guess. Is it right?".into()),
+        (0, g) => Some(format!("{g} names are guesses. Are they right?")),
+        (n, g) => Some(format!("{} unnamed, {g} guessed. Who's who?", voices(n))),
+    }
+}
+
 /// Notification ids: `meeting:<session>` (notes ready), `voices:<session>` (the same, with
-/// voices to name), `problem:<session>`, `empty:`.
+/// voices to name or check), `problem:<session>`, `empty:`.
 fn report(app: &AppHandle, session: &Path, outcome: Outcome) {
     match outcome {
-        Outcome::Notes { title, unnamed } => {
+        Outcome::Notes { title, unnamed, guessed } => {
             // The file name is the meeting's title: keep it out of the log.
             eprintln!("minutely: notes written for {}", session.display());
-            let (id, body) = match unnamed {
-                0 => ("meeting", "Click to open them.".to_string()),
-                1 => ("voices", "1 voice unnamed. Who's who?".to_string()),
-                n => ("voices", format!("{n} voices unnamed. Who's who?")),
+            let (id, body) = match whos_who(unnamed, guessed) {
+                Some(ask) => ("voices", ask),
+                None => ("meeting", "Click to open them.".to_string()),
             };
             if !notify::post(&format!("{id}:{}", session.display()), &format!("Notes ready: {title}"), &body) {
                 crate::meetings::open(app, Some(session));
@@ -392,5 +406,13 @@ mod tests {
         let result: JobResult = serde_json::from_str(&last).unwrap();
         assert!(result.ok && result.unnamed == 2);
         assert_eq!(follow("".as_bytes(), |_| {}), "");
+    }
+
+    #[test]
+    fn asks_about_the_voices() {
+        assert_eq!(whos_who(0, 0), None);
+        assert_eq!(whos_who(1, 0).unwrap(), "1 voice unnamed. Who's who?");
+        assert_eq!(whos_who(0, 3).unwrap(), "3 names are guesses. Are they right?");
+        assert_eq!(whos_who(2, 1).unwrap(), "2 voices unnamed, 1 guessed. Who's who?");
     }
 }

@@ -6,7 +6,9 @@ import { ask } from "@tauri-apps/plugin-dialog";
 export type Voice = {
   id: number;
   name?: string;
-  source?: "you" | "teams" | "clues";
+  source?: "you" | "teams" | "clues" | "guess";
+  /** Why it's probably them, when the name is a guess. */
+  reason?: string;
   /** You said it's the same person as this voice. */
   sameAs?: number;
   /** What the transcript calls it. */
@@ -22,6 +24,8 @@ export type Voices = {
   people: string[];
   /** Voices worth asking about. */
   unnamed: number;
+  /** Names that are guesses, to confirm or change. */
+  guessed: number;
 };
 
 /// What you've picked for a voice: a name, another voice, or (neither) not known.
@@ -29,7 +33,7 @@ type Pick = { name?: string; sameAs?: number };
 /// The picks not saved yet, by voice.
 export type Picks = Record<number, Pick>;
 
-const SOURCE = { you: "named by you", teams: "from Teams", clues: "from what was said" };
+const SOURCE = { you: "named by you", teams: "from Teams", clues: "from what was said", guess: "a guess" };
 
 /// A colour for each speaker in the transcript, in order of first appearance. Others
 /// keeps its usual colour, unless it's the few lines left over from named voices.
@@ -117,7 +121,8 @@ export default function WhosWho({
   picks: Picks;
   setPicks: (picks: Picks) => void;
   busy: boolean;
-  onSaved: () => void;
+  /** `renamed`: a name changed, rather than guesses only being confirmed. */
+  onSaved: (renamed: boolean) => void;
   flash: (text: string, error?: boolean) => void;
 }) {
   const { voices, people } = data;
@@ -130,6 +135,8 @@ export default function WhosWho({
   const now = (v: Voice): Pick => picks[v.id] ?? { name: v.name, sameAs: v.sameAs };
   const byId = new Map(voices.map((v) => [v.id, v]));
   const changed = voices.filter((v) => picks[v.id]);
+  /// Guesses left as they are: saving confirms them.
+  const guesses = voices.filter((v) => v.source === "guess" && !picks[v.id]);
 
   /// The voice that stands for this one's person.
   function person(v: Voice): Voice {
@@ -142,6 +149,13 @@ export default function WhosWho({
     return p;
   }
   const nameOf = (v: Voice) => now(person(v)).name?.trim() || `Speaker ${person(v).id}`;
+
+  /// A reason is written before the names are known: puts them in.
+  const named = (reason: string) =>
+    reason.replace(/Speaker (\d+)/g, (label, n) => {
+      const v = byId.get(Number(n));
+      return v ? nameOf(v) : label;
+    });
 
   function set(v: Voice, pick: Pick) {
     const next = { ...picks, [v.id]: pick };
@@ -185,10 +199,10 @@ export default function WhosWho({
     stop();
     setSaving(true);
     try {
-      await invoke("name_voices", { id, picks: changed.map((v) => ({ id: v.id, ...picks[v.id] })) });
+      await invoke("name_voices", { id, picks: [...changed, ...guesses].map((v) => ({ id: v.id, ...now(v) })) });
       setPicks({});
       setTyping(null);
-      onSaved();
+      onSaved(changed.length > 0);
     } catch (e) {
       flash(String(e), true);
     } finally {
@@ -208,7 +222,9 @@ export default function WhosWho({
   return (
     <div className="whos-who">
       <p className="muted">
-        The voices on the other side of the call. Names you pick go in the transcript, and nothing changes them later.
+        {data.guessed
+          ? "Minutely guessed the names marked below. Change any that are wrong, then confirm."
+          : "The voices on the other side of the call. Names you pick go in the transcript, and nothing changes them later."}
       </p>
       {voices.map((v) => {
         const pick = now(v);
@@ -227,33 +243,19 @@ export default function WhosWho({
           <section key={v.id} className="voice">
             <div className="row">
               <span className={classes[v.label] ?? "speaker"}>{nameOf(v)}</span>
+              {v.source === "guess" && !touched && <span className="guess">Guess</span>}
               <span className="muted">
                 {touched
                   ? "not saved yet · "
                   : v.sameAs
                     ? `Speaker ${v.id}, same person · `
-                    : v.name && v.source
-                      ? `${SOURCE[v.source]} · `
-                      : ""}
+                    : v.source === "guess"
+                      ? ""
+                      : v.name && v.source
+                        ? `${SOURCE[v.source]} · `
+                        : ""}
                 talked for {talked(v.seconds)}
               </span>
-              {v.clip && (
-                <button
-                  title="Play a few seconds of this voice"
-                  aria-label={playing === v.id ? "Stop" : `Play Speaker ${v.id}`}
-                  onClick={() => (playing === v.id ? stop() : play(v))}
-                >
-                  {playing === v.id ? "■ Stop" : "▶ Play"}
-                </button>
-              )}
-            </div>
-            {v.lines.map((l) => (
-              <p key={l.time} className="line" title={l.text}>
-                <span className="at">{l.time}</span>
-                {l.text}
-              </p>
-            ))}
-            <div className="row">
               <select value={value} disabled={busy || saving} aria-label={`Who is Speaker ${v.id}?`} onChange={(e) => choose(v, e.target.value)}>
                 {!v.name && v.source !== "you" && <option value="-:">Who is this?</option>}
                 {names.length > 0 && (
@@ -280,28 +282,55 @@ export default function WhosWho({
                 <option value="t:">Type a name…</option>
                 <option value="?:">Not known</option>
               </select>
-              {typing === v.id && (
-                <input
-                  type="text"
-                  autoFocus
-                  placeholder="Name"
-                  spellCheck={false}
-                  disabled={busy || saving}
-                  value={picks[v.id]?.name ?? ""}
-                  onChange={(e) => set(v, { name: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
-                    if (e.key === "Escape") choose(v, "-:");
-                  }}
-                />
+              {v.clip && (
+                <button
+                  title="Play a few seconds of this voice"
+                  aria-label={playing === v.id ? "Stop" : `Play Speaker ${v.id}`}
+                  onClick={() => (playing === v.id ? stop() : play(v))}
+                >
+                  {playing === v.id ? "■ Stop" : "▶ Play"}
+                </button>
               )}
             </div>
+            {v.source === "guess" && !touched && v.reason && <p className="why">{named(v.reason)}</p>}
+            {typing === v.id && (
+              <input
+                type="text"
+                autoFocus
+                placeholder="Name"
+                spellCheck={false}
+                disabled={busy || saving}
+                value={picks[v.id]?.name ?? ""}
+                onChange={(e) => set(v, { name: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
+                  if (e.key === "Escape") choose(v, "-:");
+                }}
+              />
+            )}
+            <details key={v.name ? "named" : "unnamed"} open={!v.name && !v.sameAs}>
+              <summary>What they said</summary>
+              {v.lines.map((l) => (
+                <p key={l.time} className="line" title={l.text}>
+                  <span className="at">{l.time}</span>
+                  {l.text}
+                </p>
+              ))}
+            </details>
           </section>
         );
       })}
       <div className="row save">
-        <button className="primary" disabled={!changed.length || busy || saving} onClick={save}>
-          {saving ? "Saving…" : "Save"}
+        <button className="primary" disabled={!(changed.length || guesses.length) || busy || saving} onClick={save}>
+          {saving
+            ? "Saving…"
+            : !guesses.length
+              ? "Save"
+              : changed.length
+                ? "Save and confirm the rest"
+                : guesses.length === 1
+                  ? "Confirm name"
+                  : "Confirm names"}
         </button>
         {changed.length > 0 && (
           <button

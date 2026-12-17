@@ -40,7 +40,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
 
 ## Key decisions (2026-12-16)
 
-- **Three sources of names, in order of trust: you, Teams, Claude's clues.** A name you pick always wins. A Teams match is used automatically. Claude's clues are used automatically only for voices Teams didn't name, and only when they pass the code checks below.
+- **Three sources of names, in order of trust: you, Teams, Claude's clues.** A name you pick always wins. A Teams match is used automatically. Claude's clues are used automatically only for voices Teams didn't name, and only when they pass the code checks below. Since 2026-12-17 a best guess comes after those (see Progress).
 - **Only `others.wav` is diarized.** `Me` already has its own track and stays `Me`. Your own Teams tile is ignored.
 - **Diarization follows a voice through the whole call, so Teams only has to see each person once.** A voice that lines up with one person's highlight for a few seconds is that person for the whole meeting, including the stretches recorded while you shared your screen or had Teams minimised.
 - **Matching is plain code, and it errs towards no name.**
@@ -251,3 +251,10 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **Credits:** `THIRD_PARTY.md` has the models' credits, as their `NOTICE.md` asks at the pinned commit, and the licence texts for FluidAudio, VBx, fastcluster, whisper.cpp, Whisper and Silero. The app bundles it as `THIRD_PARTY.txt`. About in Settings has the version, the short credits and a Licences button, and `release.sh` checks the file is in the app.
   - The Rust and JavaScript libraries are only pointed to, through the lock files: their licence texts aren't bundled.
   - **Guide:** keeping Teams in gallery view, the Who's who tab, what to say to the people on the call, reporting a wrong name, and what to do once when updating from 1.0.0. Setup doesn't open again by itself, so the new model and Accessibility have to be turned on in Settings.
+- **2026-12-17:** voices still unnamed now get a best guess before the notes are written (for 1.1.1). On a real call with three people on the other side, the voices were told apart right but the strict clues named nobody, so the notes said "Others" throughout.
+  - **How:** `VoiceGuesses.swift`, run after the clues. Claude (Sonnet) weighs the whole call, the invite list, who runs it and who is left over. High and medium guesses are used; low ones aren't. `notes guesses <session>` shows them without saving.
+  - **Checks in code:** no name on two voices or one that's taken. Someone who wasn't invited needs a sure guess and has to be named by somebody else, or introduce themselves. Someone who only fits (the organizer, or the one left) isn't named when there are more voices than people invited.
+  - **Order of trust:** you, Teams, clues, guess. Guesses are made again when the invite list or a surer name changes.
+  - **Who's who:** names are filled in and marked "Guess", with the reason. One button confirms them, or saves your changes and confirms the rest. Quotes are folded away once a voice has a name. The tab and the notification say how many to check.
+  - **Made-up calls:** `GUESSES=1 eval/clues.sh` runs fifteen, five of them new (a guest, a stand-in, more voices than invited, no invite list, a bigger call). Sonnet, ten runs each: no wrong names. Some right ones are missed. The real call: all three right in 12 of 12 runs.
+  - **The clues use Sonnet too.** Haiku put one person's name on a voice two people shared in 4 of 20 runs; Sonnet did in none.

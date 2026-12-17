@@ -86,7 +86,7 @@ On a group call, Minutely tells the voices apart, then works out whose they are 
 - **You can still share your screen or switch windows.** Minutely only needs to see each person speak for a few seconds at some point in the call. Someone who only speaks while you're sharing may be left without a name.
 - **People sharing one meeting-room microphone** usually come out as one voice, under the room's name.
 
-Names only come from Teams when Teams is in English. Where Teams doesn't give a name, Minutely can also use what was said, such as someone introducing themselves. If it isn't sure, it leaves the voice as `Speaker 1`, `Speaker 2` and so on.
+Names only come from Teams when Teams is in English. Where Teams doesn't give a name, Minutely can also use what was said, such as someone introducing themselves. For anyone still missing it makes its best guess from the whole conversation and the invite list, before it writes the notes. With nothing to go on, it leaves the voice as `Speaker 1`, `Speaker 2` and so on.
 
 Things Minutely may tell you while recording:
 
@@ -100,11 +100,11 @@ Choose **Open notes** in the menu to see every meeting. You can search them, ren
 
 ### Who's who
 
-When a group call has voices without a name, the **Notes ready** notification says so ("2 voices unnamed. Who's who?"). Click it, or open the meeting and choose the **Who's who** tab.
+When a group call has voices without a name, the **Notes ready** notification says so ("2 voices unnamed. Who's who?"). It also says when names are guesses ("3 names are guesses. Are they right?"). Click it, or open the meeting and choose the **Who's who** tab.
 
-1. Each voice has a card with a few things it said. **▶ Play** plays about 5 seconds of it, out loud, while the meeting's audio is still kept.
+1. Each voice has a card. A name marked **Guess** comes with the reason for it. Open **What they said** to see a few of its lines. **▶ Play** plays about 5 seconds of it, out loud, while the meeting's audio is still kept.
 2. Pick who it is from the list, or choose **Type a name…**. If one person was split into two voices, choose **Same person as**. If a name is wrong and you don't know whose voice it is, choose **Not known**.
-3. Click **Save**. The transcript gets the names straight away. Minutely then asks whether to write the notes again: that replaces the notes, including any changes you made to them.
+3. Click **Confirm names** if the guesses are right, or **Save** if you changed something. The transcript gets the names straight away. If a name changed, Minutely then asks whether to write the notes again: that replaces the notes, including any changes you made to them.
 
 Names you pick always win over the ones Minutely found. Please check the automatic ones too: a wrong name is the most useful thing you can report.
 

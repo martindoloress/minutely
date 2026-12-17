@@ -23,6 +23,8 @@ enum WhosWho {
         var name: String?
         var source: Voices.Source?
         var sameAs: Int?
+        /// Why it's probably them, when the name is a guess.
+        var reason: String?
         /// What the transcript calls it.
         var label: String
         var seconds: Double
@@ -48,7 +50,7 @@ enum WhosWho {
             guard let label = labels[v.id], let lines = said[String(v.id)] else { return nil }
             let longest = lines.sorted { $0.text.count > $1.text.count }.prefix(3).sorted { $0.start < $1.start }
             let others = voices.voices.filter { $0.id != v.id }.flatMap(\.turns)
-            return Card(id: v.id, name: v.name, source: v.source, sameAs: v.sameAs, label: label, seconds: tenths(v.seconds),
+            return Card(id: v.id, name: v.name, source: v.source, sameAs: v.sameAs, reason: v.reason, label: label, seconds: tenths(v.seconds),
                         lines: longest.map { Card.Line(time: Transcriber.clock($0.start), text: $0.text) },
                         clip: offset.flatMap { clip(v, others: others, offset: $0) })
         }
@@ -87,6 +89,17 @@ enum WhosWho {
         }.count
     }
 
+    /// Voices whose name is a guess you haven't confirmed.
+    static func guessed(_ voices: Voices, _ segments: [Segment]) -> Int {
+        let labels = Set(voices.label(segments).map(\.speaker))
+        return voices.voices.filter { $0.source == .guess && labels.contains(voices.label(of: $0)) }.count
+    }
+
+    static func guessed(session: URL) -> Int {
+        guard let voices = Voices.load(session), let segments = try? Transcriber.segments(session: session) else { return 0 }
+        return guessed(voices, segments)
+    }
+
     /// For a session; 0 when its voices weren't told apart.
     static func unnamed(session: URL) -> Int {
         guard let voices = Voices.load(session), let segments = try? Transcriber.segments(session: session) else { return 0 }
@@ -122,6 +135,7 @@ enum WhosWho {
             voices.voices[i].sameAs = name == nil ? pick.sameAs : nil
             voices.voices[i].source = .you
             voices.voices[i].clues = nil
+            voices.voices[i].reason = nil
         }
         // Following "same person as" from any voice has to end at one that isn't.
         guard voices.voices.allSatisfy({ voices.person($0).sameAs == nil }) else {
@@ -132,6 +146,7 @@ enum WhosWho {
         for i in voices.voices.indices where voices.voices[i].name.map(picked.contains) == true {
             voices.voices[i].source = .you
             voices.voices[i].clues = nil
+            voices.voices[i].reason = nil
         }
     }
 
@@ -158,7 +173,8 @@ enum WhosWho {
             let cards = cards(voices, segments, offset: offset)
             if json {
                 let list = try JSONSerialization.jsonObject(with: JSONEncoder().encode(cards))
-                emit(["ok": true, "voices": list, "people": people(session, voices), "unnamed": unnamed(voices, segments)])
+                emit(["ok": true, "voices": list, "people": people(session, voices), "unnamed": unnamed(voices, segments),
+                      "guessed": guessed(voices, segments)])
                 return
             }
             for c in cards {

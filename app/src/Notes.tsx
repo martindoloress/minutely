@@ -82,6 +82,12 @@ const STATUS: Record<Status, string> = {
 };
 const BUSY: Status[] = ["recording", "queued", "transcribing", "telling-voices", "writing"];
 
+/// The Who's who tab's name, with what it needs from you.
+function whosWho(voices: Voices | null) {
+  const left = [voices?.unnamed ? `${voices.unnamed} unnamed` : "", voices?.guessed ? `${voices.guessed} to check` : ""].filter(Boolean);
+  return left.length ? `Who's who (${left.join(", ")})` : "Who's who";
+}
+
 function minutes(m: Meeting) {
   if (!m.stoppedAt) return null;
   const n = Math.round((new Date(m.stoppedAt).getTime() - new Date(m.startedAt).getTime()) / 60000);
@@ -871,7 +877,7 @@ export default function Notes() {
                   [
                     ["notes", "Notes", true],
                     ["transcript", "Transcript", detail.transcript !== null],
-                    ["voices", voices?.unnamed ? `Who's who (${voices.unnamed} unnamed)` : "Who's who", !!voices],
+                    ["voices", whosWho(voices), !!voices],
                     ["bullets", "My bullets", !!detail.bullets],
                   ] as const
                 ).map(([key, label, enabled]) => (
@@ -930,9 +936,10 @@ export default function Notes() {
                   setPicks={(p) => setPicks((all) => ({ ...all, [detail.id]: p }))}
                   busy={busy}
                   flash={flash}
-                  onSaved={() => {
-                    flash("Saved. The transcript has the names.");
+                  onSaved={(renamed) => {
+                    flash(renamed ? "Saved. The transcript has the names." : "Names confirmed.");
                     reload();
+                    if (!renamed) return; // the notes have them already
                     offerToWrite(
                       detail,
                       detail.notes

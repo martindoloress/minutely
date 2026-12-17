@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Spring release check-in",
+    "organizer": {
+      "name": "Helen Frost",
+      "address": "helen.frost@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Helen Frost",
+        "address": "helen.frost@example.com"
+      },
+      {
+        "name": "Yusuf Demir",
+        "address": "yusuf.demir@example.com"
+      },
+      {
+        "name": "Clara Nilsen",
+        "address": "clara.nilsen@example.com"
+      },
+      {
+        "name": "Andre Costa",
+        "address": "andre.costa@example.com"
+      },
+      {
+        "name": "Beth Rowe",
+        "address": "beth.rowe@example.com"
+      },
+      {
+        "name": "Kofi Mensah",
+        "address": "kofi.mensah@example.com"
+      }
+    ]
+  }
+}

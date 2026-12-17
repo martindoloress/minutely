@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "event": {
+    "title": "Website copy",
+    "organizer": {
+      "name": "Leo Grant",
+      "address": "leo.grant@example.com"
+    },
+    "attendees": [
+      {
+        "name": "Leo Grant",
+        "address": "leo.grant@example.com"
+      },
+      {
+        "name": "Hana Mori",
+        "address": "hana.mori@example.com"
+      }
+    ]
+  }
+}

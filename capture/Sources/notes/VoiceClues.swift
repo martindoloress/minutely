@@ -1,7 +1,7 @@
 import Foundation
 
 /// Names the voices Teams left unnamed from what was said (milestone 6, step 5).
-/// Claude (Haiku) only points at lines: who introduces themselves, and who answers when
+/// Claude only points at lines: who introduces themselves, and who answers when
 /// someone is spoken to by name. Whether that names a voice is decided here, in code. A
 /// name goes on everything the voice says, so a wrong one does more harm than a missing one.
 enum VoiceClues {
@@ -9,6 +9,8 @@ enum VoiceClues {
     /// reply put under the wrong voice would otherwise name the whole call wrong.
     static let minAnswers = 2
     static let timeout: TimeInterval = 60
+    /// Haiku now and then misses the second person behind one voice, and names it after the first.
+    static let model = "sonnet"
 
     static var enabled: Bool { Settings.value(ProcessInfo.processInfo.environment["MINUTELY_CLUES"]) != "0" }
 
@@ -205,14 +207,14 @@ enum VoiceClues {
         return ["here", "speaking", "from"].contains(after) && !aboutSomeoneElse.contains(before.last ?? "")
     }
 
-    private static let notNames: Set = ["team", "everyone", "everybody", "all", "guys", "folks", "others", "speaker", "me", "you"]
+    static let notNames: Set = ["team", "everyone", "everybody", "all", "guys", "folks", "others", "speaker", "me", "you"]
 
     private static func position(of part: [String], in whole: [String]) -> Int? {
         guard !part.isEmpty, part.count <= whole.count else { return nil }
         return (0...(whole.count - part.count)).first { Array(whole[$0..<($0 + part.count)]) == part }
     }
 
-    private static func words(_ s: String) -> [String] {
+    static func words(_ s: String) -> [String] {
         s.replacing(#/\([^)]*\)/#, with: " ")
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .split { !$0.isLetter && !$0.isNumber }.map(String.init)
@@ -221,8 +223,13 @@ enum VoiceClues {
     // MARK: asking Claude
 
     static func ask(_ lines: [Line], people: [String], model: String, cwd: URL) throws -> [Clue] {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("minutely-clues-\(UUID().uuidString).txt")
-        try prompt(lines, people: people).write(to: file, atomically: true, encoding: .utf8)
+        try parse(try structured(prompt(lines, people: people), rules: rules, schema: schema, model: model, timeout: timeout, cwd: cwd))
+    }
+
+    /// One question to Claude Code, answered as JSON that fits `schema`.
+    static func structured(_ prompt: String, rules: String, schema: String, model: String, timeout: TimeInterval, cwd: URL) throws -> Any {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("minutely-voices-\(UUID().uuidString).txt")
+        try prompt.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         let out = try Notes.run(try Notes.findClaude(), [
             "-p",
@@ -242,13 +249,17 @@ enum VoiceClues {
         guard result["is_error"] as? Bool != true, let reply = result["structured_output"] else {
             throw NotesError("Claude Code gave no usable answer (\(result["subtype"] as? String ?? "exit \(out.status)"))")
         }
-        return try parse(reply)
+        return reply
     }
 
     static func parse(_ reply: Any) throws -> [Clue] {
         struct Reply: Decodable { var clues: [Clue] }
+        return try decoded(Reply.self, reply).clues
+    }
+
+    static func decoded<T: Decodable>(_ type: T.Type, _ reply: Any) throws -> T {
         do {
-            return try JSONDecoder().decode(Reply.self, from: JSONSerialization.data(withJSONObject: reply)).clues
+            return try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: reply))
         } catch {
             throw NotesError("Claude's answer wasn't in the expected form")
         }
@@ -261,41 +272,67 @@ enum VoiceClues {
         teams.map { VoiceNames.spelled($0, invited: invited) }.reduce(into: invited) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    private static func transcript(_ session: URL) throws -> [Line] {
+    static func transcript(_ session: URL) throws -> [Line] {
         lines(try String(contentsOf: session.appendingPathComponent("transcript.txt"), encoding: .utf8))
     }
 
     /// Before the notes are written: names what it can, in speakers.json and the
-    /// transcript. Never throws: without it the voices just stay unnamed.
+    /// transcript. First from clear clues, then by best guess. Never throws: without it
+    /// the voices just stay unnamed.
     static func apply(session: URL) {
-        guard var voices = Voices.load(session), let lines = try? transcript(session) else { return }
-        // Not the ones you said aren't known.
-        let open = unnamed(lines).filter { label in voices.voices.contains { $0.name == nil && $0.source != .you && "Speaker \($0.id)" == label } }
-        guard !open.isEmpty else { return }
+        guard let before = Voices.load(session), let segments = try? Transcriber.segments(session: session), !segments.isEmpty else { return }
         guard enabled else {
             eprint("Not looking for names in what was said: turned off\n")
             return
         }
-        let people = people(invited: Notes.meeting(session: session)?.invited ?? [], teams: voices.teamsNames ?? [])
-        if voices.cluesFrom == people { return } // asked before, with the same names
-        do {
-            let segments = try Transcriber.segments(session: session)
-            guard !segments.isEmpty else { return }
-            let found = decide(try ask(lines, people: people, model: "haiku", cwd: session), lines: lines, people: people, me: Notes.userName)
-                .filter { open.contains($0.key) }
-            for i in voices.voices.indices {
-                guard let f = found["Speaker \(voices.voices[i].id)"] else { continue }
-                voices.voices[i].name = f.name
-                voices.voices[i].source = .clues
-                voices.voices[i].clues = f.lines
+        let meeting = Notes.meeting(session: session)
+        let people = people(invited: meeting?.invited ?? [], teams: before.teamsNames ?? [])
+        func said(_ voices: Voices) -> [Line] { lines(Transcriber.lines(voices.label(segments))) }
+
+        var voices = before
+        // Guesses don't stand in the way of something surer, or of a better guess.
+        if voices.cluesFrom != people || voices.guessesFrom != voices.guessBasis(people) { voices.dropGuesses() }
+        // Not the ones you said aren't known.
+        func open(_ voices: Voices) -> [String] {
+            unnamed(said(voices)).filter { label in voices.voices.contains { $0.name == nil && $0.source != .you && "Speaker \($0.id)" == label } }
+        }
+
+        let first = open(voices)
+        if !first.isEmpty, voices.cluesFrom != people { // else asked before, with the same names
+            do {
+                let spoken = said(voices)
+                let found = decide(try ask(spoken, people: people, model: model, cwd: session), lines: spoken, people: people, me: Notes.userName)
+                    .filter { first.contains($0.key) }
+                voices.set(found.mapValues { ($0.name, .clues, $0.lines, nil) })
+                voices.cluesFrom = people
+                // Never names: this goes in the log.
+                eprint("Named \(found.count) of \(first.count) unnamed voices from what was said\n")
+            } catch {
+                eprint("No names from what was said: \(error.localizedDescription)\n")
             }
-            voices.cluesFrom = people
-            if !found.isEmpty { try Transcriber.write(voices.label(segments), session: session) }
+        }
+
+        let left = open(voices), basis = voices.guessBasis(people)
+        if !left.isEmpty, VoiceGuesses.enabled, voices.guessesFrom != basis {
+            do {
+                let spoken = said(voices)
+                let guesses = try VoiceGuesses.ask(spoken, people: people, organizer: meeting?.organizer, model: VoiceGuesses.model, cwd: session)
+                let found = VoiceGuesses.decide(guesses, lines: spoken, people: people, me: Notes.userName).filter { left.contains($0.key) }
+                voices.set(found.mapValues { ($0.name, .guess, nil, $0.reason) })
+                voices.guessesFrom = basis
+                eprint("Guessed \(found.count) of the \(left.count) left\n")
+            } catch {
+                eprint("No guesses at the voices left: \(error.localizedDescription)\n")
+                voices.keepGuesses(from: before)
+            }
+        }
+
+        guard voices != before else { return }
+        do {
+            if voices.label(segments).map(\.speaker) != before.label(segments).map(\.speaker) { try Transcriber.write(voices.label(segments), session: session) }
             try voices.save(session)
-            // Never names: this goes in the log.
-            eprint("Named \(found.count) of \(open.count) unnamed voices from what was said\n")
         } catch {
-            eprint("No names from what was said: \(error.localizedDescription)\n")
+            eprint("Can't save the names: \(error.localizedDescription)\n")
         }
     }
 
