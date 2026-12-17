@@ -250,7 +250,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "problem" => Ok(jobs::show_problem(app)),
                 "notes" => Ok(meetings::open(app, None)),
                 "my-actions" => Ok(meetings::open_actions(app)),
-                "settings" | "setup" => settings::open_settings(app),
+                "settings" => settings::open_settings(app),
+                "setup" => settings::open_setup_tab(app),
                 "quit" => Ok(recorder::quit(app)),
                 id => {
                     calls::menu_event(app, id);

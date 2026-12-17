@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -39,6 +39,8 @@ type View = {
   launchAtLoginNeedsApproval: boolean;
   /** From the last setup checks; null before they've run. */
   calendarConnected: boolean | null;
+  /** A setup check was failing when they last ran. */
+  setupFailing: boolean;
 };
 
 type Check = {
@@ -73,6 +75,61 @@ function tilde(path: string, home: string) {
 /** The home folder, from the default notes folder (~/Documents/Meeting Notes). */
 function homeOf(view: View | null) {
   return view?.defaultNotesFolder.replace(/\/Documents\/Meeting Notes$/, "") ?? "";
+}
+
+// ---- The layout: titled groups of rows, each a label with its control on the right ----
+
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="group">
+      {title && <h2>{title}</h2>}
+      <div className="card">{children}</div>
+    </section>
+  );
+}
+
+/** Keep notes for what the label can't say, or for something that needs doing. The guide has the rest. */
+function Row({ label, note, children }: { label: string; note?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="item">
+      <div className="text">
+        {label}
+        {note && <div className="hint">{note}</div>}
+      </div>
+      <div className="control">{children}</div>
+    </div>
+  );
+}
+
+function Toggle({
+  label,
+  note,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  note?: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className={`item${disabled ? " off" : ""}`}>
+      <div className="text">
+        {label}
+        {note && <div className="hint">{note}</div>}
+      </div>
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  );
 }
 
 // ---- Hotkeys: the global-shortcut plugin's "CmdOrCtrl+Shift+R" ↔ "⌘⇧R" ----
@@ -144,7 +201,7 @@ function hotkeyOf(e: KeyboardEvent): string | null {
   return parts.join("+");
 }
 
-function HotkeyField({ value, onChange }: { value: string; onChange: (hotkey: string) => void }) {
+function HotkeyRow({ value, onChange }: { value: string; onChange: (hotkey: string) => void }) {
   const [recording, setRecording] = useState(false);
   useEffect(() => {
     if (!recording) return;
@@ -165,11 +222,10 @@ function HotkeyField({ value, onChange }: { value: string; onChange: (hotkey: st
     return () => window.removeEventListener("keydown", onKey, true);
   }, [recording, value, onChange]);
   return (
-    <div className="row">
+    <Row label="Record hotkey" note={recording && "Use ⌘, ⌃ or ⌥ with a letter, number or F-key. Esc cancels."}>
       <kbd className={recording ? "recording" : ""}>{recording ? "Press the keys…" : showHotkey(value)}</kbd>
       <button onClick={() => setRecording(!recording)}>{recording ? "Cancel" : "Change…"}</button>
-      {recording && <span className="hint">Use ⌘, ⌃ or ⌥ with a letter, number or F-key. Esc cancels.</span>}
-    </div>
+    </Row>
   );
 }
 
@@ -302,7 +358,8 @@ function Checks({ onResults }: { onResults?: (checks: Check[]) => void }) {
           <span className="mark">{MARKS[c.state]}</span>
           <div>
             <div>
-              <strong>{c.name}</strong> <span className="detail">{c.detail}</span>
+              <strong>{c.name}</strong>{" "}
+              <span className="detail">{c.state === "ok" && c.detail.includes("/models/") ? "Installed" : c.detail}</span>
             </div>
             {c.state !== "ok" && c.hint && c.action !== "download-models" && (
               <div className="hint selectable">{c.hint}</div>
@@ -372,9 +429,7 @@ function ClaudeConnections({ home }: { home: string }) {
   if (!view) return error ? <p className="error">{error}</p> : <p className="muted">Checking…</p>;
   return (
     <div className="checks">
-      <p className="hint">
-        Lets Claude search and read your meetings when you ask it about them. Nothing leaves the laptop until you do.
-      </p>
+      <p className="hint">Lets Claude search and read your meetings, only when you ask it about them.</p>
       {CLIENTS.map((client) => {
         const c = view[client.id];
         if (client.id === "code" && !c.installed && !c.connectedTo) return null;
@@ -420,7 +475,7 @@ function ClaudeConnections({ home }: { home: string }) {
 
 // ---- Notes folder and name, shared by Settings and Setup ----
 
-function FolderField({
+function FolderRow({
   view,
   value,
   onChange,
@@ -435,17 +490,31 @@ function FolderField({
     if (typeof folder === "string") onChange(folder === view.defaultNotesFolder ? null : folder);
   }
   return (
+    <Row
+      label="Notes folder"
+      note={
+        <>
+          <span className="path">{tilde(value || view.defaultNotesFolder, home)}</span>
+          {view.notesFolderOverridden && (
+            <div>MINUTELY_NOTES_DIR is set, so notes go to {tilde(view.notesFolderInUse, home)} for now.</div>
+          )}
+        </>
+      }
+    >
+      {value && <button onClick={() => onChange(null)}>Use default</button>}
+      <button onClick={choose}>Choose…</button>
+    </Row>
+  );
+}
+
+/** Launch at login was turned off in System Settings, so only the switch there can turn it on. */
+function LoginItemsNote() {
+  return (
     <>
-      <div className="row">
-        <code className="path">{tilde(value || view.defaultNotesFolder, home)}</code>
-        <button onClick={choose}>Choose…</button>
-        {value && <button onClick={() => onChange(null)}>Use default</button>}
-      </div>
-      {view.notesFolderOverridden && (
-        <p className="hint">
-          MINUTELY_NOTES_DIR is set, so notes go to {tilde(view.notesFolderInUse, home)} for now.
-        </p>
-      )}
+      Turned off in System Settings.{" "}
+      <button className="link" onClick={() => invoke("open_system_settings", { action: "login-items" })}>
+        Open Login Items
+      </button>
     </>
   );
 }
@@ -454,9 +523,11 @@ function FolderField({
 function TextField({
   value,
   placeholder,
+  short,
   onSave,
 }: {
   value: string;
+  short?: boolean;
   placeholder?: string;
   onSave: (value: string) => void;
 }) {
@@ -465,6 +536,7 @@ function TextField({
   return (
     <input
       type="text"
+      className={short ? "short" : undefined}
       value={draft}
       placeholder={placeholder}
       onChange={(e) => setDraft(e.target.value)}
@@ -476,14 +548,46 @@ function TextField({
 
 // ---- The Settings window ----
 
+const TABS = [
+  { id: "general", name: "General" },
+  { id: "calls", name: "Calls" },
+  { id: "setup", name: "Setup" },
+  { id: "about", name: "About" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
 export default function Settings() {
+  // Null until something picks one: General, or Setup when it needs attention.
+  const [picked, setTab] = useState<Tab | null>(null);
+  const [checks, setChecks] = useState<Check[]>([]);
   const [view, setView] = useState<View | null>(null);
   const [templates, setTemplates] = useState<string[]>([]);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
 
   const load = useCallback(() => {
-    invoke<View>("get_settings").then(setView, (e) => setError(String(e)));
+    invoke<View>("get_settings").then(
+      (v) => {
+        setView(v);
+        setTab((tab) => tab ?? (v.setupFailing ? "setup" : "general"));
+      },
+      (e) => setError(String(e)),
+    );
+  }, []);
+
+  const onChecks = useCallback(
+    (results: Check[]) => {
+      setChecks(results);
+      load();
+    },
+    [load],
+  );
+
+  // "Finish setup…" in the menu, when this window is already there.
+  useEffect(() => {
+    const unlisten = listen<Tab>("settings-tab", ({ payload }) => setTab(payload));
+    return () => {
+      unlisten.then((f) => f());
+    };
   }, []);
 
   useEffect(() => {
@@ -496,14 +600,12 @@ export default function Settings() {
     };
   }, [load]);
 
-  async function save(change: Partial<Prefs>, what: string) {
+  async function save(change: Partial<Prefs>) {
     if (!view) return;
     try {
       const next = await invoke<View>("save_settings", { settings: { ...view.settings, ...change } });
       setView(next);
       setError("");
-      setSaved(`${what} saved.`);
-      setTimeout(() => setSaved((s) => (s === `${what} saved.` ? "" : s)), 2500);
     } catch (e) {
       setError(String(e));
     }
@@ -522,7 +624,7 @@ export default function Settings() {
         okLabel: "Delete audio",
         cancelLabel: "Cancel",
       }));
-    if (sure) save({ keepAudioDays: days }, "Audio");
+    if (sure) save({ keepAudioDays: days });
     else setView({ ...view });
   }
 
@@ -539,192 +641,178 @@ export default function Settings() {
   const s = view.settings;
   const templateChoices = templates.includes(s.template) ? templates : [s.template, ...templates];
 
+  const tab = picked ?? "general";
+  const calendar = s.useCalendar ?? !!view.calendarConnected;
+  const needs = (action: string, id: string) => checks.some((c) => c.id === id && c.state !== "ok" && c.action === action);
+  const toSetup = (
+    <button className="link" onClick={() => setTab("setup")}>
+      Open Setup
+    </button>
+  );
+
   return (
     <main className="settings">
-      <h1>Settings</h1>
-      <section className="form">
-        <label>Notes folder</label>
-        <div>
-          <FolderField view={view} value={s.notesFolder} onChange={(f) => save({ notesFolder: f }, "Notes folder")} />
-          <p className="hint">New notes go here. Notes already written stay where they are and still open.</p>
-        </div>
+      <nav className="tabs" role="tablist">
+        {TABS.map(({ id, name }) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            {name}
+            {id === "setup" && checks.some((c) => c.state === "problem") && (
+              <span className="dot" role="img" aria-label="Needs attention" />
+            )}
+          </button>
+        ))}
+      </nav>
+      {error && <p className="error">{error}</p>}
 
-        <label>Your name</label>
-        <div>
-          <TextField
-            value={s.userName ?? ""}
-            placeholder={view.defaultUserName}
-            onSave={(v) => save({ userName: v || null }, "Name")}
-          />
-          <p className="hint">
-            Used in the notes in place of “Me”.
-            {view.userNameOverridden && " MINUTELY_USER_NAME is set, so that wins for now."}
-          </p>
-        </div>
-
-        <label>Template</label>
-        <select value={s.template} onChange={(e) => save({ template: e.target.value }, "Template")}>
-          {templateChoices.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-
-        <label>Model</label>
-        <select value={s.model} onChange={(e) => save({ model: e.target.value }, "Model")}>
-          {view.models.map((m) => (
-            <option key={m} value={m}>
-              {MODEL_NAMES[m] ?? m}
-            </option>
-          ))}
-        </select>
-
-        <label>Record hotkey</label>
-        <HotkeyField value={s.hotkey} onChange={(hotkey) => save({ hotkey }, "Hotkey")} />
-
-        <label>Launch at login</label>
-        <div>
-          <label className="toggle">
-            <input
-              type="checkbox"
+      {tab === "general" && (
+        <>
+          <Group>
+            <Row
+              label="Your name in the notes"
+              note={view.userNameOverridden && "MINUTELY_USER_NAME is set, so that wins for now."}
+            >
+              <TextField
+                value={s.userName ?? ""}
+                placeholder={view.defaultUserName}
+                onSave={(v) => save({ userName: v || null })}
+              />
+            </Row>
+            <Toggle
+              label="Open at login"
+              note={
+                view.launchAtLogin === null ? (
+                  "Only in the built app."
+                ) : view.launchAtLoginNeedsApproval ? (
+                  <LoginItemsNote />
+                ) : null
+              }
               checked={!!view.launchAtLogin}
               disabled={view.launchAtLogin === null}
-              onChange={(e) => setLogin(e.target.checked)}
-            />{" "}
-            Open Minutely when you log in
-          </label>
-          {view.launchAtLogin === null && <p className="hint">Only in the built app, not a development build.</p>}
-          {view.launchAtLoginNeedsApproval && (
-            <p className="hint">
-              Turned off under System Settings → General → Login Items.{" "}
-              <button className="small" onClick={() => invoke("open_system_settings", { action: "login-items" })}>
-                Open Login Items
-              </button>
-            </p>
-          )}
-        </div>
+              onChange={setLogin}
+            />
+          </Group>
 
-        <label>Calendar</label>
-        <div>
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={s.useCalendar ?? !!view.calendarConnected}
-              onChange={(e) => save({ useCalendar: e.target.checked }, "Calendar")}
-            />{" "}
-            Use my calendar
-          </label>
-          <p className="hint">
-            A recording takes the title of the calendar meeting it's in, found through Claude's Microsoft 365
-            connector. The scratchpad shows it, with Change if it's the wrong one.
-            {view.calendarConnected === false &&
-              " Microsoft 365 isn't connected in Claude yet: connect it in claude.ai, Settings → Connectors."}
-          </p>
-        </div>
+          <Group title="Recordings">
+            <HotkeyRow value={s.hotkey} onChange={(hotkey) => save({ hotkey })} />
+            <Row
+              label="Keep audio for"
+              note={s.keepAudioDays === 0 ? "Audio is kept for ever." : "Notes and transcripts are always kept. 0 keeps audio too."}
+            >
+              <TextField
+                short
+                value={String(s.keepAudioDays)}
+                onSave={(v) => {
+                  const days = Number.parseInt(v, 10);
+                  if (Number.isFinite(days) && days >= 0) saveKeepAudio(days);
+                  else setView({ ...view });
+                }}
+              />
+              <span>days</span>
+            </Row>
+          </Group>
 
-        <label>Teams calls</label>
-        <div>
-          <label className="toggle">
-            <input
-              type="checkbox"
+          <Group title="Notes">
+            <FolderRow view={view} value={s.notesFolder} onChange={(f) => save({ notesFolder: f })} />
+            <Row label="Template">
+              <select value={s.template} onChange={(e) => save({ template: e.target.value })}>
+                {templateChoices.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row label="Claude model">
+              <select value={s.model} onChange={(e) => save({ model: e.target.value })}>
+                {view.models.map((m) => (
+                  <option key={m} value={m}>
+                    {MODEL_NAMES[m] ?? m}
+                  </option>
+                ))}
+              </select>
+            </Row>
+          </Group>
+        </>
+      )}
+
+      {tab === "calls" && (
+        <>
+          <Group title="Calendar">
+            <Toggle
+              label="Use my calendar"
+              note={
+                view.calendarConnected === false
+                  ? "Connect Microsoft 365 first: claude.ai, Settings → Connectors."
+                  : "Names each recording after its meeting."
+              }
+              checked={calendar}
+              onChange={(on) => save({ useCalendar: on })}
+            />
+          </Group>
+
+          <Group title="Teams calls">
+            <Toggle
+              label="Ask to record when I join"
               checked={s.askToRecord}
-              onChange={(e) => save({ askToRecord: e.target.checked }, "Teams calls")}
-            />{" "}
-            Ask to record when I join a Teams call
-          </label>
-          <p className="hint">
-            A notification with Record when Teams starts using your mic, named after the calendar meeting when there
-            is one.
-          </p>
-          {(s.useCalendar ?? !!view.calendarConnected) && (
-            <>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={s.startAutomatically}
-                  onChange={(e) => save({ startAutomatically: e.target.checked }, "Start automatically")}
-                />{" "}
-                Start automatically
-              </label>
-              <p className="hint">
-                Joining a Teams meeting that's on your calendar starts recording without asking. A notification
-                reminds you to tell everyone, with Stop. Calls that aren't on the calendar still ask.
-              </p>
-            </>
-          )}
-          <label className="toggle">
-            <input
-              type="checkbox"
+              onChange={(on) => save({ askToRecord: on })}
+            />
+            {calendar && (
+              <Toggle
+                label="Start automatically"
+                note="Only for meetings on my calendar."
+                checked={s.startAutomatically}
+                onChange={(on) => save({ startAutomatically: on })}
+              />
+            )}
+            <Toggle
+              label="Stop when the call ends"
               checked={s.stopWithCall}
-              onChange={(e) => save({ stopWithCall: e.target.checked }, "Teams calls")}
-            />{" "}
-            Stop when the call ends
-          </label>
-          <p className="hint">
-            A recording of a Teams call stops a few seconds after you leave. If you join again, you're asked again.
-            Recordings that aren't of a Teams call carry on until you stop them, or after 10 minutes of silence.
-          </p>
-        </div>
+              onChange={(on) => save({ stopWithCall: on })}
+            />
+          </Group>
 
-        <label>Who said what</label>
-        <div>
-          <label className="toggle">
-            <input type="checkbox" checked={s.diarize} onChange={(e) => save({ diarize: e.target.checked }, "Who said what")} />{" "}
-            Tell speakers apart
-          </label>
-          <p className="hint">
-            The transcript shows who is talking on the other side, instead of putting everyone under "Others". It
-            happens on this Mac, and needs the speaker separation model under Setup.
-          </p>
-          <label className="toggle">
-            <input
-              type="checkbox"
+          <Group title="Who said what">
+            <Toggle
+              label="Tell speakers apart"
+              note={s.diarize && needs("download-models", "voices-model") && <>Needs a small download. {toSetup}</>}
+              checked={s.diarize}
+              onChange={(on) => save({ diarize: on })}
+            />
+            <Toggle
+              label="Read names from Teams"
+              note={
+                s.diarize && s.teamsNames && needs("allow-accessibility", "teams-names") && (
+                  <>Needs Accessibility. {toSetup}</>
+                )
+              }
               checked={s.teamsNames}
               disabled={!s.diarize}
-              onChange={(e) => save({ teamsNames: e.target.checked }, "Who said what")}
-            />{" "}
-            Read names from Teams
-          </label>
-          <p className="hint">
-            While you record, Minutely notes whose Teams tile lights up as they speak. It needs Accessibility, under
-            Setup. Name anyone it misses in the meeting's Who's who tab.
-          </p>
-        </div>
-
-        <label>Keep audio for</label>
-        <div>
-          <div className="row">
-            <TextField
-              value={String(s.keepAudioDays)}
-              onSave={(v) => {
-                const days = Number.parseInt(v, 10);
-                if (Number.isFinite(days) && days >= 0) saveKeepAudio(days);
-                else setView({ ...view });
-              }}
+              onChange={(on) => save({ teamsNames: on })}
             />
-            <span>days</span>
-          </div>
-          <p className="hint">
-            {s.keepAudioDays === 0
-              ? "Audio is kept for ever."
-              : "After that the recordings are deleted for good, unless a meeting has no transcript yet; transcripts and notes stay. 0 keeps audio for ever."}
-          </p>
-        </div>
-      </section>
-      <p className={error ? "error" : "message"}>{error || saved || " "}</p>
+          </Group>
+        </>
+      )}
 
-      <h2>Setup</h2>
-      <Checks onResults={load} />
+      {/* Always there, so the checks run whichever tab is open. The key runs them again when what they check changes. */}
+      <div hidden={tab !== "setup"}>
+        <Group title="Checks">
+          <Checks key={`${s.diarize} ${s.teamsNames}`} onResults={onChecks} />
+        </Group>
+        <Group title="Ask Claude about your meetings">
+          <ClaudeConnections home={homeOf(view)} />
+        </Group>
+      </div>
 
-      <h2>Claude</h2>
-      <ClaudeConnections home={homeOf(view)} />
-
-      <h2>Logs</h2>
-      <CollectLogs home={homeOf(view)} />
-
-      <h2>About</h2>
-      <About />
+      {tab === "about" && (
+        <>
+          <Group>
+            <About />
+          </Group>
+          <Group title="Report a problem">
+            <CollectLogs home={homeOf(view)} />
+          </Group>
+        </>
+      )}
     </main>
   );
 }
@@ -743,7 +831,7 @@ function About() {
     </a>
   );
   return (
-    <div>
+    <div className="pad">
       <p>Minutely {version}</p>
       <p className="hint">
         Speakers are told apart by {link("https://github.com/FluidInference/FluidAudio", "FluidAudio")} (Apache 2.0),
@@ -785,10 +873,10 @@ function CollectLogs({ home }: { home: string }) {
   }
 
   return (
-    <div>
+    <div className="pad">
       <p className="hint">
-        Copies the app's log and the logs of your last 5 meetings into one folder, to send with a problem report. It
-        leaves out the audio, transcripts, bullets and notes.
+        Puts the app's log and your last 5 meetings' logs in a folder to send. No audio, transcripts, bullets or
+        notes.
       </p>
       <div className="row">
         <button onClick={collect} disabled={busy}>
@@ -847,45 +935,29 @@ export function Setup() {
         the notes. Audio never leaves the laptop.
       </p>
 
-      <section className="form">
-        <label>Your name</label>
-        <div>
+      <Group>
+        <Row label="Your name in the notes">
           <input
             type="text"
             value={draft.userName ?? ""}
             placeholder={view.defaultUserName}
             onChange={(e) => setDraft({ ...draft, userName: e.target.value })}
           />
-          <p className="hint">Used in the notes in place of “Me”.</p>
-        </div>
-
-        <label>Notes folder</label>
-        <FolderField view={view} value={draft.notesFolder} onChange={(f) => setDraft({ ...draft, notesFolder: f })} />
-
+        </Row>
+        <FolderRow view={view} value={draft.notesFolder} onChange={(f) => setDraft({ ...draft, notesFolder: f })} />
         {view.launchAtLogin !== null && (
-          <>
-            <label>Launch at login</label>
-            <div>
-              <label className="toggle">
-                <input type="checkbox" checked={login} onChange={(e) => setLogin(e.target.checked)} /> Open Minutely
-                when you log in
-              </label>
-              <p className="hint">So it's in the menu bar, ready to record, whenever your Mac is on.</p>
-              {view.launchAtLoginNeedsApproval && (
-                <p className="hint">
-                  Turned off under System Settings → General → Login Items.{" "}
-                  <button className="small" onClick={() => invoke("open_system_settings", { action: "login-items" })}>
-                    Open Login Items
-                  </button>
-                </p>
-              )}
-            </div>
-          </>
+          <Toggle
+            label="Open at login"
+            note={view.launchAtLoginNeedsApproval ? <LoginItemsNote /> : "So it's ready to record whenever your Mac is on."}
+            checked={login}
+            onChange={setLogin}
+          />
         )}
-      </section>
+      </Group>
 
-      <h2>Checks</h2>
-      <Checks onResults={onResults} />
+      <Group title="Checks">
+        <Checks onResults={onResults} />
+      </Group>
 
       {error && <p className="error">{error}</p>}
       <div className="row done">

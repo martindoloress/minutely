@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use store::settings::{default_notes_folder, MODELS};
 use store::Settings;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::recorder::sidecar;
@@ -87,6 +87,12 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
     crate::show_window(app, SETTINGS, "Minutely Settings", (580.0, 720.0))
 }
 
+/// Settings on its Setup tab. A window that's only being made now opens there by itself when a check is failing.
+pub fn open_setup_tab(app: &AppHandle) -> tauri::Result<()> {
+    open_settings(app)?;
+    app.emit_to(SETTINGS, "settings-tab", "setup")
+}
+
 /// What the Settings window shows.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +111,8 @@ pub struct View {
     launch_at_login_needs_approval: bool,
     /// From the last checks: what "Use my calendar" means while it's unset.
     calendar_connected: Option<bool>,
+    /// The window opens on Setup while a check is failing.
+    setup_failing: bool,
 }
 
 fn view(app: &AppHandle, settings: Settings) -> View {
@@ -119,6 +127,7 @@ fn view(app: &AppHandle, settings: Settings) -> View {
         launch_at_login: login.map(|s| s != login_item::Status::Off),
         launch_at_login_needs_approval: login == Some(login_item::Status::NeedsApproval),
         calendar_connected: *app.state::<Prefs>().calendar_connected.lock().unwrap(),
+        setup_failing: app.state::<Prefs>().setup_failing(),
         settings,
     }
 }
@@ -327,7 +336,7 @@ mod login_item {
     pub fn set(enabled: bool) -> Result<(), String> {
         use objc2_service_management::SMAppService;
         if !bundled() {
-            return Err("Launch at login only works in the built app, not a development build.".into());
+            return Err("Open at login only works in the built app, not a development build.".into());
         }
         let service = unsafe { SMAppService::mainAppService() };
         let result = unsafe { if enabled { service.registerAndReturnError() } else { service.unregisterAndReturnError() } };
@@ -347,6 +356,6 @@ mod login_item {
 
     #[cfg(not(target_os = "macos"))]
     pub fn set(_enabled: bool) -> Result<(), String> {
-        Err("Launch at login isn't available on this system yet.".into())
+        Err("Open at login isn't available on this system yet.".into())
     }
 }

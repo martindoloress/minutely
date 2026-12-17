@@ -38,7 +38,7 @@ A **Welcome to Minutely** window opens.
 
 - **Your name**: used in the notes instead of "Me".
 - **Notes folder**: where notes are saved. The default is fine.
-- **Launch at login**: leave it ticked, so Minutely is always in the menu bar ready to record.
+- **Open at login**: leave it on, so Minutely is always in the menu bar ready to record.
 
 Under **Checks**, each item should end up with a tick:
 
@@ -74,11 +74,11 @@ With the Microsoft 365 connector connected, Minutely uses your Outlook calendar:
 - **When you join a Teams call**, a notification asks you to record it, named after the calendar meeting when there is one. Click **Record**. The first time, allow Minutely's notifications when macOS asks.
 - **The menu's Meetings** list shows today's meetings and who's invited. **Sync calendar** refreshes it.
 - **The notes** take the meeting's title and use the names of the people invited. The scratchpad shows which meeting it picked, with **Change** if it's the wrong one.
-- **Start automatically** (off unless you turn it on, in **Settings → Teams calls**): joining a Teams meeting that's on your calendar starts recording without asking, and a notification reminds you to tell everyone, with **Stop**. Stopping within 30 seconds keeps nothing. Calls that aren't on the calendar still ask.
+- **Start automatically** (off unless you turn it on, in **Settings → Calls**): joining a Teams meeting that's on your calendar starts recording without asking, and a notification reminds you to tell everyone, with **Stop**. Stopping within 30 seconds keeps nothing. Calls that aren't on the calendar still ask.
 
 - **Stop when the call ends** (on unless you turn it off, in the same place): the recording stops about 5 seconds after you leave the Teams call, or 30 if Minutely can't tell that you left (it needs Accessibility for that). If you rejoin after it has stopped, you're asked again and it's a new recording.
 
-To turn the calendar off, untick **Use my calendar** in Settings. To stop the prompts, untick **Ask to record when I join a Teams call**.
+To stop using the calendar, turn off **Use my calendar** in **Settings → Calls**. To stop the prompts, turn off **Ask to record when I join** there.
 
 ### Getting names right
 
@@ -118,15 +118,20 @@ When a group call has voices without a name, the **Notes ready** notification sa
 
 Names you pick always win over the ones Minutely found. Please check the automatic ones too: a wrong name is the most useful thing you can report.
 
-To turn this off, untick **Tell speakers apart** or **Read names from Teams** under **Who said what** in Settings.
+To stop this, turn off **Tell speakers apart** or **Read names from Teams** in **Settings → Calls**.
 
 ## Settings
 
-Settings (**Settings…** in the menu) has the template, which Claude model writes the notes, the hotkey, the calendar and Teams call options, who said what, and how long audio is kept. **About**, at the bottom, has the version and credits.
+**Settings…** in the menu has four tabs:
+
+- **General**: your name in the notes, opening at login, the hotkey, how long audio is kept, the notes folder, the template and which Claude model writes the notes.
+- **Calls**: the calendar, what happens when you join and leave a Teams call, and who said what.
+- **Setup**: the permissions, downloads and Claude connection Minutely needs. A red dot means something there needs fixing.
+- **About**: the version, credits and **Collect logs**.
 
 ### Asking Claude about past meetings (optional)
 
-Under **Settings → Claude**, click **Add** next to Claude Desktop or Claude Code. Then you can ask Claude things like "what did we decide about the rollout last week?" and it searches your notes. Restart Claude Desktop, or start a new Claude Code session, after adding it.
+Under **Ask Claude about your meetings** in **Settings → Setup**, click **Add** next to Claude Desktop or Claude Code. Then you can ask Claude things like "what did we decide about the rollout last week?" and it searches your notes. Restart Claude Desktop, or start a new Claude Code session, after adding it.
 
 ## When something goes wrong
 
@@ -134,7 +139,7 @@ If notes fail, you get a notification and the menu shows **⚠️ Notes failed�
 
 To report a problem:
 
-1. Open **Settings…** and click **Collect logs**, near the bottom. A folder opens in Finder.
+1. Open **Settings…** and click **Collect logs** in the **About** tab. A folder opens in Finder.
 2. Send that folder along with a sentence on what happened.
 
 That folder has no audio, transcripts, bullets or notes. It does contain your Mac's username, your microphone's name and the names of the apps whose sound was recorded.
@@ -157,6 +162,6 @@ macOS blocks the dmg and then the app again, just like the first install, so you
 
 **Coming from 1.0.0?** The setup window doesn't open again, so do these once:
 
-1. Open **Settings…** and scroll down to **Setup**. Click **Download** to get the speaker separation model (21 MB).
+1. Open **Settings…** and go to the **Setup** tab. Click **Download** to get the speaker separation model (21 MB).
 2. Next to **Read names from Teams**, click **Allow…** and turn on Minutely in the Accessibility list.
 3. For meeting titles and names from your calendar, connect Microsoft 365 as in "What you need" above.

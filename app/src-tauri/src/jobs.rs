@@ -353,7 +353,7 @@ pub fn clicked(app: &AppHandle, id: &str) {
     } else if id.starts_with("speed:") {
         crate::recorder::explain_speed(app);
     } else if id.starts_with("models:") {
-        let _ = crate::settings::open_settings(app);
+        let _ = crate::settings::open_setup_tab(app);
     } else if id.starts_with("call:") || id.starts_with("recording:") {
         crate::calls::clicked(app, id);
     }
