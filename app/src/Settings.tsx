@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -707,7 +708,46 @@ export default function Settings() {
 
       <h2>Logs</h2>
       <CollectLogs home={homeOf(view)} />
+
+      <h2>About</h2>
+      <About />
     </main>
+  );
+}
+
+// ---- Version and credits. The voice models' licence (CC BY 4.0) asks for them in the app. ----
+
+function About() {
+  const [version, setVersion] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    getVersion().then(setVersion, () => {});
+  }, []);
+  const link = (url: string, text: string) => (
+    <a href={url} target="_blank" rel="noreferrer">
+      {text}
+    </a>
+  );
+  return (
+    <div>
+      <p>Minutely {version}</p>
+      <p className="hint">
+        Speakers are told apart by {link("https://github.com/FluidInference/FluidAudio", "FluidAudio")} (Apache 2.0),
+        with {link("https://huggingface.co/FluidInference/speaker-diarization-coreml", "models")} from pyannote,
+        WeSpeaker and BUT Speech@FIT, converted to Core ML by Fluid Inference (
+        {link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}).
+      </p>
+      <p className="hint">
+        Speech becomes text with {link("https://github.com/ggml-org/whisper.cpp", "whisper.cpp")}, OpenAI's Whisper
+        and Silero VAD (MIT).
+      </p>
+      <div className="row">
+        <button onClick={() => invoke("open_licences").then(() => setError(""), (e) => setError(String(e)))}>
+          Licences
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 

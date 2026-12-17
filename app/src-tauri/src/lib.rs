@@ -312,6 +312,7 @@ pub fn run() {
             settings::set_launch_at_login,
             settings::run_checks,
             settings::open_system_settings,
+            settings::open_licences,
             models::download_models,
             models::cancel_model_download,
             models::model_download_status,

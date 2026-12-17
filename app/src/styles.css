@@ -803,6 +803,10 @@ h1 {
   margin: 4px 0 0;
 }
 
+.settings a {
+  color: #0a84ff;
+}
+
 .settings .selectable {
   user-select: text;
   -webkit-user-select: text;

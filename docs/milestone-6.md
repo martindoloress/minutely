@@ -247,3 +247,7 @@ Plan for way 3 of "Who said what" in [milestone 5](milestone-5.md): tell the voi
   - **The tab's count** is the notification's: a voice under 10 seconds has a card but isn't counted.
   - **Tried in the dev app** on a scratch copy of the four-person call, with made-up names: pick, type, "Same person as…", the question about one name for two voices, Save, and the notes written again with the names. Then from the audio again: "Telling voices apart…" showed, the picks came back on the same voices, and the one left unnamed was counted.
   - **Not checked yet:** hearing a ▶ clip (it's cut and decoded right), the real notification, which needs the built app, and the light-mode colours by eye.
+- **2026-12-17:** step 8, the credits, guide and version 1.1.0. The clean install (the checkpoint) is still to do.
+  - **Credits:** `THIRD_PARTY.md` has the models' credits, as their `NOTICE.md` asks at the pinned commit, and the licence texts for FluidAudio, VBx, fastcluster, whisper.cpp, Whisper and Silero. The app bundles it as `THIRD_PARTY.txt`. About in Settings has the version, the short credits and a Licences button, and `release.sh` checks the file is in the app.
+  - The Rust and JavaScript libraries are only pointed to, through the lock files: their licence texts aren't bundled.
+  - **Guide:** keeping Teams in gallery view, the Who's who tab, what to say to the people on the call, reporting a wrong name, and what to do once when updating from 1.0.0. Setup doesn't open again by itself, so the new model and Accessibility have to be turned on in Settings.

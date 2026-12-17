@@ -7,7 +7,7 @@ This is a beta, so a couple of things are rougher than a finished app: macOS war
 ## What you need
 
 - A Mac with Apple silicon (M1 or later).
-- About 2 GB of free space, for the speech model.
+- About 2 GB of free space, for the speech models.
 - Claude Code, signed in with your company account. If you don't have it, install it from https://claude.com/claude-code, then run `claude` in Terminal and log in with `/login`.
 - For meeting titles and names from your calendar (optional): Claude's **Microsoft 365** connector, connected in the same account. In claude.ai, open **Settings → Connectors** and connect Microsoft 365.
 
@@ -15,9 +15,10 @@ This is a beta, so a couple of things are rougher than a finished app: macOS war
 
 - **Audio never leaves your Mac.** Recordings are kept for 7 days (you can change that in Settings), then deleted. Transcripts and notes are kept.
 - **The transcript goes to Claude**, through your own Claude Code, to write the notes. With the calendar on, Claude also reads your Outlook calendar through the Microsoft 365 connector, to find the meeting's title and who was invited. Nothing else is sent anywhere.
+- **Telling voices apart happens on your Mac too.** Minutely doesn't keep voiceprints, so it can't recognise anyone from one meeting to the next.
 - Notes are saved as files in `Documents/Meeting Notes`.
 
-**Tell people on the call that you're recording**, the same as you would with Teams' own recording. That matters most with **Start automatically** on, when recording begins as soon as you join.
+**Tell people on the call that you're recording**, the same as you would with Teams' own recording. Nothing in Teams shows them that Minutely is running, so it's up to you: "I'm taking notes with a tool that records on my laptop, is that OK with everyone?" That matters most with **Start automatically** on, when recording begins as soon as you join. The rules on recording calls, and on sharing what was said, differ between states and countries. If someone isn't happy with it, stop the recording.
 
 ## Install
 
@@ -47,9 +48,10 @@ Under **Checks**, each item should end up with a tick:
 | System audio | Nothing yet. macOS asks the first time you record. |
 | whisper-cli | Nothing. It comes with Minutely. |
 | Whisper model and Voice detection model | Click **Download the models**. It's about 1.6 GB and takes a few minutes. You can close the window while it downloads. |
-| Speaker separation model (optional) | The same button downloads it (21 MB). With it, a group call's transcript says `Speaker 1`, `Speaker 2` instead of `Others` for everyone. |
-| Read names from Teams (optional) | Click **Allow…**, then turn on Minutely in the **Accessibility** list. While recording, Minutely notes whose tile Teams lights up as speaking. It only reads, and nobody in the call sees anything. It doesn't put names in the transcript yet. |
+| Speaker separation model (optional) | The same button downloads it (21 MB). It tells the people on a group call apart. Without it, everyone else is `Others` in the transcript. |
+| Read names from Teams (optional) | Click **Allow…**, then turn on Minutely in the **Accessibility** list. While recording, Minutely notes whose tile Teams lights up as speaking, and uses that to put names in the transcript. It only reads Teams' window: it never clicks or types, and nobody in the call sees anything. |
 | Claude Code | It should say **Logged in**. If not, see "What you need" above. |
+| Calendar (optional) | It says **Microsoft 365 connected** if you set up the connector. See "What you need" above. |
 | Notes folder | Nothing, unless you chose a folder Minutely can't write to. |
 
 Then click **Start using Minutely**. If something still needs fixing, the button says **Finish later**, and the menu shows **⚠️ Finish setup…** until it's done.
@@ -76,6 +78,16 @@ With the Microsoft 365 connector connected, Minutely uses your Outlook calendar:
 
 To turn the calendar off, untick **Use my calendar** in Settings. To stop the prompts, untick **Ask to record when I join a Teams call**.
 
+### Getting names right
+
+On a group call, Minutely tells the voices apart, then works out whose they are from Teams. For that to work:
+
+- **Keep Teams in gallery view**, and don't minimise it or cover it with other windows for the whole call.
+- **You can still share your screen or switch windows.** Minutely only needs to see each person speak for a few seconds at some point in the call. Someone who only speaks while you're sharing may be left without a name.
+- **People sharing one meeting-room microphone** usually come out as one voice, under the room's name.
+
+Names only come from Teams when Teams is in English. Where Teams doesn't give a name, Minutely can also use what was said, such as someone introducing themselves. If it isn't sure, it leaves the voice as `Speaker 1`, `Speaker 2` and so on.
+
 Things Minutely may tell you while recording:
 
 - **No call audio**: nothing is coming from the call. That's fine if the others are just quiet. Otherwise check that the call plays through this Mac, and that Minutely is allowed under **System Settings → Privacy & Security → Screen & System Audio Recording**, in **System Audio Recording Only**.
@@ -86,7 +98,21 @@ Things Minutely may tell you while recording:
 
 Choose **Open notes** in the menu to see every meeting. You can search them, rename a meeting, delete one, copy the notes (they paste nicely into Teams), or write them again with another template.
 
-Settings (**Settings…** in the menu) has the template, which Claude model writes the notes, the hotkey, the calendar and Teams call options, and how long audio is kept.
+### Who's who
+
+When a group call has voices without a name, the **Notes ready** notification says so ("2 voices unnamed. Who's who?"). Click it, or open the meeting and choose the **Who's who** tab.
+
+1. Each voice has a card with a few things it said. **▶ Play** plays about 5 seconds of it, out loud, while the meeting's audio is still kept.
+2. Pick who it is from the list, or choose **Type a name…**. If one person was split into two voices, choose **Same person as**. If a name is wrong and you don't know whose voice it is, choose **Not known**.
+3. Click **Save**. The transcript gets the names straight away. Minutely then asks whether to write the notes again: that replaces the notes, including any changes you made to them.
+
+Names you pick always win over the ones Minutely found. Please check the automatic ones too: a wrong name is the most useful thing you can report.
+
+To turn this off, untick **Tell speakers apart** or **Read names from Teams** under **Who said what** in Settings.
+
+## Settings
+
+Settings (**Settings…** in the menu) has the template, which Claude model writes the notes, the hotkey, the calendar and Teams call options, who said what, and how long audio is kept. **About**, at the bottom, has the version and credits.
 
 ### Asking Claude about past meetings (optional)
 
@@ -98,7 +124,7 @@ If notes fail, you get a notification and the menu shows **⚠️ Notes failed�
 
 To report a problem:
 
-1. Open **Settings…** and click **Collect logs** at the bottom. A folder opens in Finder.
+1. Open **Settings…** and click **Collect logs**, near the bottom. A folder opens in Finder.
 2. Send that folder along with a sentence on what happened.
 
 That folder has no audio, transcripts, bullets or notes. It does contain your Mac's username, your microphone's name and the names of the apps whose sound was recorded.
@@ -106,6 +132,8 @@ That folder has no audio, transcripts, bullets or notes. It does contain your Ma
 ## Feedback
 
 Please keep a running list of anything that got in your way or confused you, however small, and send it over. Don't paste meeting content in it; describe what happened instead.
+
+For a wrong or missing name, say which Teams view you were in (gallery or speaker), whether anyone was sharing their screen, and whether anyone was in a meeting room. Leave out who it was and what they said.
 
 ## Updating
 
@@ -116,3 +144,9 @@ There's no automatic update yet. When you get a new dmg:
 3. Open Minutely from Applications.
 
 macOS blocks the dmg and then the app again, just like the first install, so you'll click **Open Anyway** twice. Your settings, notes and permissions are kept.
+
+**Coming from 1.0.0?** The setup window doesn't open again, so do these once:
+
+1. Open **Settings…** and scroll down to **Setup**. Click **Download** to get the speaker separation model (21 MB).
+2. Next to **Read names from Teams**, click **Allow…** and turn on Minutely in the Accessibility list.
+3. For meeting titles and names from your calendar, connect Microsoft 365 as in "What you need" above.

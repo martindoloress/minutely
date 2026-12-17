@@ -4,6 +4,7 @@ Meeting notes without a bot joining the call. Minutely sits in the macOS menu ba
 
 - **Audio never leaves your Mac.** It's kept for 7 days by default, then deleted.
 - **Only the transcript goes to Claude**, through `claude -p` on your signed-in account. There are no API keys anywhere.
+- **It knows who said what.** On group calls it tells the voices apart on your Mac and names them from Teams, and you can fix any it misses.
 - **Notes are plain markdown files** in `~/Documents/Meeting Notes/`, searchable in the app and, if you want, from Claude Desktop or Claude Code.
 
 ## Install
@@ -21,6 +22,7 @@ Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.m
 - **Open scratchpad** to jot bullets during the call; the notes take them into account.
 - **Stop** (or **⌘⇧R** again) when the call ends. Minutely also stops by itself after 10 minutes of silence.
 - A **Notes ready** notification appears a minute or two later. **Open notes** lists, searches, renames, regenerates and deletes meetings.
+- **Who's who**, in a meeting, names the voices Minutely couldn't. Keep Teams in gallery view so it can name most of them itself.
 - **Settings → Claude → Add** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
 - If something fails, **Settings → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
 
@@ -32,7 +34,7 @@ The app is a [Tauri 2](https://tauri.app) tray app (Rust + React) with three sid
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| `notes` CLI | `capture/` (Swift) | Records the mic and system audio (Core Audio taps), transcribes, writes notes with `claude -p`, runs the setup checks, downloads the models |
+| `notes` CLI | `capture/` (Swift) | Records the mic and system audio (Core Audio taps), transcribes, tells speakers apart with [FluidAudio](https://github.com/FluidInference/FluidAudio), writes notes with `claude -p`, runs the setup checks, downloads the models |
 | `whisper-cli` | built by `app/scripts/build-whisper.sh` | Speech to text, from a pinned whisper.cpp release, with Silero voice detection |
 | `minutely-mcp` | `crates/mcp` (Rust) | Read-only MCP server: `list_meetings`, `search_meetings`, `get_meeting` |
 
@@ -42,7 +44,7 @@ Data lives in `~/Library/Application Support/Minutely/`: `sessions/` (audio, tra
 
 ## Build from source
 
-You need Xcode 16 or later (Swift 6), Rust, Node and `brew install cmake`.
+You need Xcode 26 or later (Swift 6.2), Rust, Node and `brew install cmake`.
 
 ```sh
 cd capture && swift build              # the notes CLI on its own
@@ -68,5 +70,9 @@ git push origin v0.2.0
 
 - [docs/beta-guide.md](docs/beta-guide.md): the guide for testers.
 - [docs/scope.md](docs/scope.md): the MVP scope.
-- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-4.md](docs/milestone-4.md): how each milestone was planned and built, with the decisions made along the way.
+- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-6.md](docs/milestone-6.md): how each milestone was planned and built, with the decisions made along the way.
 - `eval/`: synthetic transcripts and a checklist for testing note quality (`eval/run.sh`).
+
+## Credits
+
+The third-party models and code Minutely uses, with their licences, are in [THIRD_PARTY.md](THIRD_PARTY.md).

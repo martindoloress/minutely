@@ -278,6 +278,14 @@ pub fn open_system_settings(app: AppHandle, action: String) -> Result<(), String
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Opens the third-party credits and licences. They're bundled as .txt, so they
+/// open on a Mac with no app for Markdown.
+#[tauri::command]
+pub fn open_licences(app: AppHandle) -> Result<(), String> {
+    let file = app.path().resource_dir().map_err(|e| e.to_string())?.join("THIRD_PARTY.txt");
+    app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Launch at login through `SMAppService.mainApp`: the app itself is the login
 /// item, so it shows as Minutely under Login Items and follows the app if it moves.
 mod login_item {

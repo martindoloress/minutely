@@ -71,6 +71,7 @@ check_app() {
     committed=$(git ls-files templates | sed 's|^templates/||' | sort)
     [ "$bundled" = "$committed" ] || fail "the bundled templates differ from the committed ones:
 $(printf '%s\n' "$bundled" "---" "$committed")"
+    cmp -s THIRD_PARTY.md "$a/Contents/Resources/THIRD_PARTY.txt" || fail "$a lacks the third-party credits"
 }
 check_app "$app"
 
