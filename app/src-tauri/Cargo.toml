@@ -36,7 +36,7 @@ objc2 = "0.6"
 core-foundation = "0.10"
 core-foundation-sys = "0.8"
 block2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSPasteboard", "NSPasteboardItem"] }
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSError", "NSBundle", "NSArray", "NSSet", "NSFileManager", "NSURL", "NSPathUtilities"] }
 objc2-service-management = { version = "0.3", features = ["SMAppService"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationTrigger", "UNNotificationAction", "UNNotificationCategory", "block2"] }
