@@ -33,6 +33,8 @@ tempfile = "3"
 # Notifications through UNUserNotificationCenter, so a click can open the meeting.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
 block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSError", "NSBundle", "NSArray", "NSSet", "NSFileManager", "NSURL", "NSPathUtilities"] }

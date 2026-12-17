@@ -188,6 +188,56 @@ pub fn post_with(id: &str, title: &str, body: &str, buttons: Option<Buttons>) ->
     false
 }
 
+/// Asks with an alert the system shows above every app, for when notifications
+/// can't be used. Waits for the answer, or until it's no longer `wanted`, which
+/// closes it: true for `yes`.
+pub fn alert(title: &str, body: &str, yes: &str, no: &str, wanted: impl Fn() -> bool) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use core_foundation::base::TCFType;
+        use core_foundation::dictionary::CFDictionary;
+        use core_foundation::string::CFString;
+        use core_foundation_sys::base::CFRelease;
+        use core_foundation_sys::user_notification::*;
+
+        let text = unsafe {
+            CFDictionary::from_CFType_pairs(&[
+                (CFString::wrap_under_get_rule(kCFUserNotificationAlertHeaderKey), CFString::new(title)),
+                (CFString::wrap_under_get_rule(kCFUserNotificationAlertMessageKey), CFString::new(body)),
+                (CFString::wrap_under_get_rule(kCFUserNotificationDefaultButtonTitleKey), CFString::new(yes)),
+                (CFString::wrap_under_get_rule(kCFUserNotificationAlternateButtonTitleKey), CFString::new(no)),
+            ])
+        };
+        let mut error = 0;
+        let alert = unsafe {
+            CFUserNotificationCreate(std::ptr::null(), 0.0, kCFUserNotificationNoteAlertLevel, &mut error, text.as_concrete_TypeRef())
+        };
+        if alert.is_null() {
+            eprintln!("minutely: couldn't show the alert ({error})");
+            return false;
+        }
+        let mut response = kCFUserNotificationCancelResponse;
+        // Not zero: no answer yet.
+        let answered = loop {
+            if unsafe { CFUserNotificationReceiveResponse(alert, 0.5, &mut response) } == 0 {
+                break true;
+            }
+            if !wanted() {
+                unsafe { CFUserNotificationCancel(alert) };
+                break false;
+            }
+        };
+        unsafe { CFRelease(alert as _) };
+        // The low two bits are the button; the rest are flags.
+        answered && response & 3 == kCFUserNotificationDefaultResponse
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (title, body, yes, no, wanted);
+        false
+    }
+}
+
 /// Takes a notification away once it no longer applies (the call audio came back).
 pub fn remove(id: &str) {
     #[cfg(target_os = "macos")]

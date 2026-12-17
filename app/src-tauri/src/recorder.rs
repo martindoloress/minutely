@@ -327,7 +327,7 @@ pub fn start_with(app: &AppHandle, event: Option<serde_json::Value>, automatic: 
         notify::remove(SILENCE_ID);
         notify::remove(MIC_ID);
         notify::remove(SPEED_ID);
-        crate::calls::recording_ended(&app);
+        crate::calls::recording_ended(&app, mistake);
 
         match (stopped, error) {
             (_, Some(message)) => show_error(&app, "Couldn't record", &message),

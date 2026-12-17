@@ -63,7 +63,7 @@ Minutely lives in the menu bar; it has no Dock icon.
 1. When the call starts, click the menu-bar icon and choose **Start recording**, or press **⌘⇧R**.
 2. **The first time**, macOS asks to let Minutely use the microphone and to record the computer's audio. Allow both: without the second one, only your side is recorded.
 3. To jot something down during the call, choose **Open scratchpad**. Each line becomes a timestamped bullet the notes take into account.
-4. When the call ends, choose **Stop** or press **⌘⇧R** again. If you forget, Minutely stops by itself: a minute after you leave a Teams call, or after 10 minutes of silence for anything else. Until it stops, your mic is still being recorded.
+4. When the call ends, choose **Stop** or press **⌘⇧R** again. If you forget, Minutely stops by itself: a few seconds after you leave a Teams call, or after 10 minutes of silence for anything else. Until it stops, your mic is still being recorded.
 
 A minute or two later you get a **Notes ready** notification. Click it to open the notes.
 
@@ -76,7 +76,7 @@ With the Microsoft 365 connector connected, Minutely uses your Outlook calendar:
 - **The notes** take the meeting's title and use the names of the people invited. The scratchpad shows which meeting it picked, with **Change** if it's the wrong one.
 - **Start automatically** (off unless you turn it on, in **Settings → Teams calls**): joining a Teams meeting that's on your calendar starts recording without asking, and a notification reminds you to tell everyone, with **Stop**. Stopping within 30 seconds keeps nothing. Calls that aren't on the calendar still ask.
 
-- **Stop when the call ends** (on unless you turn it off, in the same place): the recording stops once you've been out of the Teams call for a minute. If you drop out and rejoin within that minute, it carries on.
+- **Stop when the call ends** (on unless you turn it off, in the same place): the recording stops about 5 seconds after you leave the Teams call, or 30 if Minutely can't tell that you left (it needs Accessibility for that). If you rejoin after it has stopped, you're asked again and it's a new recording.
 
 To turn the calendar off, untick **Use my calendar** in Settings. To stop the prompts, untick **Ask to record when I join a Teams call**.
 

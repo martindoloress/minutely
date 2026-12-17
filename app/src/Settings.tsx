@@ -19,7 +19,7 @@ type Prefs = {
   askToRecord: boolean;
   /** A Teams meeting on the calendar starts recording when you join. */
   startAutomatically: boolean;
-  /** A recording of a Teams call stops a minute after the call ends. */
+  /** A recording of a Teams call stops a few seconds after the call ends. */
   stopWithCall: boolean;
   /** Tell speakers apart. */
   diarize: boolean;
@@ -662,8 +662,8 @@ export default function Settings() {
             Stop when the call ends
           </label>
           <p className="hint">
-            A recording of a Teams call stops a minute after you leave, so dropping out and joining again doesn't end
-            it. Recordings that aren't of a Teams call carry on until you stop them, or after 10 minutes of silence.
+            A recording of a Teams call stops a few seconds after you leave. If you join again, you're asked again.
+            Recordings that aren't of a Teams call carry on until you stop them, or after 10 minutes of silence.
           </p>
         </div>
 
