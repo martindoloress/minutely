@@ -19,7 +19,8 @@ enum VoiceNames {
     static let lagOn = 0.5
     static let lagOff = 1.5
 
-    /// A tile lit this long with no voice heard is frozen, not speaking.
+    /// A tile lit this long with no voice heard is frozen, not speaking, unless other tiles
+    /// changed after that: then it's someone pausing with their mic picking something up.
     static let maxSilence = 4.0
     /// One voice must do this much of the talking while a tile is lit, or that stretch says
     /// nothing: several voices under one highlight is a frozen window or cross-talk.
@@ -44,8 +45,9 @@ enum VoiceNames {
             var litSince: [String: Double] = [:], seenSince: [String: Double] = [:]
             for line in lines {
                 if let r = line.readable { readable = r }
-                if let name = line.tile { speaking[name] = line.speaking ?? false }
-                if let name = line.gone { speaking[name] = nil }
+                // Recordings from before 1.1.1 have Teams' tags in the names.
+                if let name = line.tile { speaking[TeamsTiles.person(name)] = line.speaking ?? false }
+                if let name = line.gone { speaking[TeamsTiles.person(name)] = nil }
                 for name in Set(speaking.keys).union(seenSince.keys) {
                     let inView = readable && speaking[name] != nil
                     Self.track(name, inView, line.t, &seenSince, &seen)
@@ -79,30 +81,43 @@ enum VoiceNames {
 
     // MARK: matching
 
-    /// What Teams' highlights say about each voice, by voice id, strongest first.
-    static func evidence(_ voices: [Voices.Voice], _ timeline: Timeline) -> [Int: [Voices.Evidence]] {
+    /// The highlights with Teams' lag taken off: the ones that say something, the ones that
+    /// don't, and how many of the good ones each voice led, by whose they were.
+    private static func sorted(_ voices: [Voices.Voice], _ timeline: Timeline) -> (good: [Stretch], blind: [Stretch], led: [Int: [String: Int]]) {
         var good: [Stretch] = [], blind: [Stretch] = []
-        var stretches: [Int: [String: Int]] = [:]
+        var led: [Int: [String: Int]] = [:]
         for raw in timeline.lit {
             let s = Stretch(name: raw.name, start: raw.start - lagOn, end: raw.end - lagOff)
             guard s.end > s.start else { continue }
+            if let quiet = silence(in: s, voices.flatMap(\.turns).filter { s.overlap($0.start, $0.end) > 0 }) {
+                let live = timeline.lit.contains { other in
+                    other.name != s.name && [other.start, other.end].contains { $0 > quiet && $0 < raw.end }
+                }
+                if !live {
+                    blind.append(s)
+                    continue
+                }
+            }
             var talk: [(id: Int, seconds: Double)] = []
-            var turns: [Voices.Turn] = []
             for v in voices {
-                let mine = v.turns.filter { s.overlap($0.start, $0.end) > 0 }
-                if mine.isEmpty { continue }
-                talk.append((v.id, mine.reduce(0) { $0 + s.overlap($1.start, $1.end) }))
-                turns += mine
+                let seconds = v.turns.reduce(0) { $0 + s.overlap($1.start, $1.end) }
+                if seconds > 0 { talk.append((v.id, seconds)) }
             }
             let leader = talk.max { $0.seconds < $1.seconds }
             let total = talk.reduce(0) { $0 + $1.seconds }
-            if silence(in: s, turns) >= maxSilence || (leader?.seconds ?? 0) < minLead * total {
+            if (leader?.seconds ?? 0) < minLead * total {
                 blind.append(s)
                 continue
             }
             good.append(s)
-            if let leader { stretches[leader.id, default: [:]][s.name, default: 0] += 1 }
+            if let leader { led[leader.id, default: [:]][s.name, default: 0] += 1 }
         }
+        return (good, blind, led)
+    }
+
+    /// What Teams' highlights say about each voice, by voice id, strongest first.
+    static func evidence(_ voices: [Voices.Voice], _ timeline: Timeline) -> [Int: [Voices.Evidence]] {
+        let (good, blind, stretches) = sorted(voices, timeline)
 
         // Walks every moment something changes, counting only moments with one voice talking.
         enum What { case voice(Int), lit(String), seen(String), blind }
@@ -149,20 +164,21 @@ enum VoiceNames {
         }
     }
 
-    /// The longest time in `s` with no voice talking.
-    private static func silence(in s: Stretch, _ turns: [Voices.Turn]) -> Double {
-        var heard = s.start, longest = 0.0
+    /// When the first long silence in `s` starts, if there is one.
+    private static func silence(in s: Stretch, _ turns: [Voices.Turn]) -> Double? {
+        var heard = s.start
         for t in turns.sorted(by: { $0.start < $1.start }) {
-            longest = max(longest, t.start - heard)
+            if t.start - heard >= maxSilence { return heard }
             heard = max(heard, t.end)
         }
-        return max(longest, s.end - heard)
+        return s.end - heard >= maxSilence ? heard : nil
     }
 
     /// The voices Teams names, by id. Two can get one name: one person the diarizer split.
-    static func match(_ evidence: [Int: [Voices.Evidence]]) -> [Int: String] {
+    static func match(_ evidence: [Int: [Voices.Evidence]], _ voices: [Voices.Voice]) -> [Int: String] {
+        let mixed = Set(voices.filter { $0.rest == true }.map(\.id))
         var claims: [String: [(id: Int, stretches: Int)]] = [:]
-        for (id, all) in evidence {
+        for (id, all) in evidence where !mixed.contains(id) {
             guard let e = all.first, e.seconds >= minSeconds, e.share >= minShare, e.cover >= minCover,
                   e.stretches > 0, usable(e.name) != nil else { continue }
             claims[e.name, default: []].append((id, e.stretches))
@@ -173,6 +189,72 @@ enum VoiceNames {
             for v in voices where voices.count == 1 || v.stretches > 1 { names[v.id] = name }
         }
         return names
+    }
+
+    // MARK: several people in one voice
+
+    /// The part of a turn that only one person's tile has to be lit for, to make it theirs.
+    static let minTurn = 0.5
+    /// A turn Teams doesn't settle is still theirs between two of their turns this close.
+    static let maxGap = 5.0
+
+    /// Splits a voice the diarizer made of several people, when Teams shows each of them
+    /// talking in turns of their own. Each part has to earn its name by the same limits as
+    /// any voice. The rest stays one voice with the old number, and only you can name it.
+    static func split(_ voices: inout Voices, timeline: Timeline) {
+        let before = match(evidence(voices.voices, timeline), voices.voices)
+        let good = sorted(voices.voices, timeline).good
+        for voice in voices.voices where before[voice.id] == nil && voice.source != .you && voice.rest != true
+            && !voices.voices.contains(where: { $0.sameAs == voice.id }) {
+            var owners = owners(of: voice.turns, good)
+            // A part that doesn't hold up goes back to the rest, and the others are tried without it.
+            while true {
+                let people = Set(owners.compactMap { $0 }).sorted()
+                if people.count < 2 { break }
+                let rest = zip(voice.turns, owners).filter { $0.1 == nil }.map(\.0)
+                var next = (voices.voices.map(\.id).max() ?? 0) + 1
+                var parts: [Voices.Voice] = []
+                if !rest.isEmpty { parts.append(Voices.Voice(id: voice.id, turns: rest, rest: true)) }
+                for name in people {
+                    let turns = zip(voice.turns, owners).filter { $0.1 == name }.map(\.0)
+                    parts.append(Voices.Voice(id: parts.isEmpty ? voice.id : next, turns: turns))
+                    if parts.last?.id == next { next += 1 }
+                }
+                let all = voices.voices.filter { $0.id != voice.id } + parts
+                let names = match(evidence(all, timeline), all)
+                let mine = Set(parts.compactMap { names[$0.id] })
+                // Nor may it cost another voice the name it had.
+                let lost = Set(before.filter { names[$0.key] == nil }.values)
+                let bad = people.filter { !mine.contains($0) || lost.contains($0) }
+                if bad.isEmpty {
+                    voices.voices = all.sorted { $0.id < $1.id }
+                    break
+                }
+                owners = owners.map { $0.flatMap { bad.contains($0) ? nil : $0 } }
+            }
+        }
+    }
+
+    /// Whose each turn is, or nil where Teams doesn't settle it.
+    private static func owners(of turns: [Voices.Turn], _ good: [Stretch]) -> [String?] {
+        let lit = turns.map { turn -> [String: Double] in // seconds with only that person lit
+            let near = good.filter { $0.overlap(turn.start, turn.end) > 0 }
+            let cuts = ([turn.start, turn.end] + near.flatMap { [max($0.start, turn.start), min($0.end, turn.end)] }).sorted()
+            return zip(cuts, cuts.dropFirst()).reduce(into: [:]) { out, cut in
+                let names = Set(near.filter { $0.overlap(cut.0, cut.1) > 0 }.map(\.name))
+                if names.count == 1, let name = names.first { out[name, default: 0] += cut.1 - cut.0 }
+            }
+        }
+        let clear = zip(turns, lit).map { turn, lit in
+            lit.first { $0.value >= minTurn * (turn.end - turn.start) && $0.value >= minShare * lit.values.reduce(0, +) }?.key
+        }
+        return turns.indices.map { i in
+            if let owner = clear[i] { return owner }
+            guard i > 0, i + 1 < turns.count, let owner = clear[i - 1], owner == clear[i + 1],
+                  turns[i].start - turns[i - 1].end <= maxGap, turns[i + 1].start - turns[i].end <= maxGap,
+                  lit[i].keys.allSatisfy({ $0 == owner }) else { return nil }
+            return owner
+        }
     }
 
     // MARK: spelling
@@ -206,8 +288,9 @@ enum VoiceNames {
     /// Names `voices` from what Teams showed. A name you picked is never touched. One
     /// from what was said stays unless Teams names that voice, or puts the name on another.
     static func apply(_ voices: inout Voices, timeline: Timeline?, invited: [String]) {
+        if let timeline { split(&voices, timeline: timeline) }
         let found = timeline.map { evidence(voices.voices, $0) } ?? [:]
-        let names = match(found)
+        let names = match(found, voices.voices)
         voices.teamsNames = timeline?.names
         for i in voices.voices.indices {
             let id = voices.voices[i].id

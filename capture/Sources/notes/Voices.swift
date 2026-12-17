@@ -25,6 +25,9 @@ struct Voices: Codable, Equatable {
         var clues: [String]?
         /// Why it's probably them, when the name is a guess.
         var reason: String?
+        /// What's left of a voice that was several people, once Teams' ones were split off.
+        /// It may still be more than one, so only you can name it.
+        var rest: Bool?
         var seconds: Double { turns.reduce(0) { $0 + $1.end - $1.start } }
     }
 
@@ -135,7 +138,7 @@ struct Voices: Codable, Equatable {
     /// Names voices by their label, with what each name rests on.
     mutating func set(_ names: [String: (name: String, source: Source, clues: [String]?, reason: String?)]) {
         for i in voices.indices {
-            guard let n = names["Speaker \(voices[i].id)"] else { continue }
+            guard voices[i].rest != true, let n = names["Speaker \(voices[i].id)"] else { continue }
             voices[i].name = n.name
             voices[i].source = n.source
             voices[i].clues = n.clues
@@ -325,7 +328,11 @@ enum Diarizer {
             turns: result.segments.map { ($0.speakerId, Double($0.startTimeSeconds), Double($0.endTimeSeconds)) },
             offset: meta?.others?.startOffsetSeconds ?? 0, model: model.revision ?? "",
             tookSeconds: tenths(Date().timeIntervalSince(started)))
-        if let before = Voices.load(session) { voices.carryPicks(from: before) }
+        if let before = Voices.load(session) {
+            // Split as they were before, so picks find their voices.
+            if TeamsTiles.enabled, let timeline = VoiceNames.timeline(session: session) { VoiceNames.split(&voices, timeline: timeline) }
+            voices.carryPicks(from: before)
+        }
         try voices.save(session)
         return voices
     }

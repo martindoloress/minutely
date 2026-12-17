@@ -85,6 +85,7 @@ On a group call, Minutely tells the voices apart, then works out whose they are 
 - **Keep Teams in gallery view**, and don't minimise it or cover it with other windows for the whole call.
 - **You can still share your screen or switch windows.** Minutely only needs to see each person speak for a few seconds at some point in the call. Someone who only speaks while you're sharing may be left without a name.
 - **People sharing one meeting-room microphone** usually come out as one voice, under the room's name.
+- **People who sound alike** can be heard as one voice. When Teams shows who was talking, Minutely splits them up again. A few short lines may stay as `Speaker N`.
 
 Names only come from Teams when Teams is in English. Where Teams doesn't give a name, Minutely can also use what was said, such as someone introducing themselves. For anyone still missing it makes its best guess from the whole conversation and the invite list, before it writes the notes. With nothing to go on, it leaves the voice as `Speaker 1`, `Speaker 2` and so on.
 

@@ -63,20 +63,31 @@ enum TeamsTiles {
         label.contains(tileMark) && !label.hasPrefix("Myself video")
     }
 
+    /// What Teams adds after the name of someone from outside, such as "External unfamiliar"
+    /// (seen 2026-12-17). It comes a moment after the tile does, and isn't part of the name.
+    private static let tags = [" Unverified", " External", " unfamiliar"]
+
+    /// The name without Teams' tags.
+    static func person(_ name: String) -> String {
+        var name = name
+        while let tag = tags.first(where: { name.hasSuffix($0) }) { name.removeLast(tag.count) }
+        return name.trimmingCharacters(in: .whitespaces)
+    }
+
     /// `"<name> Unverified, video is on, muted, Context menu is available"`.
     /// `texts`: the text shown in the tile, which settles names with a comma in them
     /// ("Shah, Priya"). `parts`: the style names of each part of the tile.
     static func parse(label: String, texts: [String], parts: [[String]]) -> Tile? {
         let shown = texts.map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { text in
-                !text.isEmpty && label.hasPrefix(text)
-                    && [",", " Unverified,"].contains { label.dropFirst(text.count).hasPrefix($0) }
+                guard !text.isEmpty, label.hasPrefix(text) else { return false }
+                let rest = label.dropFirst(text.count)
+                return rest.contains(",") && person(String(rest.prefix { $0 != "," })).isEmpty
             }
             .max { $0.count < $1.count }
-        var name = shown ?? String(label.prefix { $0 != "," })
-        let state = label.dropFirst(name.count)
-        if name.hasSuffix(" Unverified") { name.removeLast(" Unverified".count) } // a guest
-        name = name.trimmingCharacters(in: .whitespaces)
+        let full = shown ?? String(label.prefix { $0 != "," })
+        let state = label.dropFirst(full.count)
+        let name = person(full)
         guard !name.isEmpty, name != tileMark else { return nil }
         let words = state.lowercased().split { !$0.isLetter }
         let light = parts.first { $0.contains(litClass) } ?? parts.first { $0.contains(partClass) }

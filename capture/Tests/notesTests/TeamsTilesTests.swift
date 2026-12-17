@@ -32,6 +32,9 @@ import Testing
         let role = try #require(tile("Sam Ito, Has control of production tools, Context menu is available", Self.lit))
         #expect(role.name == "Sam Ito" && !role.muted && role.lit)
         #expect(tile("Sam Ito, unmuted, Context menu is available")?.muted == false)
+        let outside = try #require(tile("Ana Ruiz External unfamiliar, muted, Context menu is available"))
+        #expect(outside.name == "Ana Ruiz" && outside.muted)
+        #expect(tile("Ruiz, Ana External unfamiliar, muted, Context menu is available", texts: ["Ruiz, Ana"])?.name == "Ruiz, Ana")
         // A name that happens to have the word in it.
         #expect(tile("Muted Mule, Context menu is available")?.muted == false)
     }

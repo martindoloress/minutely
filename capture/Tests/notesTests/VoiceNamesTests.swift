@@ -83,9 +83,66 @@ import Testing
         #expect(named(v, timeline(talk, inView: [Self.priya])) == [Self.priya, Self.priya])
     }
 
-    @Test func twoPeopleInOneVoiceGetNoName() {
-        let v = voices([("a", 0, 10), ("a", 20, 30)])
-        #expect(named(v, timeline([(Self.priya, 0, 10), (Self.sam, 20, 30)], inView: [Self.priya, Self.sam])) == [nil])
+    // MARK: several people in one voice
+
+    func split(_ v: Voices, _ t: VoiceNames.Timeline) -> [String] {
+        var v = v
+        VoiceNames.apply(&v, timeline: t, invited: [])
+        let once = v
+        VoiceNames.apply(&v, timeline: t, invited: [])
+        #expect(v == once) // naming them again changes nothing
+        return v.voices.map { v in "\(v.id) \(v.name ?? "-") " + v.turns.map { String(Int($0.start)) }.joined(separator: ",") }
+    }
+
+    @Test func twoPeopleInOneVoiceAreSplit() {
+        let v = voices([("a", 0, 10), ("a", 20, 30), ("a", 40, 50), ("b", 60, 70)])
+        let t = timeline([(Self.priya, 0, 10), (Self.sam, 20, 30), (Self.priya, 40, 50), (Self.ana, 60, 70)], inView: [Self.priya, Self.sam, Self.ana])
+        #expect(split(v, t) == ["1 \(Self.priya) 0,40", "2 \(Self.ana) 60", "3 \(Self.sam) 20"])
+    }
+
+    @Test func whatTeamsDoesntSettleStaysUnnamed() {
+        // Nobody is lit at 60, and only Sam is for a moment at 80.
+        let v = voices([("a", 0, 10), ("a", 20, 30), ("a", 60, 70), ("a", 80, 88)])
+        let t = timeline([(Self.priya, 0, 10), (Self.sam, 20, 30), (Self.sam, 80, 81.5)], inView: [Self.priya, Self.sam])
+        #expect(split(v, t) == ["1 - 60,80", "2 \(Self.priya) 0", "3 \(Self.sam) 20"])
+    }
+
+    @Test func aTurnBetweenTwoOfTheirsIsTheirs() {
+        // "Mm" at 11 is too short to light anything for long.
+        let v = voices([("a", 0, 10), ("a", 13, 13.4), ("a", 15, 25), ("a", 40, 50)])
+        let t = timeline([(Self.priya, 0, 10), (Self.priya, 15, 25), (Self.sam, 40, 50)], inView: [Self.priya, Self.sam])
+        #expect(split(v, t) == ["1 \(Self.priya) 0,13,15", "2 \(Self.sam) 40"])
+    }
+
+    @Test func aMomentOfSomeoneElseSplitsNothing() {
+        // Two seconds of Sam is too little to be sure of, so nobody gets split off.
+        let v = voices([("a", 0, 10), ("a", 20, 22), ("a", 40, 44)])
+        let t = timeline([(Self.priya, 0, 4), (Self.sam, 20, 22)], inView: [Self.priya, Self.sam])
+        #expect(split(v, t).count == 1)
+    }
+
+    @Test func aSplitDoesntCostAnotherVoiceItsName() {
+        // Priya's one stretch names voice b. One more on voice a would leave both in doubt.
+        let v = voices([("a", 0, 10), ("a", 20, 30), ("a", 40, 50), ("b", 60, 90)])
+        let t = timeline([(Self.ana, 0, 10), (Self.sam, 20, 30), (Self.priya, 40, 50), (Self.priya, 60, 90)], inView: [Self.priya, Self.sam, Self.ana])
+        #expect(split(v, t) == ["1 - 40", "2 \(Self.priya) 60", "3 \(Self.ana) 0", "4 \(Self.sam) 20"])
+    }
+
+    @Test func aVoiceYouNamedIsntSplit() {
+        var v = voices([("a", 0, 10), ("a", 20, 30)])
+        v.voices[0].name = Self.ana
+        v.voices[0].source = .you
+        #expect(split(v, timeline([(Self.priya, 0, 10), (Self.sam, 20, 30)], inView: [Self.priya, Self.sam])) == ["1 \(Self.ana) 0,20"])
+    }
+
+    @Test func teamsTagsArentPartOfTheName() {
+        let t = VoiceNames.Timeline([
+            Line(t: 0, readable: true), Line(t: 0, tile: Self.priya, speaking: false),
+            Line(t: 1, gone: Self.priya), Line(t: 1, tile: "\(Self.priya) External unfamiliar", speaking: true),
+            Line(t: 9, tile: "\(Self.priya) External unfamiliar", speaking: false), Line(t: 20, readable: false),
+        ])
+        #expect(t.names == [Self.priya])
+        #expect(t.lit == [.init(name: Self.priya, start: 1, end: 9)])
     }
 
     @Test func nothingReadableNamesNobody() {
@@ -99,6 +156,9 @@ import Testing
         // Priya stays lit through a silence, then Sam talks "under" her highlight.
         let silent = voices([("a", 0, 5), ("b", 15, 60)])
         #expect(named(silent, timeline([(Self.priya, 0, 60)], inView: [Self.priya, Self.sam])) == [nil, nil])
+        // But not frozen when other tiles still change: she paused, then went on.
+        let pause = voices([("a", 0, 5), ("a", 11, 20), ("b", 20, 22)])
+        #expect(named(pause, timeline([(Self.priya, 0, 20), (Self.sam, 12, 13)], inView: [Self.priya, Self.sam])) == [Self.priya, nil])
         // No silence, but several voices under one highlight.
         let busy = voices([("a", 0, 20), ("b", 20, 40), ("c", 40, 60)])
         #expect(named(busy, timeline([(Self.priya, 0, 60)], inView: [Self.priya])) == [nil, nil, nil])
