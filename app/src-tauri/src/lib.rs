@@ -8,6 +8,7 @@ mod meetings;
 mod models;
 mod notify;
 mod paste;
+mod pill;
 mod recorder;
 mod retention;
 mod scratchpad;
@@ -112,6 +113,7 @@ pub(crate) fn update_dock(app: &AppHandle) {
     {
         let open = app.webview_windows().iter().any(|(label, window)| {
             label != scratchpad::LABEL
+                && label != pill::LABEL
                 && (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
         });
         let policy = if open { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
@@ -190,6 +192,11 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
             Phase::Recording => "Minutely: recording".to_string(),
             Phase::Stopping => "Minutely: stopping…".to_string(),
         };
+        match app.state::<dictation::Dictation>().status() {
+            dictation::Status::Idle => {}
+            dictation::Status::Listening => tooltip += "\nDictating…",
+            dictation::Status::Transcribing => tooltip += "\nTranscribing dictation…",
+        }
         match pending {
             0 => {}
             1 => tooltip += "\nWriting notes…",

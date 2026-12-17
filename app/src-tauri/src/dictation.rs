@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::notify;
 use crate::recorder::{self, Phase, Recorder};
@@ -112,8 +112,6 @@ struct Inner {
     status: Option<Status>,
 }
 
-// The tray reads it (step 4).
-#[allow(dead_code)]
 impl Dictation {
     pub fn status(&self) -> Status {
         self.inner.lock().unwrap().status.unwrap_or(Status::Idle)
@@ -184,6 +182,7 @@ fn enable(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     }
     register(app, hotkey)?;
     app.state::<Dictation>().inner.lock().unwrap().hotkey = Some(hotkey.to_string());
+    crate::pill::create(app);
     spawn(app);
     Ok(())
 }
@@ -306,8 +305,13 @@ fn show(app: &AppHandle, status: Status, level: f64) {
         inner.status = Some(status);
         changed
     };
-    let _ = app.emit("dictation", PillEvent { status, level });
+    crate::pill::update(app, PillEvent { status, level });
     if changed {
+        if status == Status::Idle {
+            crate::pill::hide(app);
+        } else {
+            crate::pill::show(app);
+        }
         crate::refresh_tray(app);
     }
 }
