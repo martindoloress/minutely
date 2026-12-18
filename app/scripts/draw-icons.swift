@@ -3,15 +3,20 @@
 //
 //   swift app/scripts/draw-icons.swift <out-dir>
 //
-// The mark is a bar waveform whose tops trace an M, in two blues for the two
-// recorded tracks (you and the other side of the call).
+// The mark is a bar waveform whose tops trace an M, in the paper look's two
+// colours (milestone 8): ink, with the two legs of the M in oxblood,
+// on a tile of ruled paper.
 
 import AppKit
 
-let deepBlue = NSColor(srgbRed: 0x16 / 255.0, green: 0x5A / 255.0, blue: 0x82 / 255.0, alpha: 1)
-let primaryBlue = NSColor(srgbRed: 0x2D / 255.0, green: 0x9F / 255.0, blue: 0xD9 / 255.0, alpha: 1)
-let tileBorder = NSColor(srgbRed: 0xD5 / 255.0, green: 0xEC / 255.0, blue: 0xF8 / 255.0, alpha: 1)
-let red = NSColor(srgbRed: 0xF0 / 255.0, green: 0x52 / 255.0, blue: 0x4D / 255.0, alpha: 1)
+// The tokens in app/src/styles.css.
+let paper = NSColor(srgbRed: 0xFB / 255.0, green: 0xF8 / 255.0, blue: 0xF1 / 255.0, alpha: 1)
+let ink = NSColor(srgbRed: 0x1E / 255.0, green: 0x3B / 255.0, blue: 0x2F / 255.0, alpha: 1)
+let oxblood = NSColor(srgbRed: 0x8C / 255.0, green: 0x2F / 255.0, blue: 0x25 / 255.0, alpha: 1)
+let lined = NSColor(srgbRed: 0xE9 / 255.0, green: 0xE0 / 255.0, blue: 0xCE / 255.0, alpha: 1)
+let tileBorder = NSColor(srgbRed: 0xE4 / 255.0, green: 0xDB / 255.0, blue: 0xC9 / 255.0, alpha: 1)
+// Recording in the menu bar: oxblood, lifted so it reads on a light or dark menu bar.
+let red = NSColor(srgbRed: 0xC2 / 255.0, green: 0x48 / 255.0, blue: 0x3B / 255.0, alpha: 1)
 let orange = NSColor(srgbRed: 0xF5 / 255.0, green: 0x9E / 255.0, blue: 0x0B / 255.0, alpha: 1)
 let grey = NSColor(srgbRed: 0x8A / 255.0, green: 0x8A / 255.0, blue: 0x8E / 255.0, alpha: 1)
 
@@ -49,9 +54,20 @@ render("icon-1024.png", size: 1024, units: 1024) { cg in
     let path = CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil)
     cg.saveGState()
     cg.setShadow(offset: CGSize(width: 0, height: 10), blur: 28, color: NSColor.black.withAlphaComponent(0.22).cgColor)
-    cg.setFillColor(NSColor.white.cgColor)
+    cg.setFillColor(paper.cgColor)
     cg.addPath(path)
     cg.fillPath()
+    cg.restoreGState()
+    // Ruled lines, as on the vocabulary box, clipped to the tile.
+    cg.saveGState()
+    cg.addPath(path)
+    cg.clip()
+    cg.setFillColor(lined.cgColor)
+    var y = tile.minY + 103
+    while y < tile.maxY {
+        cg.fill(CGRect(x: tile.minX, y: y, width: tile.width, height: 5))
+        y += 103
+    }
     cg.restoreGState()
     cg.setStrokeColor(tileBorder.cgColor)
     cg.setLineWidth(4)
@@ -63,7 +79,7 @@ render("icon-1024.png", size: 1024, units: 1024) { cg in
     let k = tile.width / 100
     for (i, (x, h)) in zip(xs, hs).enumerated() {
         bar(cg, x: tile.minX + x * k, height: h * k, width: 5.5 * k, centreY: tile.minY + 50 * k,
-            color: i % 2 == 0 ? deepBlue : primaryBlue)
+            color: (i == 1 || i == 7) ? oxblood : ink)
     }
 }
 
