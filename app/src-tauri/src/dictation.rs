@@ -144,12 +144,47 @@ enum Event {
     },
 }
 
-/// The pill's events.
+/// What the pill shows: the dictation's status, or how it ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Shown {
+    Idle,
+    Listening,
+    Transcribing,
+    /// Pasted at the cursor.
+    Pasted,
+    /// Left on the clipboard: no Accessibility, so no ⌘V for you.
+    Copied,
+    Error,
+}
+
+impl From<Status> for Shown {
+    fn from(status: Status) -> Self {
+        match status {
+            Status::Idle => Shown::Idle,
+            Status::Listening => Shown::Listening,
+            Status::Transcribing => Shown::Transcribing,
+        }
+    }
+}
+
+/// How long the pill stays up after a dictation ends.
+fn linger(shown: Shown) -> Duration {
+    Duration::from_millis(match shown {
+        Shown::Copied => 2500,
+        Shown::Error => 4000,
+        _ => 900,
+    })
+}
+
+/// The pill's events. `message` is only for errors (never dictated text).
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PillEvent {
-    status: Status,
+    status: Shown,
     level: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
 }
 
 pub fn init(app: &AppHandle) {
@@ -263,6 +298,7 @@ fn act(app: &AppHandle, action: Action) {
         Action::Start => {
             if app.state::<Recorder>().phase() != Phase::Idle {
                 app.state::<Dictation>().inner.lock().unwrap().keys = Keys::default();
+                finish(app, Shown::Error, Some("Dictation is off while recording. Stop the recording to dictate.".into()));
                 notify::post(NOTE_ID, "Dictation is off while recording", "Stop the recording to dictate.");
                 return;
             }
@@ -302,15 +338,29 @@ fn send(app: &AppHandle, command: &str) -> bool {
     true
 }
 
-fn show(app: &AppHandle, status: Status, level: f64) {
+/// Sets the status; true if it changed.
+fn set_status(app: &AppHandle, status: Status) -> bool {
     let state = app.state::<Dictation>();
-    let changed = {
-        let mut inner = state.inner.lock().unwrap();
-        let changed = inner.status != Some(status);
-        inner.status = Some(status);
-        changed
-    };
-    crate::pill::update(app, PillEvent { status, level });
+    let mut inner = state.inner.lock().unwrap();
+    let changed = inner.status != Some(status);
+    inner.status = Some(status);
+    changed
+}
+
+/// Ends a dictation with how it went, left on the pill for a moment.
+fn finish(app: &AppHandle, shown: Shown, message: Option<String>) {
+    let changed = set_status(app, Status::Idle);
+    crate::pill::update(app, PillEvent { status: shown, level: 0.0, message });
+    crate::pill::show(app);
+    crate::pill::hide_after(app, linger(shown));
+    if changed {
+        crate::refresh_tray(app);
+    }
+}
+
+fn show(app: &AppHandle, status: Status, level: f64) {
+    let changed = set_status(app, status);
+    crate::pill::update(app, PillEvent { status: status.into(), level, message: None });
     if changed {
         if status == Status::Idle {
             crate::pill::hide(app);
@@ -372,9 +422,13 @@ fn spawn(app: &AppHandle) {
                 Ok(Event::Text { text, ms }) => {
                     // The length, never the text: no transcript in the logs.
                     eprintln!("minutely: dictation: {} characters in {ms} ms", text.chars().count());
-                    show(&app, Status::Idle, 0.0);
-                    if !text.is_empty() {
+                    if text.is_empty() {
+                        show(&app, Status::Idle, 0.0);
+                    } else {
                         crate::history::add(&app, &text);
+                        // Shown first: pasting waits to put the clipboard back.
+                        let shown = if crate::paste::can_paste() { Shown::Pasted } else { Shown::Copied };
+                        finish(&app, shown, None);
                         crate::paste::text(&app, &text);
                     }
                 }
@@ -382,7 +436,7 @@ fn spawn(app: &AppHandle) {
                 Ok(Event::Error { message }) => {
                     eprintln!("minutely: dictation: {message}");
                     app.state::<Dictation>().inner.lock().unwrap().keys = Keys::default();
-                    show(&app, Status::Idle, 0.0);
+                    finish(&app, Shown::Error, Some(message.clone()));
                     sync_escape(&app);
                     notify::post(NOTE_ID, "Couldn't dictate", &message);
                 }

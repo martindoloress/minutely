@@ -131,7 +131,7 @@ Dictation types what you say into any app: a Slack or Teams message, an email, a
 2. Click where you want the text, hold **⌥Space** (Option and Space), speak, and let go. A second or so later, the text is typed in.
 3. **The first time**, macOS may ask to let Minutely use the microphone. To type for you, Minutely needs **Accessibility**, the same permission as **Read names from Teams** in Setup. Without it, the text is put on the clipboard and a notification says to press **⌘V**.
 
-While you hold the key, a small dark pill at the bottom of the screen you're typing on shows that it's listening, with bars that move as you speak. The words appear above it as you go, so you can check them, and dots show while it finishes. After the paste, whatever you had copied before is put back on the clipboard.
+While you hold the key, a small pill at the bottom of the screen you're typing on shows that it's listening, with a red dot and bars that move as you speak. The words appear above it as you go, so you can check them, and it says **Writing…** while it finishes. Then it says **Pasted** for a moment, or **Copied ⌘V** if Minutely can't paste for you and you need to press ⌘V yourself. If something goes wrong, the pill says so. After the paste, whatever you had copied before is put back on the clipboard.
 
 - **Hands-free:** press **⌥Space** twice quickly, then speak for as long as you like and press it once more to finish.
 - **Cancel:** press **Esc** while it's listening. Nothing is typed.

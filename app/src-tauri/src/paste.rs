@@ -20,6 +20,14 @@ pub(crate) fn text(_app: &AppHandle, text: &str) {
     mac::paste(text);
 }
 
+/// Whether `text` can press ⌘V for you (Accessibility), or will only copy.
+pub(crate) fn can_paste() -> bool {
+    #[cfg(target_os = "macos")]
+    return unsafe { mac::AXIsProcessTrusted() } != 0;
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 /// Just puts it on the clipboard (Copy in the Dictations window).
 pub(crate) fn copy(text: &str) {
     #[cfg(target_os = "macos")]
@@ -39,7 +47,7 @@ mod mac {
 
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
-        fn AXIsProcessTrusted() -> u8;
+        pub(super) fn AXIsProcessTrusted() -> u8;
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]

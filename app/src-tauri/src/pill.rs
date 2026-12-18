@@ -1,15 +1,24 @@
-//! The dictation pill (milestone 7, step 4): a small dark capsule at the bottom
-//! centre of the screen you're typing on (the focused window's, else the pointer's), showing a waveform while listening and
-//! dots while transcribing, and above it a caption of what whisper has heard so
-//! far. The window is bigger than the capsule, to leave the caption room; the
+//! The dictation pill (milestone 7, step 4; its paper look and states in milestone
+//! 8, step 5): a small capsule at the bottom centre of the screen you're typing on
+//! (the focused window's, else the pointer's). It shows Listening with a waveform,
+//! and above it a caption of what whisper has heard so far; then Writing… while
+//! transcribing or polishing; then, for a moment, Pasted, Copied (no
+//! Accessibility) or the error. The window is bigger than the capsule, to leave the caption room; the
 //! rest of it is see-through. It never takes focus (the paste must go to the app
 //! you were in) and clicks go through it.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub(crate) const LABEL: &str = "pill";
-/// The capsule is 132 × 40 at the bottom centre of this; the caption sits above it.
-const SIZE: (f64, f64) = (480.0, 112.0);
+/// Counts each showing, so a hide meant for the last dictation leaves a new one be.
+static SHOWINGS: AtomicU64 = AtomicU64::new(0);
+
+/// The capsule is 150 × 42 at the bottom centre of this; the caption sits above it.
+const SIZE: (f64, f64) = (480.0, 124.0);
 /// Above the bottom of the screen's usable area (the Dock).
 const MARGIN: f64 = 72.0;
 
@@ -49,6 +58,7 @@ fn window(app: &AppHandle) -> Option<WebviewWindow> {
 /// back to the pointer's screen. Called from any thread.
 pub(crate) fn show(app: &AppHandle) {
     let Some(window) = window(app) else { return };
+    SHOWINGS.fetch_add(1, Ordering::SeqCst);
     if window.is_visible().unwrap_or(false) {
         return;
     }
@@ -154,6 +164,18 @@ pub(crate) fn hide(app: &AppHandle) {
     if let Some(window) = window(app) {
         let _ = window.hide();
     }
+}
+
+/// Hides it after `delay`, unless it's been shown again meanwhile.
+pub(crate) fn hide_after(app: &AppHandle, delay: Duration) {
+    let showing = SHOWINGS.load(Ordering::SeqCst);
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(delay);
+        if SHOWINGS.load(Ordering::SeqCst) == showing {
+            hide(&app);
+        }
+    });
 }
 
 /// What's been heard so far, for the caption; "" clears it. Never logged.

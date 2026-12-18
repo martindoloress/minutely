@@ -2065,33 +2065,38 @@ main.dictations {
   color: var(--muted);
 }
 
-/* The dictation pill (milestone 7): a dark capsule on a see-through window. */
+/* The dictation pill (milestone 8, step 5): a paper capsule on a see-through
+   window, with what's been heard on a paper card above it. */
 :root.pill-window,
 :root.pill-window body {
   background: transparent;
   overflow: hidden;
 }
 
-/* The window is bigger than the capsule: the caption goes above it. */
+/* The window is bigger than the capsule: the caption goes above it, and the
+   shadows need room. */
 .pill-stack {
+  box-sizing: border-box;
   height: 100vh;
   width: 100vw;
+  padding: 0 16px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px;
 }
 
 /* The last two lines of what's been heard: older lines go off the top. */
 .pill-caption {
   box-sizing: border-box;
-  max-width: 100%;
-  max-height: 60px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(24, 24, 27, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  max-width: 360px;
+  max-height: 64px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 24px -16px rgba(60, 45, 20, 0.5);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -2100,75 +2105,119 @@ main.dictations {
 
 .pill-caption p {
   margin: 0;
-  font: 14px/20px -apple-system, BlinkMacSystemFont, sans-serif;
-  color: #f5f5f7;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--text);
   text-align: center;
+}
+
+/* An error's message: plain, not a caption. */
+.pill-caption.error {
+  border-color: var(--oxblood);
+}
+
+.pill-caption.error p {
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .pill {
   box-sizing: border-box;
   flex: none;
-  height: 40px;
-  width: 132px;
-  border-radius: 999px;
-  background: rgba(24, 24, 27, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  height: 42px;
+  min-width: 150px;
+  padding: 0 18px;
+  border-radius: 21px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 8px 20px -12px rgba(60, 45, 20, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.pill.listening {
+  gap: 10px;
+}
+
+.pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--oxblood);
 }
 
 .pill-bars {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 22px;
+  height: 18px;
 }
 
 .pill-bars span {
-  width: 4px;
-  height: 22px;
+  width: 2.5px;
+  height: 18px;
   border-radius: 2px;
-  background: #f5f5f7;
+  background: var(--oxblood);
   transform-origin: center;
   transition: transform 60ms linear;
 }
 
-.pill-dots {
-  display: flex;
-  gap: 6px;
+/* Writing…: the serif in italic, as in the mockup. */
+.pill.transcribing {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 15px;
 }
 
-.pill-dots span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #f5f5f7;
-  animation: pill-dot 1s infinite ease-in-out;
+.pill.transcribing svg {
+  animation: pill-write 1.2s infinite ease-in-out;
 }
 
-.pill-dots span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.pill-dots span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-@keyframes pill-dot {
+@keyframes pill-write {
   0%,
-  80%,
   100% {
-    opacity: 0.3;
+    transform: translateX(0);
   }
-  40% {
-    opacity: 1;
+  50% {
+    transform: translateX(2px) rotate(-6deg);
   }
+}
+
+/* Done: filled in ink. */
+.pill.pasted,
+.pill.copied {
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pill.copied kbd {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--paper) 50%, transparent);
+}
+
+.pill.error {
+  border-color: var(--oxblood);
+  color: var(--oxblood);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pill-bars span,
-  .pill-dots span {
+  .pill.transcribing svg {
     transition: none;
     animation: none;
   }
