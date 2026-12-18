@@ -26,8 +26,9 @@ Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.m
 - **Who's who**, in a meeting, names the voices Minutely couldn't. Keep Teams in gallery view so it can name most of them itself.
 - **My actions** gathers the tasks that are yours from every meeting. Tick them off as you go.
 - **On Teams calls**, Minutely asks to record when you join. With Claude's Microsoft 365 connector, the notes take the meeting's title and attendees from your calendar.
-- **Dictation**, once turned on in **Settings → Dictation**: hold **⌥Space**, speak and let go to type at the cursor. Press it twice for hands-free, and Esc cancels. The pill at the bottom of the screen shows the words as you speak. Add names and terms to the vocabulary so they're spelled right; **Polish with Claude** (off by default) tidies the text first. **Dictations** in the menu opens the last 20, to copy again.
+- **Dictation**, once turned on in **Settings → Dictation**: hold **⌥Space**, speak and let go to type at the cursor. Press it twice for hands-free, and Esc cancels. The pill at the bottom of the screen shows the words as you speak. Add names and terms to the vocabulary so they're spelled right; **Polish with Claude** (off by default) tidies the text first. **Dictations** in the menu opens a window with the last 20, to search and copy again.
 - **Settings → Setup → Ask Claude about your meetings** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
+- Every window is set on paper, in Newsreader and JetBrains Mono, and follows the Mac's light or dark mode, or the Look chosen in Settings → General.
 - If something fails, **Settings → About → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
 
 Tell people on the call that you're recording.
@@ -76,7 +77,7 @@ gh release create v0.2.0 target/releases/Minutely-0.2.0.dmg   # with notes and t
 
 - [docs/beta-guide.md](docs/beta-guide.md): the guide for testers.
 - [docs/scope.md](docs/scope.md): the MVP scope.
-- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-7.md](docs/milestone-7.md): how each milestone was planned and built, with the decisions made along the way.
+- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-8.md](docs/milestone-8.md): how each milestone was planned and built, with the decisions made along the way.
 - `eval/`: synthetic transcripts and a checklist for testing note quality (`eval/run.sh`).
 
 ## Credits

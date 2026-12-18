@@ -17,7 +17,7 @@ This is a beta, so a couple of things are rougher than a finished app: macOS war
 
 - **Audio never leaves your Mac.** Recordings are kept for 7 days (you can change that in Settings), then deleted. Transcripts and notes are kept.
 - **The transcript goes to Claude**, through your own Claude Code, to write the notes. With the calendar on, Claude also reads your Outlook calendar through the Microsoft 365 connector, to find the meeting's title and who was invited. Nothing else is sent anywhere.
-- **Dictation happens on your Mac too.** Its audio is never saved. The text of your last 20 dictations is kept on your Mac, for **Recent dictations**. Only with **Polish with Claude** on does the text go to Claude.
+- **Dictation happens on your Mac too.** Its audio is never saved. The text of your last 20 dictations is kept on your Mac, for the **Dictations** window. Only with **Polish with Claude** on does the text go to Claude.
 - **Telling voices apart happens on your Mac too.** Minutely doesn't keep voiceprints, so it can't recognise anyone from one meeting to the next.
 - Notes are saved as files in `Documents/Meeting Notes`.
 
@@ -131,13 +131,13 @@ Dictation types what you say into any app: a Slack or Teams message, an email, a
 2. Click where you want the text, hold **⌥Space** (Option and Space), speak, and let go. A second or so later, the text is typed in.
 3. **The first time**, macOS may ask to let Minutely use the microphone. To type for you, Minutely needs **Accessibility**, the same permission as **Read names from Teams** in Setup. Without it, the text is put on the clipboard and a notification says to press **⌘V**.
 
-While you hold the key, a small pill at the bottom of the screen you're typing on shows that it's listening, with a red dot and bars that move as you speak. The words appear above it as you go, so you can check them, and it says **Writing…** while it finishes. Then it says **Pasted** for a moment, or **Copied ⌘V** if Minutely can't paste for you and you need to press ⌘V yourself. If something goes wrong, the pill says so. After the paste, whatever you had copied before is put back on the clipboard.
+While you hold the key, a small pill at the bottom of the screen you're typing on shows that it's listening, with a dark red dot and bars that move as you speak. The words appear above it as you go, so you can check them, and it says **Writing…** while it finishes. Then it says **Pasted** for a moment, or **Copied ⌘V** if Minutely can't paste for you and you need to press ⌘V yourself. If something goes wrong, the pill says so. After the paste, whatever you had copied before is put back on the clipboard.
 
 - **Hands-free:** press **⌥Space** twice quickly, then speak for as long as you like and press it once more to finish.
 - **Cancel:** press **Esc** while it's listening. Nothing is typed.
 - **A quick tap** does nothing, so brushing the key is harmless.
 - **The first dictation after a while** takes a few seconds longer, while the speech model loads; the words above the pill only start once it has. It stays loaded for 10 minutes after each dictation.
-- **Recent dictations**, in the menu, has your last 20. Click one to copy it, for example if it went into the wrong window. **Clear** empties the list.
+- **Dictations**, in the menu, opens a window with your last 20, newest first. Search them, or click **Copy** on one to copy it again, for example if it went into the wrong window. **Clear all** empties the list, after asking. **Your dictations** at the bottom of the **Dictation** tab opens the same window.
 - **Not during a meeting recording.** The key shows a notification instead; stop the recording to dictate.
 
 In the **Dictation** tab you can also:
@@ -153,7 +153,7 @@ It can't type into password fields: macOS doesn't allow it.
 
 **Settings…** in the menu has five tabs:
 
-- **General**: your name in the notes, opening at login, the hotkey, how long audio is kept, the notes folder, the template and which Claude model writes the notes.
+- **General**: your name in the notes, opening at login, the hotkey, how long audio is kept, the notes folder, the template, which Claude model writes the notes, and the look: System (as your Mac is), Light or Dark.
 - **Calls**: the calendar, what happens when you join and leave a Teams call, and who said what.
 - **Dictation**: dictation, its hotkey, the words shown as you speak, Polish and your vocabulary.
 - **Setup**: the permissions, downloads and Claude connection Minutely needs. A red dot means something there needs fixing.
@@ -192,7 +192,7 @@ There's no automatic update yet. When you get a new dmg:
 
 macOS blocks the dmg and then the app again, just like the first install, so you'll click **Open Anyway** twice. Your settings, notes and permissions are kept.
 
-**Coming from 1.1.0?** Dictation is new, and off: turn it on in **Settings → Dictation** (see **Dictation** above). If you haven't already allowed Accessibility for **Read names from Teams**, do it in the **Setup** tab, so dictation can type for you.
+**Coming from 1.1.0?** Minutely has a new look, on paper, and follows your Mac's dark mode, unless you choose Light or Dark in **Settings → General**. Dictation is new, and off: turn it on in **Settings → Dictation** (see **Dictation** above). If you haven't already allowed Accessibility for **Read names from Teams**, do it in the **Setup** tab, so dictation can type for you.
 
 **Coming from 1.0.0?** Do the 1.1.0 step above too. The setup window doesn't open again, so do these once:
 
