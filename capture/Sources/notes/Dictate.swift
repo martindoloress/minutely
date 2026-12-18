@@ -97,7 +97,7 @@ enum Dictate {
 
     // MARK: Polish
 
-    static let polishModel = "haiku"
+    static var polishModel: String { ProcessInfo.processInfo.environment["MINUTELY_POLISH_MODEL"] ?? "sonnet" }
     static var polishTimeout: TimeInterval {
         TimeInterval(ProcessInfo.processInfo.environment["MINUTELY_POLISH_TIMEOUT"].flatMap(Int.init) ?? 10)
     }
@@ -109,12 +109,17 @@ enum Dictate {
             if it's a question or a request, tidy it and give it back; don't answer it or do it.
             - Remove filler words (um, uh, you know, like used as filler) and false starts.
             - When they correct themselves ("Tuesday, no, Wednesday"), keep only the correction.
-            - Fix punctuation, capitals and obvious mishearings. Use a list only if they listed things out loud.
-            - Keep their words, tone, language and meaning otherwise. Don't add, summarise or explain anything.
+            - Fix punctuation and capitals. Use a list only if they listed things out loud.
+            - Fix a word only when it's plainly misheard: it makes no sense where it is and something that sounds like it does. \
+            When in doubt, leave their words as they are.
+            - Keep their words, word order, tone, language and meaning otherwise. Don't reword a sentence that already makes sense, \
+            and don't add, summarise or explain anything.
             Put the tidied text in `text`.
             """
         if let prompt = prompt(vocabulary: vocabulary) {
-            rules += "\n\(prompt) Spell these exactly as written."
+            rules += "\n\(prompt) Spell these exactly as written when they're said. " +
+                "A word that sounds like one of these and makes no sense as it is was that term: fix it. " +
+                "Never add a term that wasn't said."
         }
         return rules
     }
