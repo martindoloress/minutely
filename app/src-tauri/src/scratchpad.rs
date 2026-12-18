@@ -113,6 +113,11 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
                 .always_on_top(true)
                 .visible_on_all_workspaces(true)
                 .minimizable(false);
+            // On paper up under a see-through title bar, like the other windows (milestone 8).
+            #[cfg(target_os = "macos")]
+            {
+                builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            }
             // Top right of the main screen, under the menu bar, out of the way of the call.
             if let Some(monitor) = app.primary_monitor()? {
                 let scale = monitor.scale_factor();

@@ -88,7 +88,7 @@ export default function Actions({
               <button title="Open this meeting's notes" onClick={() => open(m.id)}>
                 {m.title ?? "Meeting"}
               </button>
-              <span className="muted"> · {dayLabel(new Date(m.startedAt))}</span>
+              <span className="when">{dayLabel(new Date(m.startedAt))}</span>
             </h2>
             <ul>
               {m.actions.map((a) => (

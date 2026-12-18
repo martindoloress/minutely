@@ -40,20 +40,22 @@
   --radius: 10px;
 }
 
+/* Every window is on paper. Light only until step 7 adds dark. */
 :root {
   font-family: var(--sans);
   font-size: 14px;
   line-height: 1.5;
-  color: #1d1d1f;
-  background: #ffffff;
-  color-scheme: light dark;
+  color: var(--text);
+  background: var(--paper);
+  color-scheme: light;
+  /* Native controls (ticks, selects) in oxblood, not the system's blue. */
+  accent-color: var(--oxblood);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f5f5f7;
-    background: #1e1e1e;
-  }
+/* The focus ring, wherever a window doesn't draw its own. */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--oxblood) 55%, transparent);
+  outline-offset: 2px;
 }
 
 body {
@@ -70,43 +72,68 @@ h1 {
 }
 
 .muted {
-  opacity: 0.6;
+  color: var(--muted);
 }
 
-/* The scratchpad: a list of timestamped bullets above a box to type the next one. */
+/* The scratchpad (milestone 8, step 6): a slip of paper floating over the call.
+   Recording and the clock sit in the see-through title bar, beside the traffic lights. */
 .scratchpad {
   display: flex;
   flex-direction: column;
   height: 100vh;
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: 0 14px 12px;
   gap: 8px;
+  background: var(--paper);
 }
 
-.scratchpad header {
+.scratchpad .titlebar {
+  flex: none;
+  height: 28px;
+  margin: 0 -14px;
+  padding: 0 14px 0 76px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 12px;
-  opacity: 0.7;
+  color: var(--muted);
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--rule);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Drags go to the bar itself. */
+.scratchpad .titlebar > * {
+  pointer-events: none;
 }
 
 .scratchpad .rec {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #ff3b30;
+  background: var(--oxblood);
+  animation: scratchpad-rec 2s infinite ease-in-out;
+}
+
+@keyframes scratchpad-rec {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .scratchpad .clock {
   margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--oxblood);
   font-variant-numeric: tabular-nums;
 }
 
-/* The calendar meeting under the clock, with Change. */
+/* The calendar meeting under the bar, with Change. */
 .scratchpad .meeting {
   font-size: 12px;
-  margin: 0;
+  margin: 4px 0 0;
 }
 
 .scratchpad .meeting p {
@@ -117,7 +144,10 @@ h1 {
 }
 
 .scratchpad .meeting .title {
+  font-family: var(--serif);
+  font-size: 16px;
   font-weight: 600;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -126,7 +156,7 @@ h1 {
 
 .scratchpad button.link {
   font: inherit;
-  color: #0a84ff;
+  color: var(--oxblood);
   background: none;
   border: none;
   padding: 0;
@@ -135,12 +165,17 @@ h1 {
   flex-shrink: 0;
 }
 
+.scratchpad button.link:hover {
+  text-decoration: underline;
+}
+
 .scratchpad .choices {
   list-style: none;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding: 0;
-  border: 1px solid rgba(128, 128, 128, 0.4);
-  border-radius: 6px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
   overflow: hidden;
 }
 
@@ -151,7 +186,7 @@ h1 {
   border: none;
   width: 100%;
   text-align: left;
-  padding: 5px 8px;
+  padding: 6px 10px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -159,22 +194,26 @@ h1 {
 }
 
 .scratchpad .choices li + li {
-  border-top: 1px solid rgba(128, 128, 128, 0.2);
+  border-top: 1px solid var(--rule-soft);
 }
 
 .scratchpad .choices button:hover {
-  background: rgba(128, 128, 128, 0.15);
+  background: var(--sidebar);
 }
 
 .scratchpad .choices button.chosen {
   font-weight: 600;
+  color: var(--ink);
 }
 
 .scratchpad .choices .when {
-  opacity: 0.6;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--oxblood);
   font-variant-numeric: tabular-nums;
 }
 
+/* The bullets: the time in oxblood mono, the words in the serif, hairlines between. */
 .scratchpad ol {
   flex: 1;
   overflow-y: auto;
@@ -186,18 +225,23 @@ h1 {
 .scratchpad li {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .scratchpad .at {
+  flex: none;
+  font-family: var(--mono);
   font-size: 11px;
-  opacity: 0.5;
+  color: var(--oxblood);
   font-variant-numeric: tabular-nums;
 }
 
 .scratchpad input {
-  font: inherit;
-  color: inherit;
+  font-family: var(--serif);
+  font-size: 16px;
+  color: var(--text);
   background: transparent;
   border: none;
   outline: none;
@@ -206,14 +250,20 @@ h1 {
   padding: 2px 0;
 }
 
+/* The next bullet: on an underline, like the search fields. */
 .scratchpad input.draft {
-  border: 1px solid rgba(128, 128, 128, 0.4);
-  border-radius: 6px;
-  padding: 6px 8px;
+  flex: none;
+  border-bottom: 1.5px solid var(--line);
+  padding: 6px 0;
 }
 
 .scratchpad input.draft:focus {
-  border-color: #0a84ff;
+  border-bottom-color: var(--ink);
+}
+
+.scratchpad input::placeholder {
+  font-style: italic;
+  color: var(--muted);
 }
 
 .scratchpad .hint,
@@ -223,7 +273,16 @@ h1 {
 }
 
 .scratchpad .error {
-  color: #ff3b30;
+  color: var(--oxblood);
+}
+
+/* Not recording. */
+.scratchpad .idle {
+  margin: 16px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 16px;
+  color: var(--muted);
 }
 
 /* The notes window (milestone 8, step 1): meetings by day on a sidebar, the selected one on
@@ -1195,7 +1254,8 @@ h1 {
   border-color: var(--ink);
 }
 
-/* My actions (restyled fully in step 6). */
+/* My actions (milestone 8, step 6): by meeting, the meeting in the serif with its day in
+   mono, each task on its own line between hairlines, ticked in oxblood. */
 .notes-window .viewer .actions-header {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--rule);
@@ -1211,9 +1271,12 @@ h1 {
 }
 
 .notes-window .actions h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-size: 13px;
   font-weight: 400;
-  margin: 20px 0 6px;
+  margin: 28px 0 4px;
 }
 
 .notes-window .actions section:first-child h2 {
@@ -1228,10 +1291,21 @@ h1 {
   background: none;
   border: none;
   padding: 0;
+  text-align: left;
+  cursor: pointer;
 }
 
 .notes-window .actions h2 button:hover {
   color: var(--oxblood);
+}
+
+.notes-window .actions h2 .when {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .notes-window .actions ul {
@@ -1240,11 +1314,23 @@ h1 {
   padding: 0;
 }
 
+.notes-window .actions li {
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.notes-window .actions li:last-child {
+  border-bottom: none;
+}
+
 .notes-window .actions label {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 3px 0;
+  padding: 7px 0;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.45;
+  cursor: pointer;
 }
 
 .notes-window .actions input {
@@ -1255,11 +1341,13 @@ h1 {
   width: 15px;
   height: 15px;
   accent-color: var(--oxblood);
+  cursor: pointer;
 }
 
 .notes-window .actions .done label > span {
   color: var(--muted);
   text-decoration: line-through;
+  text-decoration-color: var(--line);
 }
 
 .notes-window .actions .due {
@@ -1268,6 +1356,11 @@ h1 {
   margin-left: 8px;
   color: var(--oxblood);
   display: inline-block;
+}
+
+.notes-window .actions label .muted {
+  font-family: var(--sans);
+  font-size: 13px;
 }
 
 /* Several meetings selected. */

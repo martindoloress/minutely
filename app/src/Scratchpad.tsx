@@ -192,15 +192,18 @@ export default function Scratchpad() {
   if (!session) {
     return (
       <main className="scratchpad">
-        <p className="muted">Not recording. Open the scratchpad from the menu while recording.</p>
+        <header className="titlebar" data-tauri-drag-region>
+          Scratchpad
+        </header>
+        <p className="idle">Not recording. Open the scratchpad from the menu while recording.</p>
       </main>
     );
   }
 
   return (
     <main className="scratchpad">
-      <header>
-        <span className="rec" aria-hidden /> Recording <span className="clock">{stamp(seconds)}</span>
+      <header className="titlebar" data-tauri-drag-region>
+        <span className="rec" aria-hidden /> <span>Recording</span> <span className="clock">{stamp(seconds)}</span>
       </header>
       {meeting && <MeetingLine id={session.id} meeting={meeting} onDone={() => input.current?.focus()} />}
       <ol ref={list}>
