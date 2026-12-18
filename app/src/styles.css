@@ -7,6 +7,9 @@
   --rule: #e4dbc9; /* hairlines between sections */
   --rule-soft: #ece4d4; /* hairlines between rows */
   --line: #cfc4ae; /* input underlines, quiet button borders */
+  --field: #fffdf8; /* inside boxes, keys and the lined vocabulary */
+  --lined: #e9e0ce; /* the vocabulary's ruled lines */
+  --switch-off: #ede6d8;
   --text: #1f1c17;
   --muted: #5e574b; /* 5.5:1 on paper */
   --ink: #1e3b2f; /* section headings, outlined buttons */
@@ -1285,135 +1288,232 @@ h1 {
   margin-top: 14px;
 }
 
-/* Settings and first-run setup. */
-.settings {
-  max-width: 560px;
+/* Settings and first-run setup, on paper: rows between hairlines, serif headings in ink,
+   oxblood switches. The paper runs up under a see-through title bar, like the notes window. */
+:root:has(main.settings) {
+  background: var(--paper);
+}
+
+main.settings {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 0;
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--text);
 }
 
 .settings button,
 .settings input,
-.settings select {
+.settings select,
+.settings textarea {
   font: inherit;
   color: inherit;
 }
 
+/* The title strip and tabs, on the sidebar's tint. */
+.settings .head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--rule);
+}
+
+.settings .head .title {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 15px;
+  color: var(--muted);
+  cursor: default;
+}
+
+.settings .head.bare {
+  background: var(--paper);
+  border-bottom: 0;
+}
+
+.settings .tabs {
+  display: flex;
+  gap: 22px;
+  padding: 0 32px;
+}
+
+.settings .tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  padding: 0 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.settings .tabs button:hover {
+  color: var(--text);
+}
+
+.settings .tabs button[aria-selected="true"] {
+  border-bottom-color: var(--oxblood);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings .tabs .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oxblood);
+}
+
+.settings .page {
+  padding: 8px 32px 28px;
+}
+
+.settings .page > h1 {
+  margin: 10px 0 6px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.settings .page > .lead {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Buttons: outlined pills in ink; the primary one filled. */
 .settings button {
   font-size: 13px;
-  padding: 3px 10px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 6px;
-  background: rgba(128, 128, 128, 0.08);
+  font-weight: 500;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.settings button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .settings button.small {
+  height: 26px;
   font-size: 12px;
-  padding: 1px 8px;
-  margin-top: 4px;
+  padding: 0 12px;
+  margin-top: 6px;
 }
 
 .settings button.primary {
-  background: #0a84ff;
-  border-color: #0a84ff;
-  color: white;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.settings button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 85%, black);
 }
 
 .settings button:disabled {
   opacity: 0.4;
 }
 
+.settings button:focus-visible,
+.settings .switch:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--oxblood) 55%, transparent);
+  outline-offset: 2px;
+}
+
 /* A link in a row's note. */
 .settings button.link {
-  font-size: 12px;
+  height: auto;
+  font-size: inherit;
+  font-weight: inherit;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
-  color: #0a84ff;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
 }
 
-.settings .tabs {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  margin: -16px -20px 0;
-  padding: 10px 20px;
-  background: #ffffff;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+.settings button.link:hover {
+  background: none;
+  color: var(--oxblood);
+  text-decoration-color: currentColor;
 }
 
-.settings .tabs button {
-  padding: 4px 14px;
-  border: 0;
+.settings a {
+  color: var(--ink);
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
+}
+
+.settings a:hover {
+  color: var(--oxblood);
+  text-decoration-color: currentColor;
+}
+
+.settings .tabs button:hover:not(:disabled) {
   background: none;
 }
 
-.settings .tabs button[aria-selected="true"] {
-  background: rgba(128, 128, 128, 0.2);
-  font-weight: 500;
-}
-
-.settings .tabs .dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: #ff3b30;
-  vertical-align: 1px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .settings .tabs {
-    background: #1e1e1e;
-  }
-}
-
+/* A section: a serif heading in ink over rows. */
 .settings .group {
-  margin-top: 18px;
+  margin-top: 22px;
 }
 
 .settings .group h2 {
-  font-size: 13px;
+  margin: 0 0 2px;
+  font-family: var(--serif);
   font-weight: 600;
-  margin: 0 0 6px 2px;
+  font-size: 20px;
+  color: var(--ink);
 }
 
-.settings .card {
-  border: 1px solid rgba(128, 128, 128, 0.2);
-  border-radius: 10px;
-  background: rgba(128, 128, 128, 0.06);
-}
-
-.settings .card > .checks,
-.settings .card > .pad {
-  padding: 10px 14px;
-}
-
-.settings .pad p {
-  margin: 0 0 8px;
+.settings .group > .label {
+  display: block;
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .settings .item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 28px;
-  padding: 7px 14px;
+  gap: 24px;
+  min-height: 30px;
+  padding: 12px 0;
 }
 
 .settings .item + .item {
-  border-top: 1px solid rgba(128, 128, 128, 0.15);
+  border-top: 1px solid var(--rule-soft);
 }
 
 .settings .item .text {
   min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .settings .item .hint {
-  margin: 0;
+  font-weight: 400;
 }
 
 .settings .item.off .text {
@@ -1425,19 +1525,24 @@ h1 {
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
+/* Switches: oxblood when on, a paper knob. */
 .settings .switch {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
   flex-shrink: 0;
-  width: 34px;
-  height: 20px;
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
   margin: 0;
-  border-radius: 10px;
-  background: rgba(128, 128, 128, 0.4);
-  transition: background 0.15s;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--switch-off);
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .settings .switch::after {
@@ -1445,83 +1550,152 @@ h1 {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  background: var(--field);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.3);
   transition: transform 0.15s;
 }
 
 .settings .switch:checked {
-  background: #0a84ff;
+  border-color: var(--oxblood);
+  background: var(--oxblood);
 }
 
 .settings .switch:checked::after {
-  transform: translateX(14px);
+  transform: translateX(18px);
+  background: var(--paper);
+  box-shadow: none;
 }
 
 .settings .switch:disabled {
   opacity: 0.4;
 }
 
-.settings .switch:focus-visible {
-  outline: 3px solid rgba(10, 132, 255, 0.4);
-  outline-offset: 1px;
-}
-
-.settings input[type="text"],
-.settings textarea.lines,
-.settings select {
-  padding: 3px 8px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 6px;
-  background: rgba(128, 128, 128, 0.08);
+/* Fields: a name on an underline in the serif; numbers and choices in boxes. */
+.settings input[type="text"] {
+  width: 220px;
+  box-sizing: border-box;
+  padding: 4px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 17px;
+  color: var(--text);
   outline: none;
 }
 
-.settings input[type="text"] {
-  width: 180px;
+.settings input[type="text"]::placeholder,
+.settings textarea::placeholder {
+  color: color-mix(in srgb, var(--muted) 60%, transparent);
 }
 
-.settings textarea.lines {
-  width: 180px;
-  font: inherit;
-  resize: vertical;
+.settings input[type="text"]:focus {
+  border-bottom-color: var(--oxblood);
 }
 
 .settings input[type="text"].short {
-  width: 44px;
-  text-align: right;
+  width: 48px;
+  padding: 5px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  font-family: var(--mono);
+  font-size: 14px;
+  text-align: center;
 }
 
-.settings input[type="text"]:focus,
-.settings textarea.lines:focus,
-.settings select:focus {
-  border-color: rgba(10, 132, 255, 0.8);
-  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);
+.settings select {
+  width: 220px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+}
+
+.settings input[type="text"].short:focus,
+.settings select:focus,
+.settings textarea.lines:focus {
+  border-color: var(--oxblood);
+}
+
+/* One entry a line, on lined paper that scrolls with the text. */
+.settings textarea.lines {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--text);
+  background-color: var(--field);
+  background-image: repeating-linear-gradient(var(--field) 0 25px, var(--lined) 25px 26px);
+  background-position: 0 4px;
+  background-attachment: local;
+  resize: vertical;
+  outline: none;
+}
+
+/* A hotkey as keys. */
+.settings .keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings kbd {
+  min-width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--field);
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.settings kbd.recording {
+  border-color: var(--oxblood);
+  font-family: var(--sans);
+  color: var(--muted);
+}
+
+.settings .keys + button {
+  margin-left: 8px;
 }
 
 .settings .row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-wrap: wrap;
 }
 
 .settings .row.done {
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: 22px;
 }
 
 .settings .hint {
-  font-size: 12px;
-  opacity: 0.65;
-  margin: 4px 0 0;
-}
-
-.settings a {
-  color: #0a84ff;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 2px 0 0;
 }
 
 .settings .selectable {
@@ -1530,81 +1704,118 @@ h1 {
 }
 
 .settings .path {
+  font-family: var(--mono);
+  font-size: 12px;
   word-break: break-all;
 }
 
-.settings kbd {
-  font: inherit;
-  min-width: 70px;
-  text-align: center;
-  padding: 2px 10px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 6px;
-}
-
-.settings kbd.recording {
-  border-color: rgba(10, 132, 255, 0.8);
-  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);
-}
-
 .settings .message {
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: 13px;
+  color: var(--muted);
   margin: 12px 0 0;
 }
 
 .settings .error {
-  color: #ff3b30;
+  color: var(--oxblood);
   font-size: 13px;
   margin: 12px 0 0;
 }
 
+.settings .muted {
+  opacity: 1;
+  color: var(--muted);
+}
+
+/* Setup's checks and Claude's connections: the same rows, with a mark in the margin. */
 .settings .checks .check {
   display: flex;
-  gap: 10px;
-  padding: 5px 0;
+  gap: 12px;
+  padding: 12px 0;
+  font-size: 14px;
+}
+
+.settings .checks .check + .check {
+  border-top: 1px solid var(--rule-soft);
+}
+
+.settings .checks .check strong {
+  font-weight: 500;
 }
 
 .settings .checks .mark {
+  flex: none;
   width: 16px;
   text-align: center;
   font-weight: 600;
 }
 
 .settings .check.ok .mark {
-  color: #30a14e;
+  color: var(--ink);
 }
 
 .settings .check.problem .mark {
-  color: #ff3b30;
+  color: var(--oxblood);
 }
 
 .settings .check.ask .mark,
 .settings .check.unknown .mark {
-  color: #ff9f0a;
+  color: var(--voice-1-text);
 }
 
 .settings .check .detail {
-  opacity: 0.7;
+  color: var(--muted);
   word-break: break-all;
 }
 
 .settings .checks > .row {
-  margin-top: 8px;
+  margin-top: 10px;
+}
+
+.settings .checks > .hint:first-child {
+  margin: 4px 0 2px;
 }
 
 .settings .download {
-  margin: 8px 0 0 26px;
+  margin: 4px 0 8px 28px;
+  font-size: 14px;
 }
 
 .settings .download progress {
   flex: 1;
   height: 8px;
-  accent-color: #0a84ff;
+  accent-color: var(--oxblood);
 }
 
 .settings .download .error {
   margin: 0 0 8px;
+}
+
+/* About: the name and version, then the credits. */
+.settings .about .name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 14px 0 4px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 26px;
+  color: var(--ink);
+}
+
+.settings .about .version {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--oxblood);
+}
+
+.settings .about p.hint,
+.settings .pad p.hint {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+
+.settings .pad .row {
+  margin-top: 4px;
 }
 
 /* The dictation pill (milestone 7): a dark capsule on a see-through window. */

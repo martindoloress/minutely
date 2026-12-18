@@ -86,13 +86,25 @@ function homeOf(view: View | null) {
   return view?.defaultNotesFolder.replace(/\/Documents\/Meeting Notes$/, "") ?? "";
 }
 
-// ---- The layout: titled groups of rows, each a label with its control on the right ----
+// ---- The layout: groups of rows between hairlines, each a label with its control on the right ----
+
+/** The paper runs under a see-through title bar (settings.rs): this strip moves the window. */
+function Head({ title, children }: { title?: string; children?: ReactNode }) {
+  return (
+    <header className={`head${title ? "" : " bare"}`}>
+      <div className="title" data-tauri-drag-region>
+        {title}
+      </div>
+      {children}
+    </header>
+  );
+}
 
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="group">
       {title && <h2>{title}</h2>}
-      <div className="card">{children}</div>
+      {children}
     </section>
   );
 }
@@ -181,11 +193,13 @@ function keyLabel(key: string) {
   return KEY_NAMES[key] ?? key;
 }
 
+/** "CmdOrCtrl+Shift+R" → ["⌘", "⇧", "R"]. */
+function hotkeyKeys(hotkey: string) {
+  return hotkey.split("+").map((part) => SYMBOLS[part.toLowerCase()] ?? keyLabel(part));
+}
+
 export function showHotkey(hotkey: string) {
-  return hotkey
-    .split("+")
-    .map((part) => SYMBOLS[part.toLowerCase()] ?? keyLabel(part))
-    .join("");
+  return hotkeyKeys(hotkey).join("");
 }
 
 /** A key press as a hotkey, or null while it's only modifiers or has no Cmd, Ctrl or Option. */
@@ -240,7 +254,13 @@ function HotkeyRow({
   }, [recording, value, onChange]);
   return (
     <Row label={label} note={recording && "Use ⌘, ⌃ or ⌥ with a letter, number or F-key. Esc cancels."}>
-      <kbd className={recording ? "recording" : ""}>{recording ? "Press the keys…" : showHotkey(value)}</kbd>
+      <span className="keys" aria-label={recording ? undefined : showHotkey(value)}>
+        {recording ? (
+          <kbd className="recording">Press the keys…</kbd>
+        ) : (
+          hotkeyKeys(value).map((key, i) => <kbd key={i}>{key}</kbd>)
+        )}
+      </span>
       <button onClick={() => setRecording(!recording)}>{recording ? "Cancel" : "Change…"}</button>
     </Row>
   );
@@ -537,12 +557,23 @@ function LoginItemsNote() {
 }
 
 /** One entry a line, saved when you leave the box. Blank lines are dropped. */
-function LinesField({ value, placeholder, onSave }: { value: string[]; placeholder?: string; onSave: (value: string[]) => void }) {
+function LinesField({
+  id,
+  value,
+  placeholder,
+  onSave,
+}: {
+  id?: string;
+  value: string[];
+  placeholder?: string;
+  onSave: (value: string[]) => void;
+}) {
   const joined = value.join("\n");
   const [draft, setDraft] = useState(joined);
   useEffect(() => setDraft(joined), [joined]);
   return (
     <textarea
+      id={id}
       className="lines"
       rows={5}
       value={draft}
@@ -675,7 +706,13 @@ export default function Settings() {
     }
   }
 
-  if (!view) return <main className="settings">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>;
+  if (!view)
+    return (
+      <main className="settings">
+        <Head title="Settings" />
+        <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>
+      </main>
+    );
   const s = view.settings;
   const templateChoices = templates.includes(s.template) ? templates : [s.template, ...templates];
 
@@ -690,207 +727,213 @@ export default function Settings() {
 
   return (
     <main className="settings">
-      <nav className="tabs" role="tablist">
-        {TABS.map(({ id, name }) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            {name}
-            {id === "setup" && checks.some((c) => c.state === "problem") && (
-              <span className="dot" role="img" aria-label="Needs attention" />
-            )}
-          </button>
-        ))}
-      </nav>
-      {error && <p className="error">{error}</p>}
+      <Head title="Settings">
+        <nav className="tabs" role="tablist">
+          {TABS.map(({ id, name }) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {name}
+              {id === "setup" && checks.some((c) => c.state === "problem") && (
+                <span className="dot" role="img" aria-label="Needs attention" />
+              )}
+            </button>
+          ))}
+        </nav>
+      </Head>
+      <div className="page">
+        {error && <p className="error">{error}</p>}
 
-      {tab === "general" && (
-        <>
-          <Group>
-            <Row
-              label="Your name in the notes"
-              note={view.userNameOverridden && "MINUTELY_USER_NAME is set, so that wins for now."}
-            >
-              <TextField
-                value={s.userName ?? ""}
-                placeholder={view.defaultUserName}
-                onSave={(v) => save({ userName: v || null })}
+        {tab === "general" && (
+          <>
+            <Group>
+              <Row
+                label="Your name in the notes"
+                note={view.userNameOverridden && "MINUTELY_USER_NAME is set, so that wins for now."}
+              >
+                <TextField
+                  value={s.userName ?? ""}
+                  placeholder={view.defaultUserName}
+                  onSave={(v) => save({ userName: v || null })}
+                />
+              </Row>
+              <Toggle
+                label="Open at login"
+                note={
+                  view.launchAtLogin === null ? (
+                    "Only in the built app."
+                  ) : view.launchAtLoginNeedsApproval ? (
+                    <LoginItemsNote />
+                  ) : null
+                }
+                checked={!!view.launchAtLogin}
+                disabled={view.launchAtLogin === null}
+                onChange={setLogin}
               />
-            </Row>
-            <Toggle
-              label="Open at login"
-              note={
-                view.launchAtLogin === null ? (
-                  "Only in the built app."
-                ) : view.launchAtLoginNeedsApproval ? (
-                  <LoginItemsNote />
-                ) : null
-              }
-              checked={!!view.launchAtLogin}
-              disabled={view.launchAtLogin === null}
-              onChange={setLogin}
-            />
-          </Group>
+            </Group>
 
-          <Group title="Recordings">
-            <HotkeyRow value={s.hotkey} onChange={(hotkey) => save({ hotkey })} />
-            <Row
-              label="Keep audio for"
-              note={s.keepAudioDays === 0 ? "Audio is kept for ever." : "Notes and transcripts are always kept. 0 keeps audio too."}
-            >
-              <TextField
-                short
-                value={String(s.keepAudioDays)}
-                onSave={(v) => {
-                  const days = Number.parseInt(v, 10);
-                  if (Number.isFinite(days) && days >= 0) saveKeepAudio(days);
-                  else setView({ ...view });
-                }}
+            <Group title="Recordings">
+              <HotkeyRow value={s.hotkey} onChange={(hotkey) => save({ hotkey })} />
+              <Row
+                label="Keep audio for"
+                note={s.keepAudioDays === 0 ? "Audio is kept for ever." : "Notes and transcripts are always kept. 0 keeps audio too."}
+              >
+                <TextField
+                  short
+                  value={String(s.keepAudioDays)}
+                  onSave={(v) => {
+                    const days = Number.parseInt(v, 10);
+                    if (Number.isFinite(days) && days >= 0) saveKeepAudio(days);
+                    else setView({ ...view });
+                  }}
+                />
+                <span>days</span>
+              </Row>
+            </Group>
+
+            <Group title="Notes">
+              <FolderRow view={view} value={s.notesFolder} onChange={(f) => save({ notesFolder: f })} />
+              <Row label="Template">
+                <select value={s.template} onChange={(e) => save({ template: e.target.value })}>
+                  {templateChoices.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              <Row label="Claude model">
+                <select value={s.model} onChange={(e) => save({ model: e.target.value })}>
+                  {view.models.map((m) => (
+                    <option key={m} value={m}>
+                      {MODEL_NAMES[m] ?? m}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+            </Group>
+          </>
+        )}
+
+        {tab === "dictation" && (
+          <>
+            <Group>
+              <Toggle
+                label="Dictation"
+                note={`Hold ${showHotkey(s.dictationHotkey)}, speak and let go to type it where the cursor is. Press twice for hands-free; Esc cancels.`}
+                checked={s.dictation}
+                onChange={(dictation) => save({ dictation })}
               />
-              <span>days</span>
-            </Row>
-          </Group>
+              <HotkeyRow
+                label="Dictation hotkey"
+                value={s.dictationHotkey}
+                onChange={(dictationHotkey) => save({ dictationHotkey })}
+              />
+              <Toggle
+                label="Show words as you speak"
+                note="Above the pill, so you can check them before they're pasted."
+                checked={s.dictationCaption}
+                onChange={(dictationCaption) => save({ dictationCaption })}
+              />
+              <Toggle
+                label="Polish with Claude"
+                note="Tidies what you said before it's pasted. Slower, and the text goes to Claude."
+                checked={s.dictationPolish}
+                onChange={(dictationPolish) => save({ dictationPolish })}
+              />
+            </Group>
 
-          <Group title="Notes">
-            <FolderRow view={view} value={s.notesFolder} onChange={(f) => save({ notesFolder: f })} />
-            <Row label="Template">
-              <select value={s.template} onChange={(e) => save({ template: e.target.value })}>
-                {templateChoices.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </Row>
-            <Row label="Claude model">
-              <select value={s.model} onChange={(e) => save({ model: e.target.value })}>
-                {view.models.map((m) => (
-                  <option key={m} value={m}>
-                    {MODEL_NAMES[m] ?? m}
-                  </option>
-                ))}
-              </select>
-            </Row>
-          </Group>
-        </>
-      )}
-
-      {tab === "dictation" && (
-        <>
-          <Group>
-            <Toggle
-              label="Dictation"
-              note={`Hold ${showHotkey(s.dictationHotkey)}, speak and let go to type it where the cursor is. Press twice for hands-free; Esc cancels.`}
-              checked={s.dictation}
-              onChange={(dictation) => save({ dictation })}
-            />
-            <HotkeyRow
-              label="Dictation hotkey"
-              value={s.dictationHotkey}
-              onChange={(dictationHotkey) => save({ dictationHotkey })}
-            />
-            <Toggle
-              label="Show words as you speak"
-              note="Above the pill, so you can check them before they're pasted."
-              checked={s.dictationCaption}
-              onChange={(dictationCaption) => save({ dictationCaption })}
-            />
-            <Toggle
-              label="Polish with Claude"
-              note="Tidies what you said before it's pasted. Slower, and the text goes to Claude."
-              checked={s.dictationPolish}
-              onChange={(dictationPolish) => save({ dictationPolish })}
-            />
-          </Group>
-
-          <Group title="Vocabulary">
-            <Row label="Names and terms to spell right" note="One a line.">
+            <Group title="Vocabulary">
+              <label className="label" htmlFor="vocabulary">
+                Names and terms to spell right, one a line.
+              </label>
               <LinesField
+                id="vocabulary"
                 value={s.dictationVocabulary}
                 placeholder={"Priya Shah\nAltus"}
                 onSave={(dictationVocabulary) => save({ dictationVocabulary })}
               />
-            </Row>
-          </Group>
-        </>
-      )}
+            </Group>
+          </>
+        )}
 
-      {tab === "calls" && (
-        <>
-          <Group title="Calendar">
-            <Toggle
-              label="Use my calendar"
-              note={
-                view.calendarConnected === false
-                  ? "Connect Microsoft 365 first: claude.ai, Settings → Connectors."
-                  : "Names each recording after its meeting."
-              }
-              checked={calendar}
-              onChange={(on) => save({ useCalendar: on })}
-            />
-          </Group>
-
-          <Group title="Teams calls">
-            <Toggle
-              label="Ask to record when I join"
-              checked={s.askToRecord}
-              onChange={(on) => save({ askToRecord: on })}
-            />
-            {calendar && (
+        {tab === "calls" && (
+          <>
+            <Group title="Calendar">
               <Toggle
-                label="Start automatically"
-                note="Only for meetings on my calendar."
-                checked={s.startAutomatically}
-                onChange={(on) => save({ startAutomatically: on })}
+                label="Use my calendar"
+                note={
+                  view.calendarConnected === false
+                    ? "Connect Microsoft 365 first: claude.ai, Settings → Connectors."
+                    : "Names each recording after its meeting."
+                }
+                checked={calendar}
+                onChange={(on) => save({ useCalendar: on })}
               />
-            )}
-            <Toggle
-              label="Stop when the call ends"
-              checked={s.stopWithCall}
-              onChange={(on) => save({ stopWithCall: on })}
-            />
-          </Group>
+            </Group>
 
-          <Group title="Who said what">
-            <Toggle
-              label="Tell speakers apart"
-              note={s.diarize && needs("download-models", "voices-model") && <>Needs a small download. {toSetup}</>}
-              checked={s.diarize}
-              onChange={(on) => save({ diarize: on })}
-            />
-            <Toggle
-              label="Read names from Teams"
-              note={
-                s.diarize && s.teamsNames && needs("allow-accessibility", "teams-names") && (
-                  <>Needs Accessibility. {toSetup}</>
-                )
-              }
-              checked={s.teamsNames}
-              disabled={!s.diarize}
-              onChange={(on) => save({ teamsNames: on })}
-            />
-          </Group>
-        </>
-      )}
+            <Group title="Teams calls">
+              <Toggle
+                label="Ask to record when I join"
+                checked={s.askToRecord}
+                onChange={(on) => save({ askToRecord: on })}
+              />
+              {calendar && (
+                <Toggle
+                  label="Start automatically"
+                  note="Only for meetings on my calendar."
+                  checked={s.startAutomatically}
+                  onChange={(on) => save({ startAutomatically: on })}
+                />
+              )}
+              <Toggle
+                label="Stop when the call ends"
+                checked={s.stopWithCall}
+                onChange={(on) => save({ stopWithCall: on })}
+              />
+            </Group>
 
-      {/* Always there, so the checks run whichever tab is open. The key runs them again when what they check changes. */}
-      <div hidden={tab !== "setup"}>
-        <Group title="Checks">
-          <Checks key={`${s.diarize} ${s.teamsNames}`} onResults={onChecks} />
-        </Group>
-        <Group title="Ask Claude about your meetings">
-          <ClaudeConnections home={homeOf(view)} />
-        </Group>
+            <Group title="Who said what">
+              <Toggle
+                label="Tell speakers apart"
+                note={s.diarize && needs("download-models", "voices-model") && <>Needs a small download. {toSetup}</>}
+                checked={s.diarize}
+                onChange={(on) => save({ diarize: on })}
+              />
+              <Toggle
+                label="Read names from Teams"
+                note={
+                  s.diarize && s.teamsNames && needs("allow-accessibility", "teams-names") && (
+                    <>Needs Accessibility. {toSetup}</>
+                  )
+                }
+                checked={s.teamsNames}
+                disabled={!s.diarize}
+                onChange={(on) => save({ teamsNames: on })}
+              />
+            </Group>
+          </>
+        )}
+
+        {/* Always there, so the checks run whichever tab is open. The key runs them again when what they check changes. */}
+        <div hidden={tab !== "setup"}>
+          <Group title="Checks">
+            <Checks key={`${s.diarize} ${s.teamsNames}`} onResults={onChecks} />
+          </Group>
+          <Group title="Ask Claude about your meetings">
+            <ClaudeConnections home={homeOf(view)} />
+          </Group>
+        </div>
+
+        {tab === "about" && (
+          <>
+            <Group>
+              <About />
+            </Group>
+            <Group title="Report a problem">
+              <CollectLogs home={homeOf(view)} />
+            </Group>
+          </>
+        )}
       </div>
-
-      {tab === "about" && (
-        <>
-          <Group>
-            <About />
-          </Group>
-          <Group title="Report a problem">
-            <CollectLogs home={homeOf(view)} />
-          </Group>
-        </>
-      )}
     </main>
   );
 }
@@ -909,8 +952,10 @@ function About() {
     </a>
   );
   return (
-    <div className="pad">
-      <p>Minutely {version}</p>
+    <div className="pad about">
+      <p className="name">
+        Minutely <span className="version">{version}</span>
+      </p>
       <p className="hint">
         Speakers are told apart by {link("https://github.com/FluidInference/FluidAudio", "FluidAudio")} (Apache 2.0),
         with {link("https://huggingface.co/FluidInference/speaker-diarization-coreml", "models")} from pyannote,
@@ -1009,53 +1054,62 @@ export function Setup() {
     }
   }
 
-  if (!view || !draft) return <main className="settings">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>;
+  if (!view || !draft)
+    return (
+      <main className="settings">
+        <Head />
+        <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>
+      </main>
+    );
 
   return (
     <main className="settings">
-      <h1>Welcome to Minutely</h1>
-      <p>
-        Minutely records your side and the call's side on this Mac, transcribes them here, and has Claude Code write
-        the notes. Audio never leaves the laptop.
-      </p>
+      <Head />
+      <div className="page">
+        <h1>Welcome to Minutely</h1>
+        <p className="lead">
+          Minutely records your side and the call's side on this Mac, transcribes them here, and has Claude Code write
+          the notes. Audio never leaves the laptop.
+        </p>
 
-      <Group>
-        <Row label="Your name in the notes">
-          <input
-            type="text"
-            value={draft.userName ?? ""}
-            placeholder={view.defaultUserName}
-            onChange={(e) => setDraft({ ...draft, userName: e.target.value })}
-          />
-        </Row>
-        <FolderRow view={view} value={draft.notesFolder} onChange={(f) => setDraft({ ...draft, notesFolder: f })} />
-        {view.launchAtLogin !== null && (
-          <Toggle
-            label="Open at login"
-            note={view.launchAtLoginNeedsApproval ? <LoginItemsNote /> : "So it's ready to record whenever your Mac is on."}
-            checked={login}
-            onChange={setLogin}
-          />
-        )}
-      </Group>
+        <Group>
+          <Row label="Your name in the notes">
+            <input
+              type="text"
+              value={draft.userName ?? ""}
+              placeholder={view.defaultUserName}
+              onChange={(e) => setDraft({ ...draft, userName: e.target.value })}
+            />
+          </Row>
+          <FolderRow view={view} value={draft.notesFolder} onChange={(f) => setDraft({ ...draft, notesFolder: f })} />
+          {view.launchAtLogin !== null && (
+            <Toggle
+              label="Open at login"
+              note={view.launchAtLoginNeedsApproval ? <LoginItemsNote /> : "So it's ready to record whenever your Mac is on."}
+              checked={login}
+              onChange={setLogin}
+            />
+          )}
+        </Group>
 
-      <Group title="Checks">
-        <Checks onResults={onResults} />
-      </Group>
+        <Group title="Checks">
+          <Checks onResults={onResults} />
+        </Group>
 
-      {error && <p className="error">{error}</p>}
-      <div className="row done">
-        {problems > 0 && (
-          <span className="hint">
-            {problems === 1 ? "One thing needs" : `${problems} things need`} fixing first. You can finish later from
-            Settings.
-          </span>
-        )}
-        <button className="primary" onClick={finish}>
-          {problems > 0 ? "Finish later" : "Start using Minutely"}
-        </button>
+        {error && <p className="error">{error}</p>}
+        <div className="row done">
+          {problems > 0 && (
+            <span className="hint">
+              {problems === 1 ? "One thing needs" : `${problems} things need`} fixing first. You can finish later from
+              Settings.
+            </span>
+          )}
+          <button className="primary" onClick={finish}>
+            {problems > 0 ? "Finish later" : "Start using Minutely"}
+          </button>
+        </div>
+        <p className="hint">The menu-bar icon records ({showHotkey(draft.hotkey)} too), and opens your notes and these settings.</p>
       </div>
-      <p className="hint">The menu-bar icon records ({showHotkey(draft.hotkey)} too), and opens your notes and these settings.</p>
     </main>
   );
 }

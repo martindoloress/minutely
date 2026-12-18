@@ -95,10 +95,10 @@ pub(crate) fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64,
             let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{label}").into()))
                 .title(title)
                 .inner_size(size.0, size.1);
-            // The notes window's paper runs up under a see-through title bar, with the
-            // traffic lights on the sidebar (milestone 8). The page draws a drag strip there.
+            // The paper of the notes, Settings and Setup windows runs up under a see-through
+            // title bar (milestone 8). The page draws a drag strip there.
             #[cfg(target_os = "macos")]
-            let builder = if label == "notes" {
+            let builder = if matches!(label, "notes" | "settings" | "setup") {
                 builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
             } else {
                 builder
