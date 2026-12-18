@@ -4,6 +4,7 @@ import Notes from "./Notes";
 import Pill from "./Pill";
 import Scratchpad from "./Scratchpad";
 import Settings, { Setup } from "./Settings";
+import "./fonts.css";
 import "./styles.css";
 
 // Each window loads index.html#<label>; the hash picks the view.

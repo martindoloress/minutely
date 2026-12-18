@@ -922,6 +922,11 @@ function About() {
         {link("https://github.com/ggml-org/whisper.cpp", "whisper.cpp")}, OpenAI's Whisper and Silero VAD (MIT).
         Licences lists the libraries inside them.
       </p>
+      <p className="hint">
+        Set in {link("https://github.com/productiontype/Newsreader", "Newsreader")} and{" "}
+        {link("https://github.com/JetBrains/JetBrainsMono", "JetBrains Mono")} (
+        {link("https://openfontlicense.org", "SIL Open Font License 1.1")}).
+      </p>
       <div className="row">
         <button onClick={() => invoke("open_licences").then(() => setError(""), (e) => setError(String(e)))}>
           Licences

@@ -1,5 +1,35 @@
+/* The paper look (docs/milestone-8.md). Every colour and typeface comes from here;
+   components use the variables, never the values. Light only until step 7 adds dark. */
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --desk: #eae3d4; /* behind the page, sidebars */
+  --paper: #fbf8f1; /* the page */
+  --sidebar: #f5f0e5; /* the meeting list, title bars, tab strips */
+  --rule: #e4dbc9; /* hairlines between sections */
+  --rule-soft: #ece4d4; /* hairlines between rows */
+  --line: #cfc4ae; /* input underlines, quiet button borders */
+  --text: #1f1c17;
+  --muted: #5e574b; /* 5.5:1 on paper */
+  --ink: #1e3b2f; /* section headings, outlined buttons */
+  --oxblood: #8c2f25; /* the signature: recording, your voice, selection, ticks, times */
+
+  /* The other voices, in order of first appearance: bars in the waveform, keys, dots. */
+  --voice-0: #3a9a92;
+  --voice-1: #d69a2b;
+  --voice-2: #8c86c9;
+  --voice-3: #b5677d;
+  --voice-4: #6e8f4e;
+  --voice-5: #4f7ca8;
+  --voice-6: #9c7a55;
+
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif; /* titles, notes, captions, dictations */
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; /* dates, times, keys */
+  --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; /* labels and buttons */
+
+  --radius: 10px;
+}
+
+:root {
+  font-family: var(--sans);
   font-size: 14px;
   line-height: 1.5;
   color: #1d1d1f;
