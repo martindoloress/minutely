@@ -95,10 +95,10 @@ pub(crate) fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64,
             let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{label}").into()))
                 .title(title)
                 .inner_size(size.0, size.1);
-            // The paper of the notes, Settings and Setup windows runs up under a see-through
-            // title bar (milestone 8). The page draws a drag strip there.
+            // The paper of the notes, Settings, Setup and Dictations windows runs up under a
+            // see-through title bar (milestone 8). The page draws a drag strip there.
             #[cfg(target_os = "macos")]
-            let builder = if matches!(label, "notes" | "settings" | "setup") {
+            let builder = if matches!(label, "notes" | "settings" | "setup" | history::LABEL) {
                 builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
             } else {
                 builder
@@ -232,9 +232,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let stop = MenuItem::with_id(app, "stop", "Stop", false, Some(hotkey.as_str()))?;
     let scratchpad = MenuItem::with_id(app, "scratchpad", "Open scratchpad", false, None::<&str>)?;
     let meetings = Submenu::with_id(app, "meetings", "Meetings", true)?;
-    let dictations = history::init(app)?;
+    history::init(app);
     let notes = MenuItem::with_id(app, "notes", "Open notes", true, None::<&str>)?;
     let actions = MenuItem::with_id(app, "my-actions", "My actions", true, None::<&str>)?;
+    let dictations = MenuItem::with_id(app, "dictations", "Dictations", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Minutely", true, None::<&str>)?;
     let problem = MenuItem::with_id(app, "problem", "⚠️ Notes failed…", true, None::<&str>)?;
@@ -246,10 +247,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &stop,
             &scratchpad,
             &meetings,
-            &dictations,
             &PredefinedMenuItem::separator(app)?,
             &notes,
             &actions,
+            &dictations,
             &settings,
             &PredefinedMenuItem::separator(app)?,
             &quit,
@@ -274,10 +275,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 "problem" => Ok(jobs::show_problem(app)),
                 "notes" => Ok(meetings::open(app, None)),
                 "my-actions" => Ok(meetings::open_actions(app)),
+                "dictations" => history::open(app),
                 "settings" => settings::open_settings(app),
                 "setup" => settings::open_setup_tab(app),
                 "quit" => Ok(recorder::quit(app)),
-                id if history::menu_event(app, id) => Ok(()),
                 id => {
                     calls::menu_event(app, id);
                     Ok(())
@@ -354,6 +355,10 @@ pub fn run() {
             retention::audio_to_delete,
             recorder::recording_phase,
             recorder::toggle_recording,
+            history::open_dictations,
+            history::list_dictations,
+            history::copy_dictation,
+            history::clear_dictations,
         ])
         .setup(|app| {
             // Menu-bar only until a window opens (see update_dock).

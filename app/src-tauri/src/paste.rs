@@ -20,7 +20,7 @@ pub(crate) fn text(_app: &AppHandle, text: &str) {
     mac::paste(text);
 }
 
-/// Just puts it on the clipboard (Recent dictations).
+/// Just puts it on the clipboard (Copy in the Dictations window).
 pub(crate) fn copy(text: &str) {
     #[cfg(target_os = "macos")]
     mac::copy(text);

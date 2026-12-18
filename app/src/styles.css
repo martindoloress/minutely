@@ -1726,6 +1726,31 @@ main.settings {
   color: var(--muted);
 }
 
+/* Settings → Dictation: "Your dictations", on a tint, opening the Dictations window. */
+.settings .panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar) 70%, var(--rule-soft));
+}
+
+.settings .panel .name {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.settings .panel .hint {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* Setup's checks and Claude's connections: the same rows, with a mark in the margin. */
 .settings .checks .check {
   display: flex;
@@ -1816,6 +1841,228 @@ main.settings {
 
 .settings .pad .row {
   margin-top: 4px;
+}
+
+/* The Dictations window (milestone 8): the last 20 by day, each with its time, words and Copy. */
+:root:has(main.dictations) {
+  background: var(--paper);
+}
+
+main.dictations {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 0;
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--text);
+}
+
+.dictations button,
+.dictations input {
+  font: inherit;
+  color: inherit;
+}
+
+.dictations .head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--rule);
+}
+
+.dictations .head .title {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 15px;
+  color: var(--muted);
+  cursor: default;
+}
+
+.dictations .page {
+  padding: 22px 36px 32px;
+}
+
+.dictations .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-bottom: 8px;
+}
+
+.dictations h1 {
+  margin: 0 0 4px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 32px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.dictations .lead {
+  margin: 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.dictations .tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dictations .search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 190px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dictations .search:focus-within {
+  border-bottom-color: var(--ink);
+}
+
+.dictations .search input {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  outline: none;
+  color: var(--text);
+}
+
+.dictations .search input::placeholder {
+  color: var(--muted);
+}
+
+.dictations button {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dictations button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.dictations button.quiet {
+  color: var(--muted);
+}
+
+.dictations button.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.dictations button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 85%, black);
+}
+
+.dictations button:disabled {
+  opacity: 0.4;
+}
+
+.dictations button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--oxblood) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.dictations h2 {
+  margin: 22px 0 8px;
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dictations ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dictations li {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 14px 0;
+}
+
+.dictations li + li {
+  border-top: 1px solid var(--rule-soft);
+}
+
+/* The newest, on a tint, with Copy filled: the one you most likely want again. */
+.dictations li.newest {
+  margin: 0 -16px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar) 70%, var(--rule-soft));
+}
+
+.dictations li.newest + li {
+  border-top: 0;
+}
+
+.dictations .at {
+  flex: none;
+  width: 44px;
+  padding-top: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--oxblood);
+}
+
+.dictations .body {
+  flex: 1;
+  min-width: 0;
+}
+
+.dictations .body p {
+  margin: 0 0 4px;
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.dictations .count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dictations .empty {
+  margin: 36px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 /* The dictation pill (milestone 7): a dark capsule on a see-through window. */

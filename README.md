@@ -26,7 +26,7 @@ Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.m
 - **Who's who**, in a meeting, names the voices Minutely couldn't. Keep Teams in gallery view so it can name most of them itself.
 - **My actions** gathers the tasks that are yours from every meeting. Tick them off as you go.
 - **On Teams calls**, Minutely asks to record when you join. With Claude's Microsoft 365 connector, the notes take the meeting's title and attendees from your calendar.
-- **Dictation**, once turned on in **Settings → Dictation**: hold **⌥Space**, speak and let go to type at the cursor. Press it twice for hands-free, and Esc cancels. The pill at the bottom of the screen shows the words as you speak. Add names and terms to the vocabulary so they're spelled right; **Polish with Claude** (off by default) tidies the text first. **Recent dictations** in the menu keeps the last 20.
+- **Dictation**, once turned on in **Settings → Dictation**: hold **⌥Space**, speak and let go to type at the cursor. Press it twice for hands-free, and Esc cancels. The pill at the bottom of the screen shows the words as you speak. Add names and terms to the vocabulary so they're spelled right; **Polish with Claude** (off by default) tidies the text first. **Dictations** in the menu opens the last 20, to copy again.
 - **Settings → Setup → Ask Claude about your meetings** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
 - If something fails, **Settings → About → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
 

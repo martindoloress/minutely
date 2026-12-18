@@ -1,23 +1,22 @@
-//! Recent dictations (milestone 7, step 6): the last 20, newest first, in
+//! Dictation history (milestone 7, step 6): the last 20, newest first, in
 //! `~/Library/Application Support/Minutely/dictations.json` so they survive a
-//! restart. Text only. The tray's Recent dictations submenu lists them, and
-//! clicking one copies it, for when a paste went to the wrong place.
+//! restart. Text only. Since milestone 8 they're shown in their own window,
+//! Dictations (`Dictations.tsx`), opened from the menu bar and from Settings,
+//! with Copy for when a paste went to the wrong place.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::menu::{MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager};
 
+pub(crate) const LABEL: &str = "dictations";
+/// Sent to every window when the list changes.
+const CHANGED: &str = "dictations-changed";
 pub(crate) const KEEP: usize = 20;
-/// The menu shows this much of each.
-const LABEL_CHARS: usize = 48;
-pub(crate) const MENU_PREFIX: &str = "dictation-history:";
-pub(crate) const CLEAR_ID: &str = "dictation-history-clear";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub(crate) struct Entry {
+pub struct Entry {
     pub text: String,
     /// When, in Unix seconds.
     pub at: u64,
@@ -25,7 +24,6 @@ pub(crate) struct Entry {
 
 pub struct History {
     entries: Mutex<Vec<Entry>>,
-    menu: Submenu<Wry>,
 }
 
 fn path() -> PathBuf {
@@ -61,22 +59,8 @@ pub(crate) fn added(mut entries: Vec<Entry>, entry: Entry) -> Vec<Entry> {
     entries
 }
 
-/// One line, cut to fit a menu.
-pub(crate) fn label(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= LABEL_CHARS {
-        return line;
-    }
-    let cut: String = line.chars().take(LABEL_CHARS - 1).collect();
-    format!("{}…", cut.trim_end())
-}
-
-/// Makes the submenu; `lib.rs` puts it in the tray menu.
-pub(crate) fn init(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
-    let menu = Submenu::with_id(app, "dictation-history", "Recent dictations", false)?;
-    app.manage(History { entries: Mutex::new(load_from(&path())), menu: menu.clone() });
-    refresh(app);
-    Ok(menu)
+pub(crate) fn init(app: &AppHandle) {
+    app.manage(History { entries: Mutex::new(load_from(&path())) });
 }
 
 pub(crate) fn add(app: &AppHandle, text: &str) {
@@ -88,52 +72,39 @@ pub(crate) fn add(app: &AppHandle, text: &str) {
         eprintln!("minutely: dictation: can't save the history: {e}");
     }
     drop(entries);
-    refresh(app);
+    let _ = app.emit(CHANGED, ());
 }
 
-/// A click in the submenu.
-pub(crate) fn menu_event(app: &AppHandle, id: &str) -> bool {
-    let state = app.state::<History>();
-    if id == CLEAR_ID {
-        state.entries.lock().unwrap().clear();
-        let _ = std::fs::remove_file(path());
-        refresh(app);
-        return true;
-    }
-    let Some(i) = id.strip_prefix(MENU_PREFIX).and_then(|i| i.parse::<usize>().ok()) else { return false };
-    if let Some(entry) = state.entries.lock().unwrap().get(i) {
-        crate::paste::copy(&entry.text);
-    }
-    true
+/// The Dictations window, from the menu bar or Settings.
+pub(crate) fn open(app: &AppHandle) -> tauri::Result<()> {
+    crate::show_window(app, LABEL, "Dictations", (620.0, 700.0))
 }
 
-/// Rebuilds the submenu, on the main thread (menu changes wait for it).
-fn refresh(app: &AppHandle) {
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let state = handle.state::<History>();
-        let entries = state.entries.lock().unwrap().clone();
-        let menu = &state.menu;
-        if let Ok(items) = menu.items() {
-            for item in items {
-                let _ = menu.remove(&item);
-            }
+#[tauri::command]
+pub fn open_dictations(app: AppHandle) -> Result<(), String> {
+    open(&app).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_dictations(app: AppHandle) -> Vec<Entry> {
+    app.state::<History>().entries.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn copy_dictation(text: String) {
+    crate::paste::copy(&text);
+}
+
+/// Clear all: empties the list and deletes `dictations.json`.
+#[tauri::command]
+pub fn clear_dictations(app: AppHandle) {
+    app.state::<History>().entries.lock().unwrap().clear();
+    if let Err(e) = std::fs::remove_file(path()) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("minutely: dictation: can't delete the history: {e}");
         }
-        for (i, e) in entries.iter().enumerate() {
-            if let Ok(item) = MenuItem::with_id(&handle, format!("{MENU_PREFIX}{i}"), label(&e.text), true, None::<&str>) {
-                let _ = menu.append(&item);
-            }
-        }
-        if !entries.is_empty() {
-            if let Ok(sep) = PredefinedMenuItem::separator(&handle) {
-                let _ = menu.append(&sep);
-            }
-            if let Ok(clear) = MenuItem::with_id(&handle, CLEAR_ID, "Clear", true, None::<&str>) {
-                let _ = menu.append(&clear);
-            }
-        }
-        let _ = menu.set_enabled(!entries.is_empty());
-    });
+    }
+    let _ = app.emit(CHANGED, ());
 }
 
 #[cfg(test)]
@@ -153,15 +124,6 @@ mod tests {
         assert_eq!(list.len(), KEEP);
         assert_eq!(list[0].text, "note 24");
         assert_eq!(list[KEEP - 1].text, "note 5");
-    }
-
-    #[test]
-    fn labels_are_one_short_line() {
-        assert_eq!(label("Ship it\non  Friday"), "Ship it on Friday");
-        let long = "word ".repeat(30);
-        let l = label(&long);
-        assert!(l.chars().count() <= LABEL_CHARS, "{l}");
-        assert!(l.ends_with('…'));
     }
 
     #[test]

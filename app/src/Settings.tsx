@@ -852,6 +852,14 @@ export default function Settings() {
                 onSave={(dictationVocabulary) => save({ dictationVocabulary })}
               />
             </Group>
+
+            <div className="panel">
+              <div>
+                <div className="name">Your dictations</div>
+                <div className="hint">The last 20, to copy again. Also in the menu bar, under Dictations.</div>
+              </div>
+              <button onClick={() => invoke("open_dictations")}>Open Dictations</button>
+            </div>
           </>
         )}
 
