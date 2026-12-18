@@ -1,9 +1,9 @@
 //! The dictation pill (milestone 7, step 4): a small dark capsule at the bottom
-//! centre of the screen with the pointer, showing a waveform while listening and
+//! centre of the screen you're typing on (the focused window's, else the pointer's), showing a waveform while listening and
 //! dots while transcribing. It never takes focus (the paste must go to the app
 //! you were in) and clicks go through it.
 
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub(crate) const LABEL: &str = "pill";
 const SIZE: (f64, f64) = (132.0, 40.0);
@@ -41,22 +41,110 @@ fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(LABEL)
 }
 
-/// Shows it on the screen with the pointer. Called from any thread.
+/// Shows it on the screen of the window you're typing into: with three
+/// monitors you may be looking at one while the pointer sits on another. Falls
+/// back to the pointer's screen. Called from any thread.
 pub(crate) fn show(app: &AppHandle) {
     let Some(window) = window(app) else { return };
     if window.is_visible().unwrap_or(false) {
         return;
     }
-    if let Ok(cursor) = app.cursor_position() {
-        if let Ok(Some(monitor)) = app.monitor_from_point(cursor.x, cursor.y) {
-            let scale = monitor.scale_factor();
-            let area = monitor.work_area();
-            let x = area.position.x as f64 + (area.size.width as f64 - SIZE.0 * scale) / 2.0;
-            let y = area.position.y as f64 + area.size.height as f64 - (SIZE.1 + MARGIN) * scale;
-            let _ = window.set_position(PhysicalPosition::new(x, y));
-        }
+    if let Some(monitor) = focused_monitor(app).or_else(|| pointer_monitor(app)) {
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let x = area.position.x as f64 + (area.size.width as f64 - SIZE.0 * scale) / 2.0;
+        let y = area.position.y as f64 + area.size.height as f64 - (SIZE.1 + MARGIN) * scale;
+        let _ = window.set_position(PhysicalPosition::new(x, y));
     }
     let _ = window.show();
+}
+
+fn pointer_monitor(app: &AppHandle) -> Option<Monitor> {
+    let cursor = app.cursor_position().ok()?;
+    app.monitor_from_point(cursor.x, cursor.y).ok().flatten()
+}
+
+/// The monitor holding the centre of the focused window.
+fn focused_monitor(app: &AppHandle) -> Option<Monitor> {
+    #[cfg(target_os = "macos")]
+    {
+        let (x, y) = focus::centre()?;
+        // Both are in points from the top left of the main screen once each
+        // monitor's pixels are divided by its own scale.
+        app.available_monitors().ok()?.into_iter().find(|m| {
+            let k = m.scale_factor();
+            let (left, top) = (m.position().x as f64 / k, m.position().y as f64 / k);
+            let (w, h) = (m.size().width as f64 / k, m.size().height as f64 / k);
+            x >= left && x < left + w && y >= top && y < top + h
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// Where the focused window is, through Accessibility (which pasting needs too).
+#[cfg(target_os = "macos")]
+mod focus {
+    use std::ffi::c_void;
+    use std::ptr;
+
+    use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
+    use core_foundation::string::{CFString, CFStringRef};
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXIsProcessTrusted() -> u8;
+        fn AXUIElementCreateSystemWide() -> CFTypeRef;
+        fn AXUIElementSetMessagingTimeout(element: CFTypeRef, seconds: f32) -> i32;
+        fn AXUIElementCopyAttributeValue(element: CFTypeRef, attribute: CFStringRef, value: *mut CFTypeRef) -> i32;
+        fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> u8;
+    }
+
+    const CG_POINT: u32 = 1;
+    const CG_SIZE: u32 = 2;
+
+    struct Owned(CFTypeRef);
+
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            unsafe { CFRelease(self.0) }
+        }
+    }
+
+    fn attribute(element: &Owned, name: &str) -> Option<Owned> {
+        let name = CFString::new(name);
+        let mut value: CFTypeRef = ptr::null();
+        let error = unsafe { AXUIElementCopyAttributeValue(element.0, name.as_concrete_TypeRef(), &mut value) };
+        (error == 0 && !value.is_null()).then(|| Owned(value))
+    }
+
+    fn pair(element: &Owned, name: &str, kind: u32) -> Option<(f64, f64)> {
+        let value = attribute(element, name)?;
+        let mut out = [0.0f64; 2];
+        (unsafe { AXValueGetValue(value.0, kind, out.as_mut_ptr().cast()) } != 0).then_some((out[0], out[1]))
+    }
+
+    /// The focused window's centre, in points from the top left of the main screen.
+    pub(super) fn centre() -> Option<(f64, f64)> {
+        if unsafe { AXIsProcessTrusted() } == 0 {
+            return None;
+        }
+        let system = unsafe { AXUIElementCreateSystemWide() };
+        if system.is_null() {
+            return None;
+        }
+        let system = Owned(system);
+        // A hung app mustn't hold up the pill.
+        unsafe { AXUIElementSetMessagingTimeout(system.0, 0.2) };
+        let app = attribute(&system, "AXFocusedApplication")?;
+        let window = attribute(&app, "AXFocusedWindow").or_else(|| attribute(&app, "AXMainWindow"))?;
+        let (x, y) = pair(&window, "AXPosition", CG_POINT)?;
+        let (w, h) = pair(&window, "AXSize", CG_SIZE)?;
+        Some((x + w / 2.0, y + h / 2.0))
+    }
 }
 
 pub(crate) fn hide(app: &AppHandle) {
