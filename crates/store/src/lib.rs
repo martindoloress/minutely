@@ -15,6 +15,7 @@ pub mod event;
 pub mod index;
 pub mod retention;
 pub mod settings;
+pub mod waveform;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,7 @@ pub use actions::{Action, MeetingActions};
 pub use event::Event;
 pub use index::{Field, Hit, Index};
 pub use settings::Settings;
+pub use waveform::Waveform;
 
 /// Where the meetings are.
 #[derive(Clone, Debug)]
@@ -146,6 +148,7 @@ impl Store {
             transcript: transcript(&session, content.as_deref()),
             bullets: bullets(&session),
             event: event::read(&session),
+            waveform: waveform::read(&session),
         })
     }
 
@@ -278,6 +281,8 @@ pub struct Contents {
     pub bullets: Option<String>,
     /// The calendar event it was recorded during, if there is one.
     pub event: Option<Event>,
+    /// Who talked when, and how loud, if it's been worked out.
+    pub waveform: Option<Waveform>,
 }
 
 #[derive(Default, Debug)]

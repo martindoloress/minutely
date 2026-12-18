@@ -24,6 +24,10 @@ pub fn start(app: &AppHandle) {
 /// One pass with the setting in use.
 pub fn run(app: &AppHandle) {
     let days = app.state::<Prefs>().get().keep_audio_days;
+    // Keep who talked when before the audio goes, for meetings from before waveforms.
+    for old in old_audio(&store(), days, SystemTime::now()) {
+        crate::waveform::ensure(app, &old.session);
+    }
     let pruned = prune_audio(&store(), days, SystemTime::now(), |session| busy(app, session).is_some());
     if pruned.sessions > 0 {
         let s = if pruned.sessions == 1 { "" } else { "s" };

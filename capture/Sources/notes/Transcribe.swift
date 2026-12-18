@@ -80,11 +80,16 @@ enum Transcriber {
         }
 
         var segments = try segments(session: session)
+        let heard = segments
+        var named: Voices?
         if var voices = Diarizer.voices(session: session, heard: segments.contains { $0.speaker == "Others" }, onStart: onVoices) {
             VoiceNames.apply(&voices, session: session)
             segments = voices.label(segments)
+            named = voices
         }
-        return try write(segments, session: session)
+        let transcript = try write(segments, session: session)
+        Waveform.write(session: session, segments: heard, voices: named)
+        return transcript
     }
 
     /// Whisper's results for a track: `me.json` or `others.json`.

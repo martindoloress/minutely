@@ -19,6 +19,11 @@ usage: notes <command>
                          name those voices again from the session's teams.jsonl and
                          rebuild the transcript, without whisper or the audio.
                          transcribe does this itself too
+  waveform <session> [--json]
+                         work out the meeting's waveform (who talked when, and how
+                         loud) and save it as waveform.json. transcribe does this
+                         itself; this is for a meeting from before, while its audio
+                         is still there
   voices <session> [--json]
                          list those voices with their names and longest lines
   name <session> [--json]
@@ -303,6 +308,8 @@ do {
         Diarizer.command(sessionArg("diarize"), json: flags.contains("--json"))
     case "names":
         VoiceNames.command(sessionArg("names"), json: flags.contains("--json"))
+    case "waveform":
+        Waveform.command(sessionArg("waveform"), json: flags.contains("--json"))
     case "voices":
         WhosWho.voicesCommand(sessionArg("voices"), json: flags.contains("--json"))
     case "name":

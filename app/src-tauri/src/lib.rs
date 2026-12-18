@@ -16,6 +16,7 @@ mod scratchpad;
 mod settings;
 mod sync;
 mod voices;
+mod waveform;
 
 use std::sync::Mutex;
 
@@ -334,6 +335,7 @@ pub fn run() {
             voices::meeting_voices,
             voices::name_voices,
             voices::voice_clip,
+            waveform::make_waveform,
             sync::calendar_events,
             sync::sync_meeting,
             settings::get_settings,

@@ -52,7 +52,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 
 /// Runs `notes <command> <session> --json`, with `input` on stdin so names stay out
 /// of the process list.
-fn notes(command: &str, session: &Path, input: Option<String>) -> Result<Value, String> {
+pub fn notes(command: &str, session: &Path, input: Option<String>) -> Result<Value, String> {
     let mut child = Command::new(sidecar()?)
         .arg(command)
         .arg(session)
@@ -70,7 +70,7 @@ fn notes(command: &str, session: &Path, input: Option<String>) -> Result<Value, 
     let last = stdout.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
     let reply: Value = serde_json::from_str(last).map_err(|_| format!("notes {command} exited with {}", output.status))?;
     if reply["ok"].as_bool() != Some(true) {
-        return Err(reply["error"].as_str().unwrap_or("The voices couldn't be read.").to_string());
+        return Err(reply["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("notes {command} failed")));
     }
     Ok(reply)
 }

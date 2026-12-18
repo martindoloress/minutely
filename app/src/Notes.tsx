@@ -8,6 +8,7 @@ import remarkGfm from "remark-gfm";
 import Actions, { openCount, type MeetingActions } from "./Actions";
 import { dateLine, dayLabel, longDayLabel } from "./dates";
 import { showHotkey } from "./Settings";
+import Waveform, { type WaveformData } from "./Waveform";
 import WhosWho, { speakerClasses, type Picks, type Voices } from "./WhosWho";
 
 /// One meeting in the list (meetings.rs).
@@ -61,6 +62,8 @@ type Detail = Meeting & {
   /** The audio is still there, so a missing transcript can be made again. */
   hasAudio: boolean;
   event: CalendarEvent | null;
+  /** Who talked when, once it's been worked out. */
+  waveform: WaveformData | null;
 };
 type Tab = "notes" | "transcript" | "voices" | "bullets";
 /// What to show, from a notification or the menu (meetings.rs): a meeting, or My actions.
@@ -470,6 +473,9 @@ export default function Notes() {
     try {
       const d = await invoke<Detail>("get_meeting", { id });
       if (selectedRef.current === id) setDetail(d);
+      // A meeting from before waveforms: make one while its audio is there. The window
+      // reloads when it's ready (once a launch, so a failure isn't tried again).
+      if (!d.waveform && d.hasAudio && d.transcript !== null) invoke("make_waveform", { id }).catch(() => {});
     } catch (e) {
       if (selectedRef.current === id) setDetail(null);
     }
@@ -912,6 +918,9 @@ export default function Notes() {
                 )}
               </div>
               </div>
+              {detail.waveform && detail.waveform.bars.length > 0 && (
+                <Waveform key={detail.id} data={detail.waveform} classes={speakerClasses(detail.transcript ?? "")} />
+              )}
               <div className="toolbar">
                 <button disabled={!detail.notes || busy} onClick={copyMarkdown}>
                   Copy as Markdown
