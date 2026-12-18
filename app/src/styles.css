@@ -20,6 +20,14 @@
   --voice-4: #6e8f4e;
   --voice-5: #4f7ca8;
   --voice-6: #9c7a55;
+  /* The same voices as text on paper: darker, for 4.8:1 (4.5:1 on the sidebar). */
+  --voice-0-text: #2d7972;
+  --voice-1-text: #8f661c;
+  --voice-2-text: #6a63b9;
+  --voice-3-text: #a9526b;
+  --voice-4-text: #5b7641;
+  --voice-5-text: #487098;
+  --voice-6-text: #856848;
 
   --serif: "Newsreader", "Iowan Old Style", Georgia, serif; /* titles, notes, captions, dictations */
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; /* dates, times, keys */
@@ -214,56 +222,163 @@ h1 {
   color: #ff3b30;
 }
 
-/* The notes window: meetings by day on the left, the selected one on the right. */
+/* The notes window (milestone 8, step 1): meetings by day on a sidebar, the selected one on
+   the page. Light paper only until step 7 adds dark. */
 .notes-window {
   display: flex;
   height: 100vh;
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--text);
+}
+
+/* Under the see-through title bar: moves the window, and keeps clear of the traffic lights. */
+.notes-window .titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  z-index: 5;
 }
 
 .notes-window button {
   font: inherit;
   color: inherit;
+  cursor: pointer;
 }
 
+.notes-window button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notes-window .muted {
+  opacity: 1;
+  color: var(--muted);
+}
+
+/* ---- The sidebar ---- */
+
 .notes-window .list {
-  width: 270px;
+  width: 280px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(128, 128, 128, 0.25);
-  background: rgba(128, 128, 128, 0.06);
+  border-right: 1px solid var(--rule);
+  background: var(--sidebar);
+}
+
+.notes-window .search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 44px 16px 4px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.notes-window .search:focus-within {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.notes-window .search svg {
+  flex-shrink: 0;
+}
+
+.notes-window .search input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+}
+
+.notes-window .search input::placeholder {
+  color: var(--muted);
 }
 
 .notes-window .list .scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 0 0 16px;
+  padding: 0 0 12px;
 }
 
-.notes-window .search {
-  padding: 10px 10px 4px;
+.notes-window .list .empty {
+  padding: 8px 18px;
 }
 
-.notes-window .search input {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  padding: 4px 8px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
+/* Day headings: italic serif, as in a diary. */
+.notes-window .list h2 {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 16px 18px 4px;
+}
+
+.notes-window .item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 8px 10px;
+  text-align: left;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: rgba(128, 128, 128, 0.08);
-  color: inherit;
-  outline: none;
+  background: transparent;
+  cursor: default;
 }
 
-.notes-window .search input:focus {
-  border-color: rgba(10, 132, 255, 0.8);
-  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);
+.notes-window .item:hover {
+  background: color-mix(in srgb, var(--paper) 50%, transparent);
+}
+
+/* The selected meeting sits on a card of paper. */
+.notes-window .item.selected {
+  background: var(--paper);
+  border-color: var(--rule);
+}
+
+.notes-window .item .title {
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-window .item.selected .title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.notes-window .item .untitled {
+  font-style: italic;
+  color: var(--muted);
+}
+
+.notes-window .item .sub {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .notes-window .item .snippet {
   font-size: 12px;
-  opacity: 0.75;
+  color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -271,137 +386,92 @@ h1 {
   margin-top: 2px;
 }
 
+.notes-window .item.my-actions {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 10px;
+}
+
+.notes-window .my-actions .count {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--oxblood);
+}
+
+/* Record, at the foot of the list: outlined in ink, with an oxblood dot. */
+.notes-window .record {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 16px 16px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 20px;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.notes-window .record:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.notes-window .record .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--oxblood);
+}
+
+.notes-window .record .key {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.notes-window .record .key::before {
+  content: "· ";
+}
+
+/* While recording, the button turns oxblood and stops with a square. */
+.notes-window .record.recording,
+.notes-window .record.starting {
+  background: var(--oxblood);
+  border-color: var(--oxblood);
+  color: var(--paper);
+}
+
+.notes-window .record.recording:hover {
+  background: color-mix(in srgb, var(--oxblood) 88%, black);
+}
+
+.notes-window .record.recording .dot,
+.notes-window .record.starting .dot {
+  border-radius: 2px;
+  background: var(--paper);
+}
+
+.notes-window .record.recording .key {
+  color: color-mix(in srgb, var(--paper) 75%, transparent);
+}
+
+/* Search matches. */
 .notes-window mark {
-  background: rgba(255, 204, 0, 0.45);
+  background: color-mix(in srgb, var(--voice-1) 35%, transparent);
   color: inherit;
   border-radius: 2px;
 }
 
 ::highlight(search) {
-  background-color: rgba(255, 204, 0, 0.45);
+  background-color: color-mix(in srgb, var(--voice-1) 35%, transparent);
 }
 
-.notes-window .list .empty {
-  padding: 8px 16px;
-}
-
-.notes-window .list h2 {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.5;
-  margin: 12px 16px 4px;
-}
-
-.notes-window .item {
-  display: flex;
-  flex-direction: column;
-  width: calc(100% - 16px);
-  margin: 0 8px;
-  padding: 6px 8px;
-  text-align: left;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  cursor: default;
-}
-
-.notes-window .item.selected {
-  background: rgba(10, 132, 255, 0.18);
-}
-
-.notes-window .item .title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.notes-window .item.my-actions {
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-top: 6px;
-  font-weight: 600;
-}
-
-.notes-window .my-actions .count {
-  font-size: 12px;
-  font-weight: 400;
-  opacity: 0.6;
-  font-variant-numeric: tabular-nums;
-}
-
-.notes-window .viewer .actions-header .link {
-  margin-left: 8px;
-}
-
-.notes-window .actions h2 {
-  font-size: 13px;
-  font-weight: 400;
-  margin: 18px 0 4px;
-}
-
-.notes-window .actions section:first-child h2 {
-  margin-top: 0;
-}
-
-.notes-window .actions h2 button {
-  font-weight: 600;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-.notes-window .actions h2 button:hover {
-  text-decoration: underline;
-}
-
-.notes-window .actions ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.notes-window .actions label {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 3px 0;
-}
-
-.notes-window .actions input {
-  flex-shrink: 0;
-  position: relative;
-  top: 1px;
-  margin: 0;
-}
-
-.notes-window .actions .done label > span {
-  opacity: 0.5;
-  text-decoration: line-through;
-}
-
-.notes-window .actions .due {
-  font-size: 12px;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 8px;
-  background: rgba(128, 128, 128, 0.18);
-  display: inline-block;
-}
-
-.notes-window .item .untitled {
-  opacity: 0.6;
-  font-style: italic;
-}
-
-.notes-window .item .sub {
-  font-size: 12px;
-  opacity: 0.55;
-  font-variant-numeric: tabular-nums;
-}
+/* ---- The page ---- */
 
 .notes-window .viewer {
   flex: 1;
@@ -412,102 +482,108 @@ h1 {
 }
 
 .notes-window .viewer header {
-  padding: 16px 24px 0;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  padding: 44px 40px 0;
+}
+
+/* The title block on the left, the tabs on the right; the tabs go under it when it's narrow. */
+.notes-window .heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  column-gap: 24px;
+  row-gap: 12px;
+}
+
+.notes-window .titles {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notes-window .date-line {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--oxblood);
+  font-variant-numeric: tabular-nums;
 }
 
 .notes-window .viewer h1,
 .notes-window .rename {
-  font-size: 20px;
-  font-weight: 600;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 34px;
+  line-height: 1.1;
   margin: 0;
+  color: var(--text);
 }
 
 .notes-window .rename {
-  font: inherit;
-  font-size: 20px;
-  font-weight: 600;
   width: 100%;
   box-sizing: border-box;
-  padding: 0 4px;
-  margin-left: -5px;
-  border: 1px solid #0a84ff;
-  border-radius: 4px;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--ink);
   outline: none;
   background: transparent;
-  color: inherit;
-}
-
-.notes-window .meta {
-  font-size: 12px;
-  margin: 2px 0 10px;
 }
 
 .notes-window .people {
-  font-size: 12px;
-  margin: -6px 0 10px;
+  margin: 2px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 16px;
+  color: var(--muted);
 }
 
 .notes-window button.link {
   font: inherit;
-  color: inherit;
+  color: var(--ink);
   background: none;
   border: none;
   padding: 0 0 0 4px;
   text-decoration: underline;
-  cursor: pointer;
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
 }
 
-.notes-window .sync {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 8px;
+.notes-window button.link:hover {
+  color: var(--oxblood);
+  text-decoration-color: currentColor;
 }
 
-.notes-window .sync p {
-  margin: 0 0 8px;
-  font-size: 13px;
+/* Tabs: plain words, the open one underlined in oxblood. */
+.notes-window .tabs {
+  display: flex;
+  gap: 18px;
+  padding-top: 2px;
 }
 
-.notes-window .sync .choices {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 0;
-  border: 1px solid rgba(128, 128, 128, 0.3);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.notes-window .sync .choices li + li {
-  border-top: 1px solid rgba(128, 128, 128, 0.2);
-}
-
-.notes-window .sync .choices button {
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  background: none;
+.notes-window .tab {
   border: none;
-  width: 100%;
-  text-align: left;
-  padding: 6px 10px;
-  cursor: pointer;
+  background: transparent;
+  padding: 0 0 4px;
+  font-size: 13px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
-.notes-window .sync .choices button:hover {
-  background: rgba(10, 132, 255, 0.18);
+.notes-window .tab:hover {
+  color: var(--text);
 }
 
-.notes-window .sync .choices button.chosen {
+.notes-window .tab.active {
+  border-bottom-color: var(--oxblood);
+  color: var(--text);
   font-weight: 600;
 }
 
-.notes-window .sync .when {
-  opacity: 0.6;
-  font-variant-numeric: tabular-nums;
-}
-
+/* Quiet pill buttons under the title; Delete in oxblood, on the right. */
 .notes-window .toolbar,
 .notes-window .row {
   display: flex;
@@ -516,29 +592,87 @@ h1 {
   flex-wrap: wrap;
 }
 
-.notes-window .toolbar button,
-.notes-window .row button,
-.notes-window .menu button {
-  font-size: 13px;
-  padding: 3px 10px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-radius: 6px;
-  background: rgba(128, 128, 128, 0.08);
+.notes-window .toolbar {
+  margin-top: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+  gap: 0;
 }
 
-.notes-window button:disabled {
-  opacity: 0.4;
+/* The meeting's actions: a quiet line of words, like notes in a margin, dots between. */
+.notes-window .toolbar > button,
+.notes-window .toolbar > .menu-anchor > button {
+  font-size: 12px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
-.notes-window button.primary {
-  background: #0a84ff;
-  border-color: #0a84ff;
-  color: white;
+.notes-window .toolbar > button + *::before,
+.notes-window .toolbar > .menu-anchor + *::before {
+  content: "·";
+  display: inline-block; /* so a hover's underline doesn't reach it */
+  margin: 0 9px;
+  color: var(--muted);
 }
 
-.notes-window button.danger {
+.notes-window .toolbar > button:hover:not(:disabled),
+.notes-window .toolbar .menu-anchor > button:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.notes-window .toolbar > button.danger {
   margin-left: auto;
-  color: #ff3b30;
+  color: var(--oxblood);
+}
+
+.notes-window .toolbar > button.danger::before {
+  content: none;
+}
+
+.notes-window .toolbar > button.danger:hover:not(:disabled) {
+  color: var(--oxblood);
+  text-decoration-color: currentColor;
+}
+
+.notes-window .row button,
+.notes-window .content > button {
+  font-size: 12px;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+}
+
+.notes-window .row button:hover:not(:disabled) {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.notes-window button.primary,
+.notes-window .row button.primary,
+.notes-window .content > button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.notes-window .row button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 85%, black);
+  color: var(--paper);
+}
+
+.notes-window button.danger-solid,
+.notes-window .row button.danger-solid {
+  background: var(--oxblood);
+  border-color: var(--oxblood);
+  color: var(--paper);
 }
 
 .notes-window .menu-anchor {
@@ -557,151 +691,305 @@ h1 {
   padding: 4px;
   gap: 2px;
   border-radius: 8px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  background: Canvas;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  box-shadow: 0 12px 28px -14px rgba(60, 45, 20, 0.45);
 }
 
 .notes-window .menu button {
+  font-size: 13px;
   text-align: left;
+  padding: 4px 10px;
   border: none;
+  border-radius: 5px;
   background: transparent;
 }
 
 .notes-window .menu button:hover {
-  background: rgba(10, 132, 255, 0.18);
+  background: var(--sidebar);
 }
 
 .notes-window .message {
   font-size: 12px;
   margin: 8px 0 0;
-  opacity: 0.8;
+  color: var(--muted);
 }
 
-.notes-window .error {
-  color: #ff3b30;
-  opacity: 1;
+.notes-window .error,
+.notes-window .message.error {
+  color: var(--oxblood);
 }
 
-.notes-window .tabs {
-  display: flex;
-  gap: 18px;
+.notes-window .pad {
+  padding: 44px 40px;
+}
+
+/* Sync with calendar's choices. */
+.notes-window .sync {
   margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sidebar);
 }
 
-.notes-window .tab {
+.notes-window .sync p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.notes-window .sync .choices {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.notes-window .sync .choices li + li {
+  border-top: 1px solid var(--rule-soft);
+}
+
+.notes-window .sync .choices button {
+  font-size: 13px;
+  background: none;
   border: none;
-  background: transparent;
-  padding: 6px 0;
-  border-bottom: 2px solid transparent;
-  opacity: 0.6;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
 }
 
-.notes-window .tab.active {
-  border-bottom-color: #0a84ff;
-  opacity: 1;
+.notes-window .sync .choices button:hover {
+  background: var(--sidebar);
 }
+
+.notes-window .sync .choices button.chosen {
+  font-weight: 600;
+}
+
+.notes-window .sync .when {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--oxblood);
+}
+
+/* ---- What's on the page ---- */
 
 .notes-window .content {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 24px 32px;
+  padding: 22px 40px 40px;
   user-select: text;
 }
 
+/* The notes, set in the serif. */
 .notes-window .markdown {
-  max-width: 760px;
+  max-width: 640px;
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+/* The notes open with their title, which is already above. Still copied with them. */
+.notes-window .markdown > h1:first-child {
+  display: none;
+}
+
+.notes-window .markdown > :first-child,
+.notes-window .markdown > h1:first-child + * {
+  margin-top: 0;
+}
+
+.notes-window .markdown p {
+  margin: 0 0 10px;
 }
 
 .notes-window .markdown h1 {
-  font-size: 20px;
+  font-size: 26px;
+  font-weight: 500;
+  margin: 24px 0 8px;
 }
 
 .notes-window .markdown h2 {
-  font-size: 16px;
-  margin: 20px 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 22px 0 6px;
 }
 
 .notes-window .markdown h3 {
-  font-size: 14px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
   margin: 16px 0 4px;
 }
 
 .notes-window .markdown ul,
 .notes-window .markdown ol {
+  margin: 0 0 10px;
   padding-left: 22px;
+}
+
+.notes-window .markdown li {
+  margin-bottom: 3px;
+}
+
+.notes-window .markdown li::marker {
+  color: var(--muted);
+}
+
+.notes-window .markdown strong {
+  font-weight: 600;
+}
+
+.notes-window .markdown a {
+  color: var(--ink);
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
+}
+
+.notes-window .markdown a:hover {
+  color: var(--oxblood);
+}
+
+.notes-window .markdown code {
+  font-family: var(--mono);
+  font-size: 0.8em;
+}
+
+.notes-window .markdown blockquote {
+  margin: 0 0 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+  font-style: italic;
+  color: var(--muted);
+}
+
+.notes-window .markdown hr {
+  border: none;
+  border-top: 1px solid var(--rule);
+  margin: 18px 0;
+}
+
+/* Action items: oxblood ticks, done ones struck through. */
+.notes-window .markdown li.task-list-item,
+.notes-window .markdown li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -22px;
+}
+
+.notes-window .markdown input[type="checkbox"] {
+  accent-color: var(--oxblood);
+  width: 15px;
+  height: 15px;
+  margin: 0 8px 0 0;
+  vertical-align: -2px;
+}
+
+.notes-window .markdown li:has(> input[type="checkbox"]:checked) {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
 }
 
 .notes-window .markdown table {
   border-collapse: collapse;
+  font-size: 15px;
+  margin: 0 0 12px;
 }
 
 .notes-window .markdown th,
 .notes-window .markdown td {
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  padding: 4px 8px;
+  border-bottom: 1px solid var(--rule);
+  padding: 5px 12px 5px 0;
   text-align: left;
+  vertical-align: top;
+}
+
+.notes-window .markdown th {
+  font-weight: 600;
+  border-bottom-color: var(--line);
+}
+
+/* Who wrote them, at the foot. */
+.notes-window .colophon {
+  max-width: 640px;
+  margin: 28px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* The transcript: times in mono, names in each voice's colour, the words in the serif. */
+.notes-window .transcript {
+  max-width: 720px;
 }
 
 .notes-window .transcript p {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.5;
 }
 
 .notes-window .at {
+  font-family: var(--mono);
   font-size: 11px;
-  opacity: 0.5;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
-  margin-right: 8px;
+  margin-right: 10px;
 }
 
 .notes-window .speaker {
+  font-family: var(--sans);
+  font-size: 13px;
   font-weight: 600;
-  margin-right: 6px;
-  color: #bf5af2;
+  margin-right: 8px;
+  color: var(--muted);
 }
 
 .notes-window .speaker.me {
-  color: #0a84ff;
+  color: var(--oxblood);
 }
 
 .notes-window .speaker.leftover {
-  color: inherit;
-  opacity: 0.6;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-/* One colour per voice, dark enough on white and light enough on the dark background. */
-.notes-window .voice-0 { color: #0f766e; }
-.notes-window .voice-1 { color: #b45309; }
-.notes-window .voice-2 { color: #7c3aed; }
-.notes-window .voice-3 { color: #be185d; }
-.notes-window .voice-4 { color: #3f7d20; }
-.notes-window .voice-5 { color: #c2362b; }
-.notes-window .voice-6 { color: #7a5c3e; }
+.notes-window .voice-0 { color: var(--voice-0-text); }
+.notes-window .voice-1 { color: var(--voice-1-text); }
+.notes-window .voice-2 { color: var(--voice-2-text); }
+.notes-window .voice-3 { color: var(--voice-3-text); }
+.notes-window .voice-4 { color: var(--voice-4-text); }
+.notes-window .voice-5 { color: var(--voice-5-text); }
+.notes-window .voice-6 { color: var(--voice-6-text); }
 
-@media (prefers-color-scheme: dark) {
-  .notes-window .voice-0 { color: #2dd4bf; }
-  .notes-window .voice-1 { color: #fbbf24; }
-  .notes-window .voice-2 { color: #b39dfb; }
-  .notes-window .voice-3 { color: #f472b6; }
-  .notes-window .voice-4 { color: #86d35a; }
-  .notes-window .voice-5 { color: #ff8a7a; }
-  .notes-window .voice-6 { color: #d0a982; }
-}
-
-/* Who's who: a card for each voice. */
+/* Who's who: a card of paper for each voice. */
 .notes-window .whos-who {
-  max-width: 760px;
+  max-width: 720px;
 }
 
 .notes-window .whos-who > p {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
 }
 
 .notes-window .voice {
-  padding: 10px 12px;
+  padding: 12px 14px;
   margin-bottom: 10px;
-  border: 1px solid rgba(128, 128, 128, 0.3);
+  border: 1px solid var(--rule);
   border-radius: 8px;
+  background: var(--paper);
+}
+
+.notes-window .voice .speaker {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .notes-window .voice .muted {
@@ -713,17 +1001,20 @@ h1 {
 }
 
 .notes-window .voice .guess {
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  color: #92560a;
-  background: rgba(245, 158, 11, 0.18);
+  color: var(--voice-1-text);
+  background: color-mix(in srgb, var(--voice-1) 18%, transparent);
 }
 
 .notes-window .voice .why {
   margin: 6px 0;
-  font-size: 13px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--muted);
 }
 
 .notes-window .voice details {
@@ -733,24 +1024,22 @@ h1 {
 .notes-window .voice summary {
   width: fit-content;
   font-size: 12px;
-  opacity: 0.65;
-}
-
-.notes-window .voice details .line {
-  opacity: 0.8;
-}
-
-@media (prefers-color-scheme: dark) {
-  .notes-window .voice .guess { color: #fbbf24; }
+  color: var(--muted);
+  cursor: pointer;
 }
 
 .notes-window .voice .line {
   margin: 6px 0;
-  font-size: 13px;
+  font-family: var(--serif);
+  font-size: 15px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.notes-window .voice details .line {
+  color: var(--muted);
 }
 
 .notes-window .voice select,
@@ -760,33 +1049,50 @@ h1 {
   color: inherit;
   max-width: 200px;
   padding: 3px 8px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: rgba(128, 128, 128, 0.08);
+  background: var(--paper);
+  outline: none;
+}
+
+.notes-window .voice select:focus,
+.notes-window .voice input:focus {
+  border-color: var(--ink);
 }
 
 .notes-window .whos-who .save {
   position: sticky;
-  bottom: -32px;
-  padding: 10px 0;
-  background: Canvas;
+  bottom: -40px;
+  padding: 12px 0;
+  background: var(--paper);
 }
 
+/* My bullets from the scratchpad. */
 .notes-window .bullets {
   list-style: none;
   padding: 0;
+  margin: 0;
+  max-width: 720px;
 }
 
 .notes-window .bullets li {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+  font-family: var(--serif);
+  font-size: 16px;
 }
 
+/* Something went wrong: an oxblood note. */
 .notes-window .problem {
-  border: 1px solid rgba(255, 59, 48, 0.4);
-  background: rgba(255, 59, 48, 0.08);
+  border: 1px solid color-mix(in srgb, var(--oxblood) 35%, transparent);
+  background: color-mix(in srgb, var(--oxblood) 6%, var(--paper));
   border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  max-width: 640px;
+}
+
+.notes-window .problem strong {
+  color: var(--oxblood);
 }
 
 .notes-window .problem p {
@@ -795,8 +1101,9 @@ h1 {
   white-space: pre-wrap;
 }
 
+/* No notes: copy the prompt for claude.ai, paste the notes back. */
 .notes-window .fallback {
-  max-width: 760px;
+  max-width: 640px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -807,40 +1114,112 @@ h1 {
 }
 
 .notes-window textarea {
-  font: 13px ui-monospace, Menlo, monospace;
+  font: 13px/1.5 var(--mono);
   min-height: 220px;
-  padding: 8px;
+  padding: 10px;
   border-radius: 6px;
-  border: 1px solid rgba(128, 128, 128, 0.4);
-  background: transparent;
+  border: 1px solid var(--line);
+  background: var(--paper);
   color: inherit;
   resize: vertical;
+  outline: none;
+}
+
+.notes-window textarea:focus {
+  border-color: var(--ink);
+}
+
+/* My actions (restyled fully in step 6). */
+.notes-window .viewer .actions-header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.notes-window .viewer .actions-header .meta {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.notes-window .viewer .actions-header .link {
+  margin-left: 8px;
+}
+
+.notes-window .actions h2 {
+  font-size: 13px;
+  font-weight: 400;
+  margin: 20px 0 6px;
+}
+
+.notes-window .actions section:first-child h2 {
+  margin-top: 0;
+}
+
+.notes-window .actions h2 button {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.notes-window .actions h2 button:hover {
+  color: var(--oxblood);
+}
+
+.notes-window .actions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notes-window .actions label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.notes-window .actions input {
+  flex-shrink: 0;
+  position: relative;
+  top: 2px;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--oxblood);
+}
+
+.notes-window .actions .done label > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.notes-window .actions .due {
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-left: 8px;
+  color: var(--oxblood);
+  display: inline-block;
 }
 
 /* Several meetings selected. */
 .notes-window .many {
-  padding: 16px 24px;
+  padding: 44px 40px;
   overflow-y: auto;
 }
 
 .notes-window .many ul {
   padding-left: 18px;
-  margin: 12px 0 16px;
+  margin: 14px 0 18px;
+  font-family: var(--serif);
+  font-size: 16px;
 }
 
 .notes-window .many .hint {
   font-size: 12px;
-  margin-top: 12px;
-}
-
-.notes-window button.danger-solid {
-  background: #ff3b30;
-  border-color: #ff3b30;
-  color: white;
-}
-
-.notes-window .pad {
-  padding: 16px 24px;
+  margin-top: 14px;
 }
 
 /* Settings and first-run setup. */

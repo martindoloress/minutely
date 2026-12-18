@@ -24,7 +24,7 @@ use recorder::{Phase, Recorder};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
-    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
 };
 
 /// Registers a hotkey that starts or stops recording from any app.
@@ -90,10 +90,20 @@ pub(crate) struct TrayItems {
 pub(crate) fn show_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> tauri::Result<()> {
     let window = match app.get_webview_window(label) {
         Some(window) => window,
-        None => WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{label}").into()))
-            .title(title)
-            .inner_size(size.0, size.1)
-            .build()?,
+        None => {
+            let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{label}").into()))
+                .title(title)
+                .inner_size(size.0, size.1);
+            // The notes window's paper runs up under a see-through title bar, with the
+            // traffic lights on the sidebar (milestone 8). The page draws a drag strip there.
+            #[cfg(target_os = "macos")]
+            let builder = if label == "notes" {
+                builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
+            } else {
+                builder
+            };
+            builder.build()?
+        }
     };
     // An accessory app is never frontmost on its own, so bring it forward first.
     #[cfg(target_os = "macos")]
@@ -144,6 +154,7 @@ fn dev_dock_icon() {
 /// Updates the menu, icon and tooltip from the recorder and the job queue. Called from any thread.
 pub(crate) fn refresh_tray(app: &AppHandle) {
     let phase = app.state::<Recorder>().phase();
+    let _ = app.emit_to("notes", "recording-phase", phase.name());
     let no_call_audio = phase == Phase::Recording && app.state::<Recorder>().others_silent();
     let no_mic = phase == Phase::Recording && app.state::<Recorder>().mic_silent();
     let jobs = app.state::<Jobs>();
@@ -339,6 +350,8 @@ pub fn run() {
             connect::connect_claude,
             diagnostics::collect_logs,
             retention::audio_to_delete,
+            recorder::recording_phase,
+            recorder::toggle_recording,
         ])
         .setup(|app| {
             // Menu-bar only until a window opens (see update_dock).

@@ -380,6 +380,30 @@ fn auto_stop_minutes() -> String {
     }
 }
 
+impl Phase {
+    /// For the notes window's Record button.
+    pub fn name(self) -> &'static str {
+        match self {
+            Phase::Idle => "idle",
+            Phase::Starting => "starting",
+            Phase::Recording => "recording",
+            Phase::Stopping => "stopping",
+        }
+    }
+}
+
+/// The notes window's Record button: what it shows.
+#[tauri::command]
+pub fn recording_phase(app: AppHandle) -> &'static str {
+    app.state::<Recorder>().phase().name()
+}
+
+/// The notes window's Record button: does what the hotkey does.
+#[tauri::command]
+pub fn toggle_recording(app: AppHandle) {
+    toggle(&app);
+}
+
 /// The hotkey: start when idle, stop while starting or recording.
 pub fn toggle(app: &AppHandle) {
     match app.state::<Recorder>().phase() {

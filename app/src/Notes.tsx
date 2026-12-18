@@ -6,7 +6,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Actions, { openCount, type MeetingActions } from "./Actions";
-import { dayLabel } from "./dates";
+import { dateLine, dayLabel, longDayLabel } from "./dates";
+import { showHotkey } from "./Settings";
 import WhosWho, { speakerClasses, type Picks, type Voices } from "./WhosWho";
 
 /// One meeting in the list (meetings.rs).
@@ -100,10 +101,17 @@ function time(m: Meeting) {
   return new Date(m.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
+/// First names of the people invited, for the list: "Dana, Sam, Lee +2".
+function firstNames(people: string[]) {
+  const FEW = 3;
+  const names = people.slice(0, FEW).map((p) => p.split(/\s+/)[0]);
+  return people.length > FEW ? `${names.join(", ")} +${people.length - FEW}` : names.join(", ");
+}
+
 function groupByDay(meetings: Meeting[]) {
   const groups: { label: string; meetings: Meeting[] }[] = [];
   for (const m of meetings) {
-    const label = dayLabel(new Date(m.startedAt));
+    const label = longDayLabel(new Date(m.startedAt));
     if (groups[groups.length - 1]?.label !== label) groups.push({ label, meetings: [] });
     groups[groups.length - 1].meetings.push(m);
   }
@@ -187,24 +195,58 @@ function hm(iso: string) {
   return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
-/// Who was invited, under the title: the first few, and the rest on a click.
+/// Who was invited, under the title: "With Dana Reyes, Sam Whitfield and Lee Park",
+/// the organizer first, the first few, and the rest on a click.
 function People({ event }: { event: CalendarEvent }) {
   const [all, setAll] = useState(false);
   const FEW = 8;
-  const shown = all ? event.invited : event.invited.slice(0, FEW);
-  const more = event.invited.length - shown.length;
-  if (!event.organizer && !event.invited.length) return null;
+  const everyone = [...(event.organizer ? [event.organizer] : []), ...event.invited];
+  if (!everyone.length) return null;
+  const shown = all ? everyone : everyone.slice(0, FEW);
+  const more = everyone.length - shown.length;
+  const list =
+    more > 0 || shown.length < 2 ? shown.join(", ") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
   return (
-    <p className="muted people">
-      {event.organizer && `Organizer: ${event.organizer}`}
-      {event.organizer && shown.length > 0 && " · "}
-      {shown.length > 0 && `Invited: ${shown.join(", ")}`}
+    <p className="people" title={event.organizer ? `Organized by ${event.organizer}` : undefined}>
+      With {list}
       {more > 0 && (
         <button className="link" onClick={() => setAll(true)}>
-          +{more} more
+          and {more} more
         </button>
       )}
     </p>
+  );
+}
+
+/// The Record button at the foot of the meeting list: does what the hotkey does.
+type Phase = "idle" | "starting" | "recording" | "stopping";
+function RecordButton() {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [hotkey, setHotkey] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<Phase>("recording_phase").then(setPhase, () => {});
+    invoke<{ settings: { hotkey: string } }>("get_settings").then((v) => setHotkey(v.settings.hotkey), () => {});
+    const unlisten = listen<Phase>("recording-phase", (e) => setPhase(e.payload));
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, []);
+  const label = {
+    idle: "Start recording",
+    starting: "Starting…",
+    recording: "Stop recording",
+    stopping: "Stopping…",
+  }[phase];
+  return (
+    <button
+      className={`record ${phase}`}
+      disabled={phase === "stopping"}
+      onClick={() => invoke("toggle_recording")}
+    >
+      <span className="dot" />
+      {label}
+      {hotkey && (phase === "idle" || phase === "recording") && <span className="key">{showHotkey(hotkey)}</span>}
+    </button>
   );
 }
 
@@ -718,7 +760,7 @@ export default function Notes() {
           {hit && `${dayLabel(new Date(m.startedAt))} · `}
           {time(m)}
           {minutes(m) && ` · ${minutes(m)}`}
-          {m.title && STATUS[m.status] && ` · ${STATUS[m.status]}`}
+          {m.title && STATUS[m.status] ? ` · ${STATUS[m.status]}` : m.people.length > 0 && ` · ${firstNames(m.people)}`}
         </span>
         {hit?.snippet && <Snippet text={hit.snippet} label={hit.field === "people" ? "Invited: " : undefined} />}
       </button>
@@ -727,12 +769,18 @@ export default function Notes() {
 
   return (
     <div className="notes-window">
+      {/* The title bar is see-through: this strip under it moves the window. */}
+      <div className="titlebar" data-tauri-drag-region />
       <nav className="list">
-        <div className="search">
+        <label className="search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
           <input
             ref={searchRef}
             type="search"
-            placeholder="Search"
+            placeholder="Search your notes"
             value={query}
             spellCheck={false}
             onChange={(e) => {
@@ -746,7 +794,7 @@ export default function Notes() {
               }
             }}
           />
-        </div>
+        </label>
         <div className="scroll">
           {meetings === null ? null : hits ? (
             shown.length === 0 ? (
@@ -782,6 +830,7 @@ export default function Notes() {
             </>
           )}
         </div>
+        <RecordButton />
       </nav>
 
       <main className="viewer">
@@ -826,6 +875,9 @@ export default function Notes() {
         ) : (
           <>
             <header>
+              <div className="heading">
+              <div className="titles">
+              <p className="date-line">{dateLine(new Date(detail.startedAt), detail.stoppedAt ? new Date(detail.stoppedAt) : null)}</p>
               {renaming !== null ? (
                 <input
                   className="rename"
@@ -841,20 +893,25 @@ export default function Notes() {
               ) : (
                 <h1>{titleOf(detail)}</h1>
               )}
-              <p className="muted meta">
-                {new Date(detail.startedAt).toLocaleString(undefined, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                {minutes(detail) && ` · ${minutes(detail)}`}
-                {detail.template && ` · ${detail.template} template`}
-                {detail.model && detail.model !== "pasted" && ` · ${detail.model}`}
-                {detail.model === "pasted" && " · pasted from Claude"}
-              </p>
               {detail.event && <People key={detail.id} event={detail.event} />}
+              </div>
+              <div className="tabs">
+                {(
+                  [
+                    ["notes", "Notes", true],
+                    ["transcript", "Transcript", detail.transcript !== null],
+                    ["voices", whosWho(voices), !!voices],
+                    ["bullets", "My bullets", !!detail.bullets],
+                  ] as const
+                ).map(([key, label, enabled]) =>
+                  enabled ? (
+                    <button key={key} className={tab === key ? "tab active" : "tab"} onClick={() => setTab(key)}>
+                      {label}
+                    </button>
+                  ) : null,
+                )}
+              </div>
+              </div>
               <div className="toolbar">
                 <button disabled={!detail.notes || busy} onClick={copyMarkdown}>
                   Copy as Markdown
@@ -893,28 +950,21 @@ export default function Notes() {
               </div>
               {message && <p className={message.error ? "message error" : "message"}>{message.text}</p>}
               {sync?.id === detail.id && <SyncPicker state={sync} pick={finishSync} cancel={() => setSync(null)} />}
-              <div className="tabs">
-                {(
-                  [
-                    ["notes", "Notes", true],
-                    ["transcript", "Transcript", detail.transcript !== null],
-                    ["voices", whosWho(voices), !!voices],
-                    ["bullets", "My bullets", !!detail.bullets],
-                  ] as const
-                ).map(([key, label, enabled]) => (
-                  <button key={key} className={tab === key ? "tab active" : "tab"} disabled={!enabled} onClick={() => setTab(key)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
             </header>
 
             <div className="content" ref={contentRef}>
               {busy && <p className="muted">{STATUS[detail.status]}</p>}
               {tab === "notes" && detail.notes && (
-                <div className="markdown" ref={notesRef}>
-                  <Markdown remarkPlugins={[remarkGfm]}>{detail.notes}</Markdown>
-                </div>
+                <>
+                  <div className="markdown" ref={notesRef}>
+                    <Markdown remarkPlugins={[remarkGfm]}>{detail.notes}</Markdown>
+                  </div>
+                  <p className="colophon">
+                    {detail.model === "pasted"
+                      ? "Pasted from Claude."
+                      : `Written by ${detail.model ?? "Claude"}${detail.template ? ` with the ${detail.template} template` : ""}.`}
+                  </p>
+                </>
               )}
               {tab === "notes" && !detail.notes && detail.status === "no-notes" && (
                 <Fallback detail={detail} onSaved={reload} flash={flash} />

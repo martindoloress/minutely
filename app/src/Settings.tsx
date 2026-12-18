@@ -181,7 +181,7 @@ function keyLabel(key: string) {
   return KEY_NAMES[key] ?? key;
 }
 
-function showHotkey(hotkey: string) {
+export function showHotkey(hotkey: string) {
   return hotkey
     .split("+")
     .map((part) => SYMBOLS[part.toLowerCase()] ?? keyLabel(part))

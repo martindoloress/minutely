@@ -5,6 +5,7 @@
   "windows": ["notes", "settings", "setup", "scratchpad", "pill"],
   "permissions": [
     "core:default",
+    "core:window:allow-start-dragging",
     "opener:default",
     "dialog:allow-ask",
     "dialog:allow-open"
