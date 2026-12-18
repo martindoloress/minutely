@@ -25,7 +25,7 @@ This is a beta, so a couple of things are rougher than a finished app: macOS war
 
 ## Install
 
-You'll get a file called `Minutely-<version>.dmg`. Apple hasn't checked this beta yet, so macOS blocks it twice: first the dmg, then the app. Each time, you allow it once in System Settings.
+Download `Minutely-<version>.dmg` from the latest release (https://github.com/martindoloress/minutely/releases/latest), or use the copy you were sent. Apple hasn't checked this beta yet, so macOS blocks it twice: first the dmg, then the app. Each time, you allow it once in System Settings.
 
 1. Double-click the dmg. macOS says **"Minutely-….dmg" Not Opened. Apple could not verify … is free of malware**. Click **Done** (not Move to Bin).
 2. Open **System Settings → Privacy & Security** and scroll down to **Security**. Next to the message about the dmg, click **Open Anyway**, then enter your password. The dmg opens.
@@ -184,7 +184,7 @@ For a wrong or missing name, say which Teams view you were in (gallery or speake
 
 ## Updating
 
-There's no automatic update yet. When you get a new dmg:
+There's no automatic update yet. New versions are on the releases page (https://github.com/martindoloress/minutely/releases). When you get a new dmg:
 
 1. Choose **Quit Minutely** in the menu.
 2. Open the new dmg and drag Minutely onto Applications. Choose **Replace**.

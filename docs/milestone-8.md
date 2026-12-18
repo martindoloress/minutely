@@ -2,7 +2,7 @@
 
 Minutely looks like every other Mac utility: the system font, Apple's blue, white or `#1e1e1e`. This milestone gives it a look of its own, the one chosen in the mockups: Paper notebook, with Studio's meeting body. Notes read like a well-set page, oxblood is the signature colour, and each meeting has a waveform showing who spoke when.
 
-**The mockups** are a private canvas, "Minutely style directions" (https://claude.ai/artifact/DfvXrNSXwag8N8DA45RM99). The page "Paper with Studio's body" holds the three screens this milestone builds from: the notes window, Settings, and the Dictations window. The "Directions" page keeps the three styles that weren't chosen, for reference.
+**The mockups** are a private canvas, not public with the repo, "Minutely style directions" (https://claude.ai/artifact/DfvXrNSXwag8N8DA45RM99). The page "Paper with Studio's body" holds the three screens this milestone builds from: the notes window, Settings, and the Dictations window. The "Directions" page keeps the three styles that weren't chosen, for reference.
 
 **Goal:** someone who sees a screenshot of Minutely can tell it's Minutely, and reading notes feels like reading, not like using a form.
 

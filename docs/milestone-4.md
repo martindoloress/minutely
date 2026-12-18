@@ -128,7 +128,7 @@ Two testers on macOS don't need CI, auto-update or Windows yet. They're listed u
 
 ## Out of scope for this milestone
 
-- CI builds (GitHub Actions) and auto-update. The repo is private, so the updater would need hosting.
+- CI builds (GitHub Actions) and auto-update. When this was planned the repo was private, so the updater would have needed hosting; it's public since 2026-12-18, so GitHub's releases could serve it.
 - Windows.
 - Resuming partial model downloads.
 
