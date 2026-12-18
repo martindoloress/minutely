@@ -1,0 +1,107 @@
+# Milestone 8: The paper look
+
+Minutely looks like every other Mac utility: the system font, Apple's blue, white or `#1e1e1e`. This milestone gives it a look of its own, the one chosen in the mockups: Paper notebook, with Studio's meeting body. Notes read like a well-set page, oxblood is the signature colour, and each meeting has a waveform showing who spoke when.
+
+**The mockups** are a private canvas, "Minutely style directions" (https://claude.ai/artifact/DfvXrNSXwag8N8DA45RM99). The page "Paper with Studio's body" holds the three screens this milestone builds from: the notes window, Settings, and the Dictations window. The "Directions" page keeps the three styles that weren't chosen, for reference.
+
+**Goal:** someone who sees a screenshot of Minutely can tell it's Minutely, and reading notes feels like reading, not like using a form.
+
+**Done when:**
+- every window (notes, Settings, Setup, scratchpad, My actions, the Dictations window and the pill) uses the paper look, in light and dark mode;
+- every new meeting has a waveform coloured by speaker, and it's still there after the audio is deleted;
+- past dictations have their own window, opened from the menu bar;
+- the fonts ship inside the app, so nothing is fetched from the web;
+- nothing about recording, transcription, notes or dictation behaves differently.
+
+## The look (2026-12-18)
+
+| Token | Light | Use |
+|---|---|---|
+| Desk | `#EAE3D4` | Behind windows' content, sidebars |
+| Paper | `#FBF8F1` | The page: notes, Settings, Dictations |
+| Sidebar | `#F5F0E5` | The meeting list, title bars, tab strips |
+| Rule | `#E4DBC9`, `#ECE4D4` | Hairlines between rows and sections |
+| Line | `#CFC4AE` | Input underlines, quiet button borders |
+| Text | `#1F1C17` | Body text |
+| Muted | `#5E574B` | Notes under labels, meta lines (5.5:1 on paper) |
+| Ink | `#1E3B2F` | Section headings, outlined buttons |
+| Oxblood | `#8C2F25` | The signature: recording, your own voice, the selected tab, switches that are on, ticks, times |
+| Voices | `#3A9A92`, `#D69A2B`, … | The other speakers in the waveform |
+
+- **Type:**
+  - Newsreader (serif) for titles, meeting names, notes, captions and dictation text. Italic for attendees, captions and the pill's caption.
+  - JetBrains Mono for dates, times and keys (`THU 18 DEC · 10:00 · 42:16`, `⌥ Space`).
+  - The system font for labels, buttons and notes under settings. The mockups use Inter as a stand-in for it.
+- **Shapes:** rounded windows (10px), pill-shaped buttons, the selected tab underlined in oxblood rather than filled, and lined paper for the vocabulary box.
+- **Dark mode** is a warm, lamplit version of the paper rather than grey. Its colours are settled in step 7; oxblood gets a lighter shade there, so it still reads at 4.5:1.
+- **Native stays native:** the menu bar menu, notifications and the macOS title bar buttons keep the system look. The app can't restyle them, and shouldn't.
+
+## Key decisions (2026-12-18)
+
+- **One stylesheet of colour and type variables.** `styles.css` gets the tokens above as CSS custom properties for light and dark, and every component uses them. No colour is written out twice.
+- **Fonts are bundled, not fetched.** Newsreader and JetBrains Mono, as `woff2`, in `app/src/fonts/`. Both are SIL Open Font License 1.1, credited in `THIRD_PARTY.md` and Settings → About. No Google Fonts link: the app must work offline and send nothing.
+- **The waveform is worked out once, when a meeting is processed, and kept.**
+  - The audio is deleted after the "keep audio" days, so the waveform can't be drawn from the WAVs later.
+  - A new `waveform.json` in the session holds about 300 bars, each with a level (0–1) and who spoke: `me` from `me.wav`, and `Speaker N` or a name from `speakers.json` for the other side.
+  - It's written by the CLI after transcription and diarization, and read by the `store` crate for the viewer.
+  - Your own voice is oxblood. The other voices take Who's who's colours, so a person is the same colour in both places.
+  - A meeting from before this milestone gets one if its WAVs are still there; otherwise the viewer just leaves the waveform out.
+- **Dictations get their own window.**
+  - Dictations is a menu bar item beside Open notes, My actions and Settings…, replacing the Recent dictations submenu.
+  - The window lists the last 20 (as now), grouped by day: time, full text, word count, and Copy. There's search, and Clear all.
+  - Settings → Dictation gets a "Your dictations" row with Open Dictations, in place of a list.
+  - `dictations.json` is unchanged, so history carries over.
+- **The pill gets states.** Listening (oxblood dot and bars, the words above on a paper card), Writing… while transcribing or polishing, and Pasted once the text is in. Errors show in the pill too, not only as notifications.
+
+## Steps, each with a checkpoint
+
+0. **Tokens and fonts.**
+   - The colour and type variables in `styles.css`, light only for now.
+   - Newsreader and JetBrains Mono bundled, with `THIRD_PARTY.md` and About updated.
+   - Checkpoint: the app looks the same as before apart from the fonts, with the network turned off.
+1. **The notes window.**
+   - The sidebar: search on an underline, meetings in the serif grouped under italic day headings, the selected one on a paper card, and the outlined Record button.
+   - The meeting: the date line in oxblood mono, the serif title, italic attendees, tabs underlined in oxblood, the notes set in the serif, and oxblood ticks for actions.
+   - Transcript and Who's who follow the same type.
+   - Checkpoint: side by side with the mockup, in the dev app, with a real meeting.
+2. **The waveform.**
+   - The CLI writes `waveform.json` after a meeting is transcribed (and `notes waveform <session>` makes one for an older meeting that still has its audio).
+   - `store` reads it, and the viewer draws it under the title with its key (Me, then the voices by name).
+   - Unit tests for the bars and the speaker for each.
+   - Checkpoint: a new meeting shows a waveform that matches who talked when, and it's still there after its WAVs are deleted.
+3. **Settings.**
+   - Every tab: rows divided by hairlines, serif section headings in ink, oxblood switches, the hotkey as keys, and the vocabulary on lined paper.
+   - Setup's checks and About follow the same rows.
+   - Checkpoint: each tab side by side with the mockup, and nothing in Settings behaves differently.
+4. **The Dictations window.**
+   - A new window (`Dictations.tsx`), opened from the menu bar and from Settings → Dictation.
+   - The Recent dictations submenu goes.
+   - Checkpoint: a dictation shows in the open window as soon as it's pasted, Copy copies it, and Clear all empties it and `dictations.json`.
+5. **The pill.**
+   - The paper look, with Listening, Writing… and Pasted, and errors in the pill.
+   - `dictation.rs` tells the pill when the text was pasted, or only copied (no Accessibility).
+   - Checkpoint: each state seen on screen in the dev app, and the pill still never takes focus.
+6. **The rest.**
+   - The scratchpad, My actions and first-run Setup.
+   - Checkpoint: no window still has the old blue or the old fonts.
+7. **Dark mode.**
+   - The dark tokens, chosen side by side with the light mockups, and checked for contrast.
+   - Checkpoint: every window in dark mode, with text at 4.5:1 or better.
+8. **Docs and release.** This doc's Progress, CLAUDE.md, the README, the beta guide (Dictations moved to the menu bar and window), `THIRD_PARTY.md`, then a release.
+
+## Open questions
+
+- **A shortcut for Dictations.** The mockup shows ⌥⌘D in the menu. A menu shortcut only works while the menu is open, so it's only worth it as a global shortcut, and that's one more key taken from every app. Leaving it out is the default.
+- **Polished dictations.** The Dictations window could mark the ones Polish tidied. `dictations.json` would need a `polished` field; older entries would have none.
+- **The app and menu bar icons.** They aren't in the mockups. Redrawing them to match (an oxblood mark on paper) could be its own small step.
+- **Milestone 7's release.** It's still to come. Releasing 7 first keeps dictation's release small; holding it to ship with this milestone means testers see the new look once.
+
+## Out of scope for this milestone
+
+- Restyling the menu bar menu, notifications or the macOS title bar (they stay native).
+- New features beyond the Dictations window and the pill's states.
+- Themes or a choice of accent colour in Settings.
+
+## Progress
+
+- 2026-12-18: planned. The look was chosen from three directions (Paper notebook, Studio, Calm glass) and a blend: Paper notebook throughout, Studio's meeting body (the mono date line, the waveform coloured by speaker), and oxblood rather than a brighter red. Mockups of the notes window, Settings and the Dictations window are on the canvas.
