@@ -1,5 +1,6 @@
 /* The paper look (docs/milestone-8.md). Every colour and typeface comes from here;
-   components use the variables, never the values. Light only until step 7 adds dark. */
+   components use the variables, never the values. Dark mode (step 7) is below: the same
+   tokens, as a warm lamplit paper rather than grey. */
 :root {
   --desk: #eae3d4; /* behind the page, sidebars */
   --paper: #fbf8f1; /* the page */
@@ -37,17 +38,59 @@
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; /* dates, times, keys */
   --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; /* labels and buttons */
 
+  --shadow: #3c2d14; /* mixed with transparent for the floating cards' shadows */
+
   --radius: 10px;
 }
 
-/* Every window is on paper. Light only until step 7 adds dark. */
+/* Dark: the paper under a lamp. Text is 4.5:1 or better on paper, the sidebar and fields
+   (text 12:1, muted 6.5:1, ink 8.5:1, oxblood 5.4:1, voices 6:1 and up). Oxblood is lighter here, and the
+   fills that put paper-coloured text on ink or oxblood keep working, as both turn light. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #16130f;
+    --paper: #221d17;
+    --sidebar: #1b1713;
+    --rule: #3a3229;
+    --rule-soft: #2f2922;
+    --line: #574c3e;
+    --field: #2a241d;
+    --lined: #3a3228;
+    --switch-off: #3d352b;
+    --text: #ece4d4;
+    --muted: #b3a894;
+    --ink: #a8c8b4;
+    --oxblood: #dd7f70;
+
+    /* Voices: one shade serves bars and text, light enough for 6:1 on the paper. */
+    --voice-0: #6cc3ba;
+    --voice-1: #e0b062;
+    --voice-2: #aca6e0;
+    --voice-3: #d58fa3;
+    --voice-4: #9cbb7b;
+    --voice-5: #86acd3;
+    --voice-6: #c6a37c;
+    --others: #857b6c;
+    --voice-0-text: var(--voice-0);
+    --voice-1-text: var(--voice-1);
+    --voice-2-text: var(--voice-2);
+    --voice-3-text: var(--voice-3);
+    --voice-4-text: var(--voice-4);
+    --voice-5-text: var(--voice-5);
+    --voice-6-text: var(--voice-6);
+
+    --shadow: #000000;
+  }
+}
+
+/* Every window is on paper, light or dark as the Mac is. */
 :root {
   font-family: var(--sans);
   font-size: 14px;
   line-height: 1.5;
   color: var(--text);
   background: var(--paper);
-  color-scheme: light;
+  color-scheme: light dark;
   /* Native controls (ticks, selects) in oxblood, not the system's blue. */
   accent-color: var(--oxblood);
 }
@@ -286,11 +329,10 @@ h1 {
 }
 
 /* The notes window (milestone 8, step 1): meetings by day on a sidebar, the selected one on
-   the page. Light paper only until step 7 adds dark. */
+   the page. */
 .notes-window {
   display: flex;
   height: 100vh;
-  color-scheme: light;
   background: var(--paper);
   color: var(--text);
 }
@@ -818,7 +860,7 @@ h1 {
   border-radius: 8px;
   border: 1px solid var(--rule);
   background: var(--paper);
-  box-shadow: 0 12px 28px -14px rgba(60, 45, 20, 0.45);
+  box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--shadow) 45%, transparent);
 }
 
 .notes-window .menu button {
@@ -1391,7 +1433,6 @@ main.settings {
   min-height: 100vh;
   box-sizing: border-box;
   padding: 0;
-  color-scheme: light;
   background: var(--paper);
   color: var(--text);
 }
@@ -1647,7 +1688,7 @@ main.settings {
   height: 20px;
   border-radius: 50%;
   background: var(--field);
-  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.3);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 30%, transparent);
   transition: transform 0.15s;
 }
 
@@ -1945,7 +1986,6 @@ main.dictations {
   min-height: 100vh;
   box-sizing: border-box;
   padding: 0;
-  color-scheme: light;
   background: var(--paper);
   color: var(--text);
 }
@@ -2189,7 +2229,7 @@ main.dictations {
   border-radius: 8px;
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 10px 24px -16px rgba(60, 45, 20, 0.5);
+  box-shadow: 0 10px 24px -16px color-mix(in srgb, var(--shadow) 50%, transparent);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -2227,7 +2267,7 @@ main.dictations {
   border-radius: 21px;
   background: var(--paper);
   border: 1.5px solid var(--ink);
-  box-shadow: 0 8px 20px -12px rgba(60, 45, 20, 0.5);
+  box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--shadow) 50%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;

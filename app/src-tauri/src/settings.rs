@@ -60,6 +60,17 @@ pub fn init(app: &AppHandle) {
         models_missing: Mutex::new(false),
         calendar_connected: Mutex::new(None),
     });
+    apply_appearance(app, &app.state::<Prefs>().get().appearance);
+}
+
+/// Light, dark or the Mac's own, for every window: the webviews' `prefers-color-scheme`
+/// follows the app's appearance, so the stylesheet's dark tokens come with it.
+fn apply_appearance(app: &AppHandle, appearance: &str) {
+    app.set_theme(match appearance {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    });
 }
 
 /// Once the tray is up: on the first run (no settings.json yet) opens the setup
@@ -212,6 +223,9 @@ fn save(app: &AppHandle, settings: Settings) -> Result<View, String> {
         std::thread::spawn(move || {
             let _ = checks(&app, None);
         });
+    }
+    if saved.appearance != old.appearance {
+        apply_appearance(app, &saved.appearance);
     }
     if saved.keep_audio_days != old.keep_audio_days {
         crate::retention::run(app);

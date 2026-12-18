@@ -34,6 +34,8 @@ type Prefs = {
   dictationPolish: boolean;
   /** The pill shows what's been heard so far. */
   dictationCaption: boolean;
+  /** The windows' look: follow the Mac, or always light or dark. */
+  appearance?: "system" | "light" | "dark";
 };
 
 type View = {
@@ -807,6 +809,19 @@ export default function Settings() {
                       {MODEL_NAMES[m] ?? m}
                     </option>
                   ))}
+                </select>
+              </Row>
+            </Group>
+
+            <Group title="Appearance">
+              <Row label="Look">
+                <select
+                  value={s.appearance ?? "system"}
+                  onChange={(e) => save({ appearance: e.target.value as Prefs["appearance"] })}
+                >
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
                 </select>
               </Row>
             </Group>

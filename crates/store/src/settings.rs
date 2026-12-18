@@ -55,7 +55,11 @@ pub struct Settings {
     pub dictation_polish: bool,
     /// "Show words as you speak": the pill shows what whisper has heard so far.
     pub dictation_caption: bool,
+    /// The windows' look: "system" (follow the Mac), "light" or "dark".
+    pub appearance: String,
 }
+
+pub const APPEARANCES: [&str; 3] = ["system", "light", "dark"];
 
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
 
@@ -79,6 +83,7 @@ impl Default for Settings {
             dictation_vocabulary: Vec::new(),
             dictation_polish: false,
             dictation_caption: true,
+            appearance: "system".into(),
         }
     }
 }
@@ -139,6 +144,9 @@ impl Settings {
         let mut seen = std::collections::HashSet::new();
         self.dictation_vocabulary = self.dictation_vocabulary.iter().map(|w| w.trim().to_string())
             .filter(|w| !w.is_empty() && seen.insert(w.to_lowercase())).collect();
+        if !APPEARANCES.contains(&self.appearance.as_str()) {
+            self.appearance = defaults.appearance.clone();
+        }
         for (value, default) in [(&mut self.template, defaults.template), (&mut self.model, defaults.model), (&mut self.hotkey, defaults.hotkey), (&mut self.dictation_hotkey, defaults.dictation_hotkey)] {
             if value.trim().is_empty() {
                 *value = default;
@@ -207,6 +215,7 @@ mod tests {
             dictation_vocabulary: vec![" Altus ".into(), "".into(), "altus".into(), "Priya Shah".into()],
             dictation_polish: true,
             dictation_caption: false,
+            appearance: "sepia".into(),
         };
         settings.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -227,6 +236,7 @@ mod tests {
         assert_eq!(loaded.dictation_vocabulary, vec!["Altus", "Priya Shah"]);
         assert!(loaded.dictation_polish);
         assert!(!loaded.dictation_caption);
+        assert_eq!(loaded.appearance, "system");
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
     }
 }
