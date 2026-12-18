@@ -1142,10 +1142,44 @@ h1 {
   overflow: hidden;
 }
 
-.pill {
-  box-sizing: border-box;
+/* The window is bigger than the capsule: the caption goes above it. */
+.pill-stack {
   height: 100vh;
   width: 100vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The last two lines of what's been heard: older lines go off the top. */
+.pill-caption {
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 60px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(24, 24, 27, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.pill-caption p {
+  margin: 0;
+  font: 14px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #f5f5f7;
+  text-align: center;
+}
+
+.pill {
+  box-sizing: border-box;
+  flex: none;
+  height: 40px;
+  width: 132px;
   border-radius: 999px;
   background: rgba(24, 24, 27, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.14);

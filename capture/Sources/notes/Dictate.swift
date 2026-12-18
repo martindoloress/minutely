@@ -6,6 +6,7 @@ import Foundation
 ///
 ///   start   open the mic and record into memory    -> {"event":"listening","openMs":…}
 ///                                                      {"event":"level","level":0…1} ~20/s
+///                                                      {"event":"partial","text":…} as you speak
 ///   stop    close the mic and transcribe           -> {"event":"transcribing"}
 ///                                                      {"event":"text","text":…,"ms":…}
 ///   cancel  close the mic and throw the audio away -> {"event":"cancelled"}
@@ -15,7 +16,9 @@ import Foundation
 /// Errors are {"event":"error","message":…}. Audio is never written to disk, and
 /// neither audio nor text goes to stderr. Transcription is by a warm `whisper-server`
 /// on 127.0.0.1, started on the first `start` (so it loads while you talk) and
-/// stopped after `idleSeconds` without a dictation.
+/// stopped after `idleSeconds` without a dictation. While you speak, the last
+/// `partialSeconds` of audio are transcribed again every `partialInterval`, one
+/// request at a time, for the pill's caption ("Show words as you speak").
 enum Dictate {
     enum Command: Equatable { case start, stop, cancel, warm, quit }
 
@@ -34,6 +37,12 @@ enum Dictate {
     static let sampleRate = 16_000.0
     /// Less than this is a tap on the key, not speech.
     static let minSeconds = 0.3
+    /// How often the caption is brought up to date, at most.
+    static let partialInterval = 0.7
+    /// The caption is of the last this many seconds: whisper hears 30 at a time.
+    static let partialSeconds = 28.0
+    /// No caption before there's this much to hear.
+    static let partialMinSeconds = 0.5
     static var idleSeconds: TimeInterval {
         TimeInterval(ProcessInfo.processInfo.environment["MINUTELY_DICTATE_IDLE_SECONDS"].flatMap(Int.init) ?? 600)
     }
@@ -182,6 +191,13 @@ private final class DictationSession {
     private let lock = NSLock()
     private var samples: [Float] = []
     private var idleTimer: DispatchWorkItem?
+    /// The caption's timer, and whether a caption request is with the server.
+    private var partialTimer: DispatchSourceTimer?
+    private var partialInFlight = false
+    /// How many samples the last caption heard, so silence isn't sent again.
+    private var partialHeard = 0
+    /// Bumped whenever the mic closes, so a late caption isn't shown.
+    private var generation = 0
 
     func handle(_ command: Dictate.Command) {
         switch command {
@@ -209,6 +225,10 @@ private final class DictationSession {
         lock.lock(); samples.removeAll(keepingCapacity: true); lock.unlock()
         heardFirst = false
         startedAt = .now()
+        let settings = Settings.read()
+        if settings.dictationCaption != false {
+            startCaption(prompt: Dictate.prompt(vocabulary: settings.dictationVocabulary ?? []))
+        }
 
         let engine = AVAudioEngine()
         let input = engine.inputNode
@@ -263,7 +283,41 @@ private final class DictationSession {
         }
     }
 
+    private func startCaption(prompt: String?) {
+        partialHeard = 0
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + Dictate.partialInterval, repeating: Dictate.partialInterval)
+        timer.setEventHandler { [weak self] in self?.caption(prompt: prompt) }
+        timer.resume()
+        partialTimer = timer
+    }
+
+    /// Transcribes the tail of what's been said so far. Skipped while the model
+    /// is still loading (the bars show it's listening) or a request is out.
+    private func caption(prompt: String?) {
+        guard recording, !partialInFlight, server.isReady else { return }
+        lock.lock()
+        let count = samples.count
+        let tail = count - partialHeard >= Int(Dictate.sampleRate * 0.2) && Double(count) / Dictate.sampleRate >= Dictate.partialMinSeconds
+            ? Array(samples.suffix(Int(Dictate.sampleRate * Dictate.partialSeconds))) : nil
+        lock.unlock()
+        guard let tail else { return }
+        partialHeard = count
+        partialInFlight = true
+        let generation = self.generation
+        server.transcribe(Dictate.wav(tail), prompt: prompt) { [weak self] result in
+            guard let self else { return }
+            self.partialInFlight = false
+            guard generation == self.generation, self.recording, case .success(let text) = result else { return }
+            let t = Dictate.clean(text)
+            if !t.isEmpty { emit(["event": "partial", "text": t]) }
+        }
+    }
+
     private func closeMic() {
+        partialTimer?.cancel()
+        partialTimer = nil
+        generation += 1
         guard let engine else { return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
@@ -345,6 +399,9 @@ final class WhisperServer {
     private var port = 0
     private var ready = false
     private var waiting: [(String?) -> Void] = []
+
+    /// Loaded and answering.
+    var isReady: Bool { ready && process?.isRunning == true }
 
     /// The copy bundled next to this executable, else on PATH or Homebrew's.
     static func find() -> URL? {

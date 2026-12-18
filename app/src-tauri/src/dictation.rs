@@ -128,6 +128,10 @@ enum Event {
     Level {
         level: f64,
     },
+    /// What whisper has heard so far, for the pill's caption.
+    Partial {
+        text: String,
+    },
     Transcribing,
     Text {
         text: String,
@@ -263,6 +267,7 @@ fn act(app: &AppHandle, action: Action) {
                 return;
             }
             if send(app, "start") {
+                crate::pill::caption(app, "");
                 show(app, Status::Listening, 0.0);
                 // Registering a shortcut from inside a shortcut's handler waits on
                 // the main thread, which is running the handler.
@@ -356,6 +361,11 @@ fn spawn(app: &AppHandle) {
                 Ok(Event::Level { level }) => {
                     if app.state::<Dictation>().inner.lock().unwrap().keys.listening() {
                         show(&app, Status::Listening, level);
+                    }
+                }
+                Ok(Event::Partial { text }) => {
+                    if app.state::<Dictation>().inner.lock().unwrap().keys.listening() {
+                        crate::pill::caption(&app, &text);
                     }
                 }
                 Ok(Event::Transcribing) => show(&app, Status::Transcribing, 0.0),

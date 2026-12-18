@@ -1,12 +1,15 @@
 //! The dictation pill (milestone 7, step 4): a small dark capsule at the bottom
 //! centre of the screen you're typing on (the focused window's, else the pointer's), showing a waveform while listening and
-//! dots while transcribing. It never takes focus (the paste must go to the app
+//! dots while transcribing, and above it a caption of what whisper has heard so
+//! far. The window is bigger than the capsule, to leave the caption room; the
+//! rest of it is see-through. It never takes focus (the paste must go to the app
 //! you were in) and clicks go through it.
 
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub(crate) const LABEL: &str = "pill";
-const SIZE: (f64, f64) = (132.0, 40.0);
+/// The capsule is 132 × 40 at the bottom centre of this; the caption sits above it.
+const SIZE: (f64, f64) = (480.0, 112.0);
 /// Above the bottom of the screen's usable area (the Dock).
 const MARGIN: f64 = 72.0;
 
@@ -151,6 +154,11 @@ pub(crate) fn hide(app: &AppHandle) {
     if let Some(window) = window(app) {
         let _ = window.hide();
     }
+}
+
+/// What's been heard so far, for the caption; "" clears it. Never logged.
+pub(crate) fn caption(app: &AppHandle, text: &str) {
+    let _ = app.emit_to(LABEL, "dictation-caption", text);
 }
 
 /// The status and mic level, for the page.

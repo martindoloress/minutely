@@ -32,6 +32,8 @@ type Prefs = {
   dictationVocabulary: string[];
   /** Claude tidies the text before it's pasted. */
   dictationPolish: boolean;
+  /** The pill shows what's been heard so far. */
+  dictationCaption: boolean;
 };
 
 type View = {
@@ -784,6 +786,12 @@ export default function Settings() {
               label="Dictation hotkey"
               value={s.dictationHotkey}
               onChange={(dictationHotkey) => save({ dictationHotkey })}
+            />
+            <Toggle
+              label="Show words as you speak"
+              note="Above the pill, so you can check them before they're pasted."
+              checked={s.dictationCaption}
+              onChange={(dictationCaption) => save({ dictationCaption })}
             />
             <Toggle
               label="Polish with Claude"

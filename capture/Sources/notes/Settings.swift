@@ -19,6 +19,8 @@ struct Settings: Decodable {
     var dictationVocabulary: [String]?
     /// Claude tidies dictation before it's pasted.
     var dictationPolish: Bool?
+    /// Shows what you're saying in the pill as you speak. Unset: on.
+    var dictationCaption: Bool?
 
     static let file = Paths.root.appendingPathComponent("settings.json")
 

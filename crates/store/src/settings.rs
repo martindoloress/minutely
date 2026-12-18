@@ -53,6 +53,8 @@ pub struct Settings {
     pub dictation_vocabulary: Vec<String>,
     /// Claude tidies what you said before it's pasted (`claude -p`; slower).
     pub dictation_polish: bool,
+    /// "Show words as you speak": the pill shows what whisper has heard so far.
+    pub dictation_caption: bool,
 }
 
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
@@ -76,6 +78,7 @@ impl Default for Settings {
             dictation_hotkey: "Alt+Space".into(),
             dictation_vocabulary: Vec::new(),
             dictation_polish: false,
+            dictation_caption: true,
         }
     }
 }
@@ -203,6 +206,7 @@ mod tests {
             dictation_hotkey: " ".into(),
             dictation_vocabulary: vec![" Altus ".into(), "".into(), "altus".into(), "Priya Shah".into()],
             dictation_polish: true,
+            dictation_caption: false,
         };
         settings.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -222,6 +226,7 @@ mod tests {
         assert_eq!(loaded.dictation_hotkey, "Alt+Space");
         assert_eq!(loaded.dictation_vocabulary, vec!["Altus", "Priya Shah"]);
         assert!(loaded.dictation_polish);
+        assert!(!loaded.dictation_caption);
         assert_eq!(loaded.notes_folder.as_deref(), Some(Path::new("/tmp/Notes")));
     }
 }
