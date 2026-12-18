@@ -918,8 +918,9 @@ function About() {
         {link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}).
       </p>
       <p className="hint">
-        Speech becomes text with {link("https://github.com/ggml-org/whisper.cpp", "whisper.cpp")}, OpenAI's Whisper
-        and Silero VAD (MIT).
+        Speech becomes text, in meetings and dictation, with{" "}
+        {link("https://github.com/ggml-org/whisper.cpp", "whisper.cpp")}, OpenAI's Whisper and Silero VAD (MIT).
+        Licences lists the libraries inside them.
       </p>
       <div className="row">
         <button onClick={() => invoke("open_licences").then(() => setError(""), (e) => setError(String(e)))}>

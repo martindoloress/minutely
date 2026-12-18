@@ -29,9 +29,15 @@ Their papers:
 
 ## Speech to text
 
-- **[whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.6**, and its conversion of the Whisper model. Copyright (c) 2023-2026 The ggml authors. MIT License, below.
+- **[whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.6**, and its conversion of the Whisper model: `whisper-cli` transcribes meetings, and `whisper-server` transcribes dictation. Copyright (c) 2023-2026 The ggml authors. MIT License, below.
 - **[Whisper](https://github.com/openai/whisper)** large-v3-turbo, the speech recognition model. Copyright (c) 2022 OpenAI. MIT License, below.
 - **[Silero VAD](https://github.com/snakers4/silero-vad) 5.1.2**, the voice detection model. Copyright (c) 2020-present Silero Team. MIT License, below.
+
+whisper.cpp's programs include:
+
+- **[cpp-httplib](https://github.com/yhirose/cpp-httplib) 0.20.0**, in `whisper-server`. Copyright (c) 2025 Yuji Hirose. MIT License, below.
+- **[JSON for Modern C++](https://github.com/nlohmann/json) 3.11.2**, in `whisper-server`. Copyright (c) 2013-2022 Niels Lohmann. MIT License, below.
+- **[miniaudio](https://github.com/mackron/miniaudio) 0.11.24**, by David Reid, and **[stb_vorbis](https://github.com/nothings/stb) 1.22**, by Sean Barrett: audio file decoding. Both are public domain (each also offers an MIT-style licence).
 
 ## The app
 
@@ -41,7 +47,7 @@ The app is built with [Tauri](https://tauri.app) and [React](https://react.dev),
 
 ### MIT License
 
-For whisper.cpp, Whisper and Silero VAD, with the copyright lines above.
+For whisper.cpp, Whisper, Silero VAD, cpp-httplib and JSON for Modern C++, with the copyright lines above.
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy

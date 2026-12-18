@@ -2,6 +2,8 @@
 
 Minutely writes meeting notes for you, without a bot joining the call. It records your microphone and the call's sound on your Mac, turns them into a transcript on your Mac, and asks Claude to write the notes.
 
+It can also type for you: hold a key, speak, and what you said is typed wherever the cursor is, in any app. See **Dictation** below.
+
 This is a beta, so a couple of things are rougher than a finished app: macOS warns you about it when you first open it, and updates are by hand. Both are covered below.
 
 ## What you need
@@ -15,6 +17,7 @@ This is a beta, so a couple of things are rougher than a finished app: macOS war
 
 - **Audio never leaves your Mac.** Recordings are kept for 7 days (you can change that in Settings), then deleted. Transcripts and notes are kept.
 - **The transcript goes to Claude**, through your own Claude Code, to write the notes. With the calendar on, Claude also reads your Outlook calendar through the Microsoft 365 connector, to find the meeting's title and who was invited. Nothing else is sent anywhere.
+- **Dictation happens on your Mac too.** Its audio is never saved. The text of your last 20 dictations is kept on your Mac, for **Recent dictations**. Only with **Polish with Claude** on does the text go to Claude.
 - **Telling voices apart happens on your Mac too.** Minutely doesn't keep voiceprints, so it can't recognise anyone from one meeting to the next.
 - Notes are saved as files in `Documents/Meeting Notes`.
 
@@ -49,7 +52,7 @@ Under **Checks**, each item should end up with a tick:
 | whisper-cli | Nothing. It comes with Minutely. |
 | Whisper model and Voice detection model | Click **Download the models**. It's about 1.6 GB and takes a few minutes. You can close the window while it downloads. |
 | Speaker separation model (optional) | The same button downloads it (21 MB). It tells the people on a group call apart. Without it, everyone else is `Others` in the transcript. |
-| Read names from Teams (optional) | Click **Allow…**, then turn on Minutely in the **Accessibility** list. While recording, Minutely notes whose tile Teams lights up as speaking, and uses that to put names in the transcript. It only reads Teams' window: it never clicks or types, and nobody in the call sees anything. |
+| Read names from Teams (optional) | Click **Allow…**, then turn on Minutely in the **Accessibility** list. While recording, Minutely notes whose tile Teams lights up as speaking, and uses that to put names in the transcript. It only reads Teams' window: it never clicks or types, and nobody in the call sees anything. Dictation needs the same permission to type for you. |
 | Claude Code | It should say **Logged in**. If not, see "What you need" above. |
 | Calendar (optional) | It says **Microsoft 365 connected** if you set up the connector. See "What you need" above. |
 | Notes folder | Nothing, unless you chose a folder Minutely can't write to. |
@@ -120,12 +123,39 @@ Names you pick always win over the ones Minutely found. Please check the automat
 
 To stop this, turn off **Tell speakers apart** or **Read names from Teams** in **Settings → Calls**.
 
+## Dictation
+
+Dictation types what you say into any app: a Slack or Teams message, an email, a Claude prompt. It's off until you turn it on.
+
+1. Open **Settings…**, go to the **Dictation** tab and turn on **Dictation**.
+2. Click where you want the text, hold **⌥Space** (Option and Space), speak, and let go. A second or so later, the text is typed in.
+3. **The first time**, macOS may ask to let Minutely use the microphone. To type for you, Minutely needs **Accessibility**, the same permission as **Read names from Teams** in Setup. Without it, the text is put on the clipboard and a notification says to press **⌘V**.
+
+While you hold the key, a small dark pill at the bottom of the screen you're typing on shows that it's listening, with bars that move as you speak. The words appear above it as you go, so you can check them, and dots show while it finishes. After the paste, whatever you had copied before is put back on the clipboard.
+
+- **Hands-free:** press **⌥Space** twice quickly, then speak for as long as you like and press it once more to finish.
+- **Cancel:** press **Esc** while it's listening. Nothing is typed.
+- **A quick tap** does nothing, so brushing the key is harmless.
+- **The first dictation after a while** takes a few seconds longer, while the speech model loads; the words above the pill only start once it has. It stays loaded for 10 minutes after each dictation.
+- **Recent dictations**, in the menu, has your last 20. Click one to copy it, for example if it went into the wrong window. **Clear** empties the list.
+- **Not during a meeting recording.** The key shows a notification instead; stop the recording to dictate.
+
+In the **Dictation** tab you can also:
+
+- **Change the hotkey**, if **⌥Space** is taken by another app (some launchers and input sources use it).
+- **Turn off Show words as you speak**, to see just the bars.
+- **Add names and terms** under **Vocabulary**, one a line: colleagues' names, product names, acronyms. They're then spelled the way you wrote them.
+- **Turn on Polish with Claude.** Claude removes "um"s and false starts, keeps only your correction when you change your mind ("Tuesday, no, Wednesday"), fixes punctuation and misheard names, and otherwise leaves your words alone. It adds about 3 seconds, and the text goes to Claude. If Claude is slow or unavailable, the text is typed as heard.
+
+It can't type into password fields: macOS doesn't allow it.
+
 ## Settings
 
-**Settings…** in the menu has four tabs:
+**Settings…** in the menu has five tabs:
 
 - **General**: your name in the notes, opening at login, the hotkey, how long audio is kept, the notes folder, the template and which Claude model writes the notes.
 - **Calls**: the calendar, what happens when you join and leave a Teams call, and who said what.
+- **Dictation**: dictation, its hotkey, the words shown as you speak, Polish and your vocabulary.
 - **Setup**: the permissions, downloads and Claude connection Minutely needs. A red dot means something there needs fixing.
 - **About**: the version, credits and **Collect logs**.
 
@@ -142,11 +172,13 @@ To report a problem:
 1. Open **Settings…** and click **Collect logs** in the **About** tab. A folder opens in Finder.
 2. Send that folder along with a sentence on what happened.
 
-That folder has no audio, transcripts, bullets or notes. It does contain your Mac's username, your microphone's name and the names of the apps whose sound was recorded.
+That folder has no audio, transcripts, bullets, notes or dictations. It does contain your Mac's username, your microphone's name and the names of the apps whose sound was recorded.
 
 ## Feedback
 
 Please keep a running list of anything that got in your way or confused you, however small, and send it over. Don't paste meeting content in it; describe what happened instead.
+
+For dictation, say which app you were typing into, roughly how long you spoke and how long the text took. A word it keeps getting wrong is worth reporting, or adding to your vocabulary.
 
 For a wrong or missing name, say which Teams view you were in (gallery or speaker), whether anyone was sharing their screen, and whether anyone was in a meeting room. Leave out who it was and what they said.
 
@@ -160,7 +192,9 @@ There's no automatic update yet. When you get a new dmg:
 
 macOS blocks the dmg and then the app again, just like the first install, so you'll click **Open Anyway** twice. Your settings, notes and permissions are kept.
 
-**Coming from 1.0.0?** The setup window doesn't open again, so do these once:
+**Coming from 1.1.0?** Dictation is new, and off: turn it on in **Settings → Dictation** (see **Dictation** above). If you haven't already allowed Accessibility for **Read names from Teams**, do it in the **Setup** tab, so dictation can type for you.
+
+**Coming from 1.0.0?** Do the 1.1.0 step above too. The setup window doesn't open again, so do these once:
 
 1. Open **Settings…** and go to the **Setup** tab. Click **Download** to get the speaker separation model (21 MB).
 2. Next to **Read names from Teams**, click **Allow…** and turn on Minutely in the Accessibility list.

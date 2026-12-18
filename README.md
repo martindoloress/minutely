@@ -5,6 +5,7 @@ Meeting notes without a bot joining the call. Minutely sits in the macOS menu ba
 - **Audio never leaves your Mac.** It's kept for 7 days by default, then deleted.
 - **Only the transcript goes to Claude**, through `claude -p` on your signed-in account. There are no API keys anywhere.
 - **It knows who said what.** On group calls it tells the voices apart on your Mac and names them from Teams, and you can fix any it misses.
+- **It types for you, too.** Hold ⌥Space, speak, and the text is typed at the cursor in any app, transcribed on your Mac.
 - **Notes are plain markdown files** in `~/Documents/Meeting Notes/`, searchable in the app and, if you want, from Claude Desktop or Claude Code.
 
 ## Install
@@ -25,6 +26,7 @@ Download `Minutely-<version>.dmg` from the release and follow [docs/beta-guide.m
 - **Who's who**, in a meeting, names the voices Minutely couldn't. Keep Teams in gallery view so it can name most of them itself.
 - **My actions** gathers the tasks that are yours from every meeting. Tick them off as you go.
 - **On Teams calls**, Minutely asks to record when you join. With Claude's Microsoft 365 connector, the notes take the meeting's title and attendees from your calendar.
+- **Dictation**, once turned on in **Settings → Dictation**: hold **⌥Space**, speak and let go to type at the cursor. Press it twice for hands-free, and Esc cancels. The pill at the bottom of the screen shows the words as you speak. Add names and terms to the vocabulary so they're spelled right; **Polish with Claude** (off by default) tidies the text first. **Recent dictations** in the menu keeps the last 20.
 - **Settings → Setup → Ask Claude about your meetings** lets Claude Desktop or Claude Code search your past meetings through the bundled read-only MCP server, `minutely-mcp`.
 - If something fails, **Settings → About → Collect logs** makes a folder to send. It has no audio, transcripts or notes.
 
@@ -32,17 +34,18 @@ Tell people on the call that you're recording.
 
 ## How it works
 
-The app is a [Tauri 2](https://tauri.app) tray app (Rust + React) with three sidecars bundled inside it:
+The app is a [Tauri 2](https://tauri.app) tray app (Rust + React) with four sidecars bundled inside it:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| `notes` CLI | `capture/` (Swift) | Records the mic and system audio (Core Audio taps), transcribes, tells speakers apart with [FluidAudio](https://github.com/FluidInference/FluidAudio), writes notes with `claude -p`, runs the setup checks, downloads the models |
-| `whisper-cli` | built by `app/scripts/build-whisper.sh` | Speech to text, from a pinned whisper.cpp release, with Silero voice detection |
+| `notes` CLI | `capture/` (Swift) | Records the mic and system audio (Core Audio taps), transcribes, tells speakers apart with [FluidAudio](https://github.com/FluidInference/FluidAudio), writes notes with `claude -p`, runs the setup checks, downloads the models, and runs dictation (`notes dictate`) |
+| `whisper-cli` | built by `app/scripts/build-whisper.sh` | Speech to text for meetings, from a pinned whisper.cpp release, with Silero voice detection |
+| `whisper-server` | built by the same script | Speech to text for dictation: kept loaded on 127.0.0.1 while you dictate, stopped after 10 idle minutes |
 | `minutely-mcp` | `crates/mcp` (Rust) | Read-only MCP server: `list_meetings`, `search_meetings`, `get_meeting` |
 
 `crates/store` holds the settings, meeting files, audio retention and the SQLite FTS5 search index, shared by the app and the MCP server. Note templates are in `templates/`.
 
-Data lives in `~/Library/Application Support/Minutely/`: `sessions/` (audio, transcript and bullets per meeting), `models/`, `settings.json` and `index.sqlite`.
+Data lives in `~/Library/Application Support/Minutely/`: `sessions/` (audio, transcript and bullets per meeting), `models/`, `settings.json`, `dictations.json` (the last 20 dictations, text only) and `index.sqlite`.
 
 ## Build from source
 
@@ -50,7 +53,7 @@ You need Xcode 26 or later (Swift 6.2), Rust, Node and `brew install cmake`.
 
 ```sh
 cd capture && swift build              # the notes CLI on its own
-cd app && npm install && npm run tauri dev   # the app, with all three sidecars
+cd app && npm install && npm run tauri dev   # the app, with all four sidecars
 cargo test --workspace                 # store and MCP tests
 ```
 
@@ -73,7 +76,7 @@ gh release create v0.2.0 target/releases/Minutely-0.2.0.dmg   # with notes and t
 
 - [docs/beta-guide.md](docs/beta-guide.md): the guide for testers.
 - [docs/scope.md](docs/scope.md): the MVP scope.
-- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-6.md](docs/milestone-6.md): how each milestone was planned and built, with the decisions made along the way.
+- [docs/milestone-1.md](docs/milestone-1.md) to [docs/milestone-7.md](docs/milestone-7.md): how each milestone was planned and built, with the decisions made along the way.
 - `eval/`: synthetic transcripts and a checklist for testing note quality (`eval/run.sh`).
 
 ## Credits
