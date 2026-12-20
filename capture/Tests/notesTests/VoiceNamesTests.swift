@@ -169,7 +169,10 @@ import Testing
 
     @Test func listenersDontNameAPresenterWhoIsOffScreen() {
         // Ana talks for ten minutes without a tile; Priya's lights up at her "mm"s.
-        let nods = (0..<10).map { (Self.priya, Double($0) * 60 + 5, Double($0) * 60 + 6.5) }
+        let nods: [(String, Double, Double)] = (0..<10).map { (i: Int) -> (String, Double, Double) in
+            let start = Double(i) * 60
+            return (Self.priya, start + 5, start + 6.5)
+        }
         #expect(named(voices([("a", 0, 600)]), timeline(nods, inView: [Self.priya])) == [nil])
     }
 
