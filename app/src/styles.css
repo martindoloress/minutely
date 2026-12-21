@@ -627,6 +627,17 @@ h1 {
   color: var(--text);
 }
 
+.notes-window h1.editable {
+  cursor: text;
+  border-bottom: 1px dotted transparent;
+}
+
+.notes-window h1.editable:hover,
+.notes-window h1.editable:focus-visible {
+  border-bottom-color: var(--line);
+  outline: none;
+}
+
 .notes-window .rename {
   width: 100%;
   box-sizing: border-box;

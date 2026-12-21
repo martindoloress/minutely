@@ -102,7 +102,7 @@ Things Minutely may tell you while recording:
 
 ## Your notes
 
-Choose **Open notes** in the menu to see every meeting. You can search them, rename a meeting, delete one, copy the notes (they paste nicely into Teams), or write them again with another template.
+Choose **Open notes** in the menu to see every meeting. You can search them, rename a meeting (click its title), delete one, copy the notes (they paste nicely into Teams), or write them again with another template.
 
 ### My actions
 
