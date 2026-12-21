@@ -741,6 +741,9 @@ export default function Notes() {
   }
 
   const busy = detail ? BUSY.includes(detail.status) : false;
+  // Click the title to rename: once there's a notes file, and not while it's being written.
+  const canRename = !!detail?.fileName && !busy;
+  const startRename = () => setRenaming(detail?.title ?? "");
   const hasTranscript = !!detail?.transcript?.trim();
 
   // Highlight what was searched for in the meeting shown, and scroll to it once.
@@ -888,6 +891,7 @@ export default function Notes() {
                 <input
                   className="rename"
                   autoFocus
+                  onFocus={(e) => e.target.select()}
                   value={renaming}
                   onChange={(e) => setRenaming(e.target.value)}
                   onBlur={rename}
@@ -897,7 +901,18 @@ export default function Notes() {
                   }}
                 />
               ) : (
-                <h1>{titleOf(detail)}</h1>
+                <h1
+                  className={canRename ? "title editable" : "title"}
+                  title={canRename ? "Click to rename" : undefined}
+                  role={canRename ? "button" : undefined}
+                  tabIndex={canRename ? 0 : undefined}
+                  onClick={canRename ? startRename : undefined}
+                  onKeyDown={(e) => {
+                    if (canRename && e.key === "Enter") startRename();
+                  }}
+                >
+                  {titleOf(detail)}
+                </h1>
               )}
               {detail.event && <People key={detail.id} event={detail.event} />}
               </div>
@@ -943,9 +958,6 @@ export default function Notes() {
                     </div>
                   )}
                 </span>
-                <button disabled={!detail.fileName || busy} onClick={() => setRenaming(detail.title ?? "")}>
-                  Rename
-                </button>
                 <button
                   disabled={busy || sync?.id === detail.id}
                   title="Find this meeting on your calendar, for its title and who was invited"
