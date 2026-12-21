@@ -13,6 +13,10 @@
 //!      its end: "‹title› has started. Record it?";
 //!   2. none: "You're on a Teams call. Record it?" at once, while one fresh
 //!      lookup (30 seconds at most) finds the event for the recording.
+//!   A Teams meeting is joined through its Join screen; a call you place or answer
+//!   has none. So with Accessibility, a call that had no Join screen within
+//!   `JOIN_SCREEN_WITHIN` isn't the meeting on at the time (case 2), and events of
+//!   `LONGEST` or more (a whole day not marked all day) never count as on.
 //!   With "Start automatically" a calendar meeting starts recording instead, with
 //!   a notification to let everyone know and a Stop button. In case 2 it waits
 //!   for the fresh lookup before starting or asking.
@@ -22,7 +26,8 @@
 //!   mic when it started, or took it within 10 minutes. Others (in person, or the
 //!   recap after a call) are left to the recorder's own stop after a long silence.
 //! - Record starts the recording with the event already picked, so the recorder
-//!   doesn't look it up again.
+//!   doesn't look it up again. So does starting by hand during a call, once it's
+//!   been worked out.
 //!
 //! Titles and names stay out of the log.
 
@@ -51,6 +56,10 @@ const LEFT_WITHIN: Duration = Duration::from_secs(10);
 const JOIN_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// A meeting counts as on from this long before its start.
 const EARLY: i64 = 5 * 60;
+/// An event this long is a block of the day, not a meeting: never on by itself.
+const LONGEST: i64 = 12 * 3600;
+/// A call's own Join screen opens with it, within a few seconds of Teams taking the mic.
+const JOIN_SCREEN_WITHIN: Duration = Duration::from_secs(10);
 /// The longest a call waits for a fresh lookup (they take 15–20 seconds).
 const FRESH_LOOKUP_SECONDS: u64 = 30;
 const HOURLY: Duration = Duration::from_secs(3600);
@@ -321,7 +330,27 @@ fn is_new_call(had_call: bool, off_for: Option<Duration>) -> bool {
 /// Whether a Join screen is of the call that just began, and not of another one:
 /// Teams takes the mic as it opens, so it's seen within a few seconds.
 fn is_its_join_screen(call: &Call) -> bool {
-    !call.join_screen && call.began.elapsed() < Duration::from_secs(10)
+    !call.join_screen && call.began.elapsed() < JOIN_SCREEN_WITHIN
+}
+
+/// Whether call `n` came through a Join screen, as a meeting does, waiting for it up to
+/// `JOIN_SCREEN_WITHIN` from the call's start. None when that can't be seen (no
+/// Accessibility), or the call is over.
+fn through_join_screen(app: &AppHandle, n: u64) -> Option<bool> {
+    if !crate::paste::can_paste() {
+        return None;
+    }
+    loop {
+        {
+            let calls = app.state::<Calls>();
+            let state = calls.0.lock().unwrap();
+            let call = state.call.as_ref().filter(|c| c.id == n)?;
+            if call.join_screen || call.began.elapsed() >= JOIN_SCREEN_WITHIN {
+                return Some(call.join_screen);
+            }
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
 }
 
 /// Teams opened a Join screen while it has the mic.
@@ -464,16 +493,26 @@ fn call_started(app: &AppHandle, n: u64) {
     let now = unix_now();
     let mut events = if calendar { todays_events(app, now) } else { None };
     let mut pick = events.as_deref().and_then(|e| meeting_on(e, now));
+    // A meeting is on, but a call with no Join screen is one you placed or answered.
+    let direct = pick.is_some() && through_join_screen(app, n) == Some(false);
+    if direct {
+        eprintln!("minutely: call {n}: no Join screen, so not the meeting on now");
+        pick = None;
+    }
     // A lookup takes 15-30 seconds, so ask first. Only starting by itself has to wait for it.
     let asked = pick.is_none() && !automatic;
     if asked {
         ask(app, n, "You're on a Teams call", "Record it?");
     }
-    if calendar && pick.is_none() {
+    if calendar && pick.is_none() && !direct {
         eprintln!("minutely: call {n}: no Teams meeting on in the list, looking again");
         sync(app, Some(FRESH_LOOKUP_SECONDS));
         events = todays_events(app, now);
         pick = events.as_deref().and_then(|e| meeting_on(e, now));
+        if pick.is_some() && through_join_screen(app, n) == Some(false) {
+            eprintln!("minutely: call {n}: no Join screen, so not the meeting on now");
+            pick = None;
+        }
     }
     let preset = events.as_deref().map(|e| preset(e, pick, now));
     let title = pick.and_then(|i| events.as_ref()?[i]["title"].as_str().map(str::to_string));
@@ -584,6 +623,14 @@ pub fn button(app: &AppHandle, id: &str, action: &str) {
     }
 }
 
+/// For a recording started by hand: the call under way's event.json, once it's been
+/// worked out, so the recorder doesn't pick a meeting by its time alone.
+pub fn preset_for_call(app: &AppHandle) -> Option<Value> {
+    let calls = app.state::<Calls>();
+    let state = calls.0.lock().unwrap();
+    state.call.as_ref().filter(|c| state.mic && !c.started).and_then(|c| c.preset.clone())
+}
+
 /// A recording started, from here or by hand: the call needs no prompt.
 pub fn recording_started(app: &AppHandle) {
     let id = {
@@ -647,7 +694,7 @@ fn meeting_on(events: &[Value], now: i64) -> Option<usize> {
         .enumerate()
         .filter(|(_, e)| skip_reason(e).is_none() && e["teams"].as_bool() == Some(true))
         .filter_map(|(i, e)| span(e).map(|(start, end)| (i, start, end)))
-        .filter(|&(_, start, end)| start - EARLY <= now && now < end)
+        .filter(|&(_, start, end)| start - EARLY <= now && now < end && end - start < LONGEST)
         .min_by_key(|&(i, start, _)| ((start - now).abs(), i))
         .map(|(i, _, _)| i)
 }
@@ -900,6 +947,22 @@ mod tests {
         let in_person = event("In the room", "2026-12-16T10:00:00+11:00", "2026-12-16T11:00:00+11:00", false);
         let events = vec![declined, all_day, in_person];
         assert_eq!(meeting_on(&events, at("2026-12-16T10:05:00+11:00")), None);
+    }
+
+    #[test]
+    fn a_day_long_event_is_never_on() {
+        // 00:00 to 23:59 with a Teams link, not marked all day.
+        let events = vec![
+            event("Block", "2026-12-16T00:00:00+11:00", "2026-12-16T23:59:00+11:00", true),
+            event("Earlier", "2026-12-16T11:30:00+11:00", "2026-12-16T12:00:00+11:00", true),
+        ];
+        assert_eq!(meeting_on(&events, at("2026-12-16T12:23:00+11:00")), None);
+        // But it's still offered in Change.
+        let doc = preset(&events, None, at("2026-12-16T12:23:00+11:00"));
+        assert_eq!(doc["choices"].as_array().map(Vec::len), Some(2));
+        // Just under 12 hours is a meeting.
+        let workshop = vec![event("Workshop", "2026-12-16T08:00:00+11:00", "2026-12-16T19:59:00+11:00", true)];
+        assert_eq!(meeting_on(&workshop, at("2026-12-16T12:00:00+11:00")), Some(0));
     }
 
     #[test]
