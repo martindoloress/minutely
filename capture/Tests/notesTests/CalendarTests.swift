@@ -191,6 +191,58 @@ import Testing
         #expect(events.map(\.skipReason) == ["all day", "cancelled", "declined"])
     }
 
+    @Test func aDayLongEventIsNeverPickedButIsOffered() {
+        // 00:00 to 23:59 with a Teams link, not marked all day: a block of the day.
+        let events = [Self.ev("Block", Self.t(0, 0), Self.t(23, 59)), Self.ev("Earlier", Self.t(11, 30), Self.t(12, 0))]
+        let p = CalendarLookup.pick(events, at: Self.t(12, 23))
+        #expect(p == .init(index: nil, candidates: [], ambiguous: false))
+        #expect(CalendarLookup.choices(events, at: Self.t(12, 23)) == [1, 0]) // closest start first
+        // Just under 12 hours is still a meeting.
+        let long = [Self.ev("Workshop", Self.t(8, 0), Self.t(19, 59))]
+        #expect(CalendarLookup.pick(long, at: Self.t(12, 0)).index == 0)
+    }
+
+    // MARK: checking the pick
+
+    @Test func anyoneInvitedMatchesNamesAsTeamsAndTheInviteSpellThem() {
+        let invited = ["Shah, Priya", "Sam Ito (Guest)"]
+        #expect(CalendarLookup.anyoneInvited(onCall: ["Priya Shah"], invited: invited) == true)
+        #expect(CalendarLookup.anyoneInvited(onCall: ["Ana Ruiz", "Sam Ito"], invited: invited) == true)
+        #expect(CalendarLookup.anyoneInvited(onCall: ["Priya K. Shah"], invited: invited) == true)
+        #expect(CalendarLookup.anyoneInvited(onCall: ["Ana Ruiz"], invited: invited) == false)
+        // A first name alone isn't the same person.
+        #expect(CalendarLookup.anyoneInvited(onCall: ["Priya"], invited: invited) == false)
+        // Nothing to go on.
+        #expect(CalendarLookup.anyoneInvited(onCall: [], invited: invited) == nil)
+        #expect(CalendarLookup.anyoneInvited(onCall: ["Ana Ruiz"], invited: []) == nil)
+    }
+
+    static func doc(pickedBy: String, organizer: String = "Avery Stone", attendees: [String] = ["Jo Park"]) -> [String: Any] {
+        let event: [String: Any] = ["title": "Planning", "organizer": ["name": organizer, "address": "a@example.com"],
+                                    "attendees": attendees.map { ["name": $0, "address": "x@example.com"] }]
+        return ["version": 1, "event": event, "picked_by": pickedBy, "ambiguous": false, "choices": [event]]
+    }
+
+    @Test func aCallWithNobodyInvitedLosesTheCalendarsPick() throws {
+        let updated = try #require(CalendarLookup.checked(Self.doc(pickedBy: "calendar"), onCall: ["Ana Ruiz"]))
+        #expect(updated["event"] is NSNull)
+        #expect(updated["picked_by"] as? String == "check")
+        #expect((updated["choices"] as? [Any])?.count == 1)
+        #expect(Notes.meeting(document: updated) == nil)
+    }
+
+    @Test func theCalendarsPickStaysWhenSomeoneInvitedIsThere() {
+        #expect(CalendarLookup.checked(Self.doc(pickedBy: "calendar"), onCall: ["Ana Ruiz", "Jo Park"]) == nil)
+        // The organizer counts.
+        #expect(CalendarLookup.checked(Self.doc(pickedBy: "calendar"), onCall: ["Avery Stone"]) == nil)
+        // No names from Teams: nothing to go on.
+        #expect(CalendarLookup.checked(Self.doc(pickedBy: "calendar"), onCall: []) == nil)
+    }
+
+    @Test func aMeetingYouPickedIsNeverTakenOff() {
+        #expect(CalendarLookup.checked(Self.doc(pickedBy: "you"), onCall: ["Ana Ruiz"]) == nil)
+    }
+
     @Test func aTieAsks() {
         let events = [Self.ev("A", Self.t(10, 0), Self.t(10, 30)), Self.ev("B", Self.t(10, 0), Self.t(11, 0))]
         let p = CalendarLookup.pick(events, at: Self.t(10, 1))

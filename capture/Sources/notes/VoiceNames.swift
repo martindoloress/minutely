@@ -277,7 +277,8 @@ enum VoiceNames {
         return !words.isEmpty && same.count == 1 ? same[0] : name
     }
 
-    private static func words(_ name: String) -> [String] {
+    /// A name's words, folded and sorted, without anything in brackets.
+    static func words(_ name: String) -> [String] {
         name.replacing(#/\([^)]*\)/#, with: " ")
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .split { !$0.isLetter && !$0.isNumber }.map(String.init).sorted()
@@ -311,7 +312,7 @@ enum VoiceNames {
 
     /// Names the voices and saves speakers.json. Off means the names already recorded aren't used either.
     static func apply(_ voices: inout Voices, session: URL) {
-        CalendarLookup.waitForLookup(session: session) // for the invite list's spelling
+        CalendarLookup.settle(session: session) // for the invite list's spelling
         let timeline = TeamsTiles.enabled ? timeline(session: session) : nil
         apply(&voices, timeline: timeline, invited: Notes.meeting(session: session)?.invited ?? [])
         do { try voices.save(session) } catch { eprint("Can't save speakers.json: \(error.localizedDescription)\n") }

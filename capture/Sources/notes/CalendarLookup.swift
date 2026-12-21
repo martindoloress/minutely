@@ -70,14 +70,18 @@ enum CalendarLookup {
 
     // MARK: picking
 
+    /// An event this long is a block of the day (a whole-day event that isn't marked
+    /// all day, working hours), not a meeting: it's never picked by itself, only offered.
+    static let longest: TimeInterval = 12 * 3600
+
     /// Events that are on at `now` or start within the next 10 minutes, and that
-    /// aren't cancelled, declined or all day. Teams meetings first, then the one
-    /// whose start is closest. Two level at the top is ambiguous.
+    /// aren't cancelled, declined, all day or `longest` or more. Teams meetings first,
+    /// then the one whose start is closest. Two level at the top is ambiguous.
     static func pick(_ events: [Event], at now: Date) -> Pick {
         let soon = now.addingTimeInterval(10 * 60)
         func key(_ e: Event) -> (Int, Double) { (e.teams ? 0 : 1, abs(e.start.timeIntervalSince(now))) }
         let candidates = events.indices
-            .filter { let e = events[$0]; return e.skipReason == nil && e.start <= soon && e.end > now }
+            .filter { let e = events[$0]; return e.skipReason == nil && e.start <= soon && e.end > now && e.end.timeIntervalSince(e.start) < longest }
             .sorted { key(events[$0]) < key(events[$1]) || (key(events[$0]) == key(events[$1]) && $0 < $1) }
         guard let first = candidates.first else { return Pick(index: nil, candidates: [], ambiguous: false) }
         if candidates.count > 1, key(events[candidates[1]]) == key(events[first]) {
@@ -315,8 +319,9 @@ enum CalendarLookup {
 
     /// `<session>/event.json`: the meeting a recording belongs to. Written by the
     /// lookup when it ends, and rewritten by the app's scratchpad on Change.
-    /// `{"version": 1, "at", "event": {…} or null, "picked_by": "calendar" | "you" | null,
-    ///   "ambiguous", "choices": [{…}], "error"?}`. Event objects are `json(Event)`.
+    /// `{"version": 1, "at", "event": {…} or null, "picked_by": "calendar" | "you" | "check" | null,
+    ///   "ambiguous", "choices": [{…}], "error"?, "why"?}`. Event objects are `json(Event)`.
+    /// "check" is `checkPick` taking the calendar's pick off, saying `why`.
     static func eventFile(_ session: URL) -> URL { session.appendingPathComponent("event.json") }
     /// Holds the lookup's pid while it runs, so the notes can wait for it.
     static func markerFile(_ session: URL) -> URL { session.appendingPathComponent(".event-lookup") }
@@ -363,6 +368,56 @@ enum CalendarLookup {
          "choices": [Any](), "error": error]
     }
 
+    // MARK: checking the pick against who was on the call
+
+    /// Whether anyone Teams showed on the call was invited, the organizer included. Nil when
+    /// that can't be told: no names from Teams, or nobody named on the invite.
+    static func anyoneInvited(onCall: [String], invited: [String]) -> Bool? {
+        let call = onCall.map(VoiceNames.words).filter { !$0.isEmpty }
+        let invite = invited.map(VoiceNames.words).filter { !$0.isEmpty }
+        guard !call.isEmpty, !invite.isEmpty else { return nil }
+        // The same words ("Shah, Priya" is Priya Shah), or one name inside the other
+        // ("Priya Shah" and "Priya K. Shah"); a first name alone isn't enough.
+        func same(_ a: [String], _ b: [String]) -> Bool {
+            let (short, long) = a.count <= b.count ? (a, b) : (b, a)
+            return a == b || (short.count >= 2 && Set(short).isSubset(of: Set(long)))
+        }
+        return call.contains { person in invite.contains { same(person, $0) } }
+    }
+
+    /// The calendar picked the meeting by its time alone, but Teams showed people on the call
+    /// and none of them were invited: it's another call. Returns event.json with the event
+    /// taken off and the choices kept, or nil to leave it. A meeting you picked stays.
+    static func checked(_ doc: [String: Any], onCall: [String]) -> [String: Any]? {
+        guard doc["picked_by"] as? String == "calendar", let meeting = Notes.meeting(document: doc),
+              anyoneInvited(onCall: onCall, invited: meeting.invited + [meeting.organizer].compactMap { $0 }) == false
+        else { return nil }
+        var doc = doc
+        doc["event"] = NSNull()
+        doc["picked_by"] = "check"
+        doc["why"] = "nobody on the call was invited"
+        return doc
+    }
+
+    /// `checked` on a session's event.json and teams.jsonl, so the notes don't use
+    /// another meeting's title or invite list. Before the voices are named, since they use it.
+    static func checkPick(session: URL) {
+        let file = eventFile(session)
+        guard TeamsTiles.enabled,
+              let onCall = VoiceNames.timeline(session: session)?.names,
+              let data = try? Data(contentsOf: file),
+              let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let updated = checked(doc, onCall: onCall)
+        else { return }
+        do {
+            try write(updated, to: file)
+            // Never names or titles: this goes in the log.
+            eprint("calendar: the meeting picked by its time isn't this call: nobody on it was invited (\(onCall.count) seen in Teams)\n")
+        } catch {
+            eprint("calendar: can't write event.json: \(error.localizedDescription)\n")
+        }
+    }
+
     static func write(_ document: [String: Any], to url: URL) throws {
         let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(to: url, options: .atomic) // a temporary file and a rename
@@ -403,6 +458,13 @@ enum CalendarLookup {
             finish(1)
         }
         finish(0)
+    }
+
+    /// Waits for the lookup, then checks its pick against who was on the call
+    /// (`checkPick`): what anything that reads the meeting calls first.
+    static func settle(session: URL) {
+        waitForLookup(session: session)
+        checkPick(session: session)
     }
 
     /// Before the notes are written: if the recording's lookup is still running,

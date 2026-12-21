@@ -172,8 +172,10 @@ pub(crate) fn sidecar() -> Result<PathBuf, String> {
 /// A recording stopped this soon after starting on its own, with no bullets, was a mistake.
 const MISTAKE: Duration = Duration::from_secs(30);
 
+/// Starts recording by hand. During a call, with the meeting the call was worked out to be
+/// (or none), rather than one picked by its time alone.
 pub fn start(app: &AppHandle) -> Result<(), String> {
-    start_with(app, None, false)
+    start_with(app, crate::calls::preset_for_call(app), false)
 }
 
 /// Starts recording. `event` is the session's event.json when the meeting is
