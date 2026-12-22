@@ -1,0 +1,63 @@
+# Weekly dependency updates. Minor and patch updates come as one pull request
+# per ecosystem, with Tauri apart; each major update gets its own (except Actions,
+# always one). Security updates are switched on in the repo settings, not here.
+#
+# Not covered, because they're pinned by hand with a SHA-256: whisper.cpp
+# (app/scripts/build-whisper.sh) and the models (capture/Sources/notes/Models.swift).
+version: 2
+
+updates:
+  # The app and the crates: one workspace, one Cargo.lock at the root.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "Cargo"
+    groups:
+      # `tauri build` refuses a tauri crate and @tauri-apps/api on different
+      # minor versions, and CI doesn't run it: merge this with npm's tauri group.
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+        update-types: [minor, patch]
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "npm"
+    groups:
+      # Merge with Cargo's tauri group, above.
+      tauri:
+        patterns: ["@tauri-apps/*"]
+        update-types: [minor, patch]
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # FluidAudio, pinned to an exact version. Update THIRD_PARTY.md with it, and
+  # try a real diarization before merging.
+  - package-ecosystem: swift
+    directory: /capture
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "Swift"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "Actions"
+    groups:
+      actions:
+        patterns: ["*"]
