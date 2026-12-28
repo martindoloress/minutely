@@ -14,7 +14,7 @@ let package = Package(
     dependencies: [
         // Speaker diarization (milestone 6). Exact version, and only the
         // Diarizer trait: no TTS, no NeMo text engine.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["Diarizer"]),
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.8", traits: ["Diarizer"]),
     ],
     targets: [
         .executableTarget(
